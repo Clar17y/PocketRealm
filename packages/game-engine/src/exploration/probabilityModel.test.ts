@@ -181,16 +181,27 @@ describe('simulateTravelAmbushes', () => {
 
   it('returns empty when no ambushes trigger', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
-    expect(simulateTravelAmbushes(10)).toEqual([]);
+    expect(simulateTravelAmbushes(10, 0.04)).toEqual([]);
   });
 
   it('detects ambush on qualifying rolls', () => {
     vi.spyOn(Math, 'random')
-      .mockReturnValueOnce(0.01) // < TRAVEL_AMBUSH_CHANCE_PER_TURN (0.04)
+      .mockReturnValueOnce(0.01)
       .mockReturnValue(0.999);
-    const result = simulateTravelAmbushes(5);
+    const result = simulateTravelAmbushes(5, 0.04);
     expect(result.length).toBe(1);
     expect(result[0].turnOccurred).toBe(1);
+  });
+
+  it('uses the given chance for every turn', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.03);
+    expect(simulateTravelAmbushes(3, 0.03)).toEqual([]);
+    expect(simulateTravelAmbushes(3, 0.04).map((o) => o.turnOccurred)).toEqual([1, 2, 3]);
+  });
+
+  it('never triggers with chance 0', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    expect(simulateTravelAmbushes(10, 0)).toEqual([]);
   });
 });
 

@@ -1642,6 +1642,22 @@ model PushSubscription {
 }
 
 // =============================================================================
+// GAME NUMBERS
+// =============================================================================
+
+/// Read by every server while it runs. Rules: packages/shared/src/constants/gameNumbers.ts
+model GameNumber {
+  key     String  @id @db.VarChar(100)
+  value   Float
+  lowest  Float
+  highest Float
+  whole   Boolean
+  note    String  @db.VarChar(300)
+
+  @@map("game_numbers")
+}
+
+// =============================================================================
 // OPERATIONAL ANALYTICS
 // =============================================================================
 

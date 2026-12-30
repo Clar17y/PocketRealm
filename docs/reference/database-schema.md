@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1358 lines, 75 models, 97 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1613 lines, 88 models, 108 migration directories).
 
 To refresh these counts:
 
@@ -12,6 +12,7 @@ To refresh these counts:
 - **Auth:** Account, Player, RefreshToken, EmailVerificationToken, PasswordResetToken
 - **Premium:** PremiumPurchase
 - **Seasons:** Season, SeasonArchive, HallOfFameEntry, SeasonRewardTier
+- **Game numbers:** GameNumber (see [numbers that change without a deploy](game-constants.md#numbers-that-change-without-a-deploy))
 - **Turns:** TurnBank (lazy regen)
 - **Progression:** PlayerSkill, SkillPointAllocation, PlayerStats
 - **Buffs:** PlayerBuff

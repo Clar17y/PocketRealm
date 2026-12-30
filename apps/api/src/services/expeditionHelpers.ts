@@ -1,8 +1,10 @@
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { prisma } from '@pocketrealm/database';
 import {
-  EXPEDITION_CONSTANTS, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog } from '@pocketrealm/shared';
+  EXPEDITION_CONSTANTS, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob } from '@pocketrealm/shared';
+import { mobToCombatantStats } from '@pocketrealm/game-engine';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
+import { toMobTemplate } from '../utils/routeHelpers';
 import { validateEnum } from '../utils/validateEnum';
 import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
 
@@ -160,19 +162,30 @@ export async function cleanupExpeditionBots(expeditionId: string): Promise<void>
   });
 }
 
-export async function buildTemplateIdMap(theme: import('@pocketrealm/shared').ExpeditionTheme): Promise<Map<string, string>> {
-  const expeditionMobTemplates = await getCachedExpeditionMobTemplates();
-  const templateIdMap = new Map<string, string>();
-  const allThemeMobs = [
-    ...theme.trash, ...theme.elites, theme.miniBoss,
-    ...theme.miniBossAdds, theme.casterAdd, theme.finalBoss.mob,
-    theme.regularAdd,
-  ];
-  for (const themeMob of allThemeMobs) {
-    const match = expeditionMobTemplates.find(t => t.name === themeMob.name);
-    if (match) templateIdMap.set(themeMob.key, match.id);
-  }
-  return templateIdMap;
+/**
+ * The theme with the current hp and stats of its mobs. Names and actions come from the code, the numbers
+ * from mob_templates: the row of the guild's season, or the permanent realm's if the season has none.
+ */
+export async function loadExpeditionTheme(theme: ExpeditionTheme, seasonId: string | null): Promise<ExpeditionTheme> {
+  const templates = await getCachedExpeditionMobTemplates();
+
+  const loadMob = (mob: ExpeditionThemeMob): ExpeditionThemeMob => {
+    const sameName = templates.filter(t => t.name === mob.name);
+    const template = sameName.find(t => t.seasonId === seasonId) ?? sameName.find(t => t.seasonId === null);
+    if (!template) return mob;
+    return { ...mob, mobTemplateId: template.id, hp: template.hp, stats: mobToCombatantStats(toMobTemplate(template)) };
+  };
+
+  return {
+    ...theme,
+    trash: theme.trash.map(loadMob),
+    elites: theme.elites.map(loadMob),
+    miniBoss: loadMob(theme.miniBoss),
+    miniBossAdds: theme.miniBossAdds.map(loadMob),
+    casterAdd: loadMob(theme.casterAdd),
+    finalBoss: { ...theme.finalBoss, mob: loadMob(theme.finalBoss.mob) },
+    regularAdd: loadMob(theme.regularAdd),
+  };
 }
 
 export function buildUpdatedAttemptLogs(

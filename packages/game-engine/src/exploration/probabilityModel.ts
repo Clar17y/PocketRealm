@@ -177,10 +177,10 @@ export interface TravelAmbushOutcome {
   turnOccurred: number;
 }
 
-export function simulateTravelAmbushes(turns: number): TravelAmbushOutcome[] {
+export function simulateTravelAmbushes(turns: number, chancePerTurn: number): TravelAmbushOutcome[] {
   const outcomes: TravelAmbushOutcome[] = [];
   for (let t = 1; t <= turns; t++) {
-    if (Math.random() < EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN) {
+    if (Math.random() < chancePerTurn) {
       outcomes.push({ turnOccurred: t });
     }
   }

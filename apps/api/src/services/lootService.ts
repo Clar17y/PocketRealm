@@ -3,13 +3,15 @@ import { rollBonusStatsForRarity, rollDropRarity } from '@pocketrealm/game-engin
 import type { EquipmentSlot, ItemStats, ItemType, LootDrop } from '@pocketrealm/shared';
 import { randomIntInclusive } from '../utils/random';
 import { cachedQuery } from './cacheService';
+import { getGameNumbers } from './gameNumbersService';
 import { getInventoryState } from './inventoryService';
 import { storePendingLoot, type PendingLootItem } from './pendingLootService';
 import type { GrantedItemIds } from './stateUpdateHelpers';
 
 async function getDropTable(mobTemplateId: string) {
+  const { STATIC_DATA_REVISION } = await getGameNumbers();
   return cachedQuery(
-    `droptable:${mobTemplateId}`,
+    `droptable:${STATIC_DATA_REVISION}:${mobTemplateId}`,
     () => prisma.dropTable.findMany({
       where: { mobTemplateId },
       include: { itemTemplate: true },

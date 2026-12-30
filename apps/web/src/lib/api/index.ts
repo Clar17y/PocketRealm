@@ -1,5 +1,6 @@
 export { fetchApi, clearStoredTokens, getJwtExpMs, checkApiReady, ensureFreshAccessToken } from './core';
 export { getGameBootstrap } from './game';
+export { getGameNumbers } from './gameNumbers';
 export type { ApiRequestOptions, ApiResponse, TaxInfo } from './core';
 
 export { getDiscordLinkStatus, claimDiscordLinkCode, normalizeDiscordLinkStatus } from './discord';

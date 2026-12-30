@@ -1,6 +1,7 @@
 import { prisma } from '@pocketrealm/database';
 import { CACHE_TTL_CONSTANTS } from '@pocketrealm/shared';
 import { redis } from '../redis';
+import { getGameNumbers } from './gameNumbersService';
 
 const TTL = CACHE_TTL_CONSTANTS.STATIC_DATA_TTL;
 const TTL_MS = TTL * 1000;
@@ -12,6 +13,7 @@ interface StaticMemoryEntry {
 }
 
 const staticMemoryCache = new Map<string, StaticMemoryEntry>();
+let staticMemoryRevision: number | undefined;
 
 export function clearStaticMemoryCache(): void {
   staticMemoryCache.clear();
@@ -50,9 +52,18 @@ async function getRedisHitMemoryExpiresAt(key: string, now: number): Promise<num
 /**
  * Cache-through helper for static data. Like cachedQuery but also tracks
  * keys in a Redis Set so invalidateStaticCache can delete them without KEYS.
+ *
+ * A change of the tables in the database raises their revision, so a copy
+ * from before the change is never used again.
  */
 async function staticCachedQuery<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
-  const namespacedKey = getStaticCacheKey(key);
+  const { STATIC_DATA_REVISION: revision } = await getGameNumbers();
+  if (revision !== staticMemoryRevision) {
+    clearStaticMemoryCache();
+    staticMemoryRevision = revision;
+  }
+
+  const namespacedKey = getStaticCacheKey(`${revision}:${key}`);
   const indexKey = getStaticCacheKey('__index');
   const now = Date.now();
   const cachedInMemory = staticMemoryCache.get(namespacedKey);

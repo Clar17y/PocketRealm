@@ -32,6 +32,7 @@ import { calculateExplorationPercent, getExplorationPercent } from '../services/
 import { assertNotOverEncumbered } from '../services/inventoryService';
 import { spendWithTaxTx, taxInfoFromResult } from '../services/guildTaxService';
 import { buildStateUpdates, mergeLootIntoStateUpdates } from '../services/stateUpdateHelpers';
+import { getGameNumbers } from '../services/gameNumbersService';
 import { getPlayerGuildModifiers } from '../services/guildUpgradeService';
 import { getActiveEventsForZone, getActiveWorldWideEvents, filterEventModifiers } from '../services/worldEventService';
 import { trackProgress } from '../services/progressService';
@@ -291,7 +292,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
   // Wild traversal: current zone's travelCost, ambushes from current zone
   const isTownDeparture = currentZone.zoneType === 'town';
   const baseTravelCost: number = isTownDeparture ? destinationZone.travelCost : currentZone.travelCost;
-  const guildMods = await getPlayerGuildModifiers(playerId);
+  const [guildMods, gameNumbers] = await Promise.all([getPlayerGuildModifiers(playerId), getGameNumbers()]);
   const guildReducedCost = guildMods.travelCostReduction > 0
     ? Math.max(1, Math.round(baseTravelCost * (1 - guildMods.travelCostReduction)))
     : baseTravelCost;
@@ -315,7 +316,10 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
   const allTravelUpdatedItemIds: string[] = [];
 
   if (!isTownDeparture) {
-    const ambushes = simulateTravelAmbushes(guildReducedCost);
+    const ambushes = simulateTravelAmbushes(
+      guildReducedCost,
+      gameNumbers['EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN'],
+    );
 
     if (ambushes.length > 0) {
       const allPotionsConsumed: PotionConsumed[] = [];

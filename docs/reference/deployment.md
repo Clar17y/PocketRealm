@@ -33,6 +33,7 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 
 ### Cache (Redis)
 - Used for rate limiting, equipment stats cache, guild modifier cache, drop table cache, active player tracking, and Socket.IO fan-out
+- After a change of zones, monsters, items, loot or recipes in the database, nothing has to be flushed: see [numbers that change without a deploy](game-constants.md#numbers-that-change-without-a-deploy). Only the equipment stats of a player can stay old for up to ten minutes
 
 ---
 

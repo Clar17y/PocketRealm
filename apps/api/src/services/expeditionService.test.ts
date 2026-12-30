@@ -80,6 +80,13 @@ vi.mock('./roundTimerRegistry', () => ({
 vi.mock('../socket', () => ({
   getIo: vi.fn(() => null),
 }));
+vi.mock('./gameNumbersService', async () => {
+  const { ORIGINAL_GAME_NUMBERS } = await vi.importActual<typeof import('@pocketrealm/shared')>('@pocketrealm/shared');
+  return { getGameNumbers: vi.fn().mockResolvedValue(ORIGINAL_GAME_NUMBERS) };
+});
+vi.mock('./staticDataCacheService', () => ({
+  getCachedExpeditionMobTemplates: vi.fn().mockResolvedValue([]),
+}));
 vi.mock('@pocketrealm/game-engine', async () => {
   const actual = await vi.importActual<typeof import('@pocketrealm/game-engine')>('@pocketrealm/game-engine');
   return {
@@ -124,6 +131,8 @@ vi.mock('@pocketrealm/game-engine', async () => {
   };
 });
 
+import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
 import {
   launchExpedition,
@@ -142,17 +151,21 @@ import {
 } from './expeditionService';
 import { resolveDueExpeditionStep } from './expeditionRoundService';
 import { spendPlayerTurnsTx } from './turnBankService';
+import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
-import { resolveRaidRound } from '@pocketrealm/game-engine';
+import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
+import { generateExpeditionRooms, resolveRaidRound } from '@pocketrealm/game-engine';
 import { roundTimerRegistry } from './roundTimerRegistry';
 import { getIo } from '../socket';
 
 const GUILD_ID = 'guild-1';
 const PLAYER_ID = 'player-1';
 const EXPEDITION_ID = 'exp-1';
+const SEASON_ID = 'season-1';
 
 const makeGuildRow = (overrides: Record<string, unknown> = {}) => ({
   id: GUILD_ID,
+  seasonId: null,
   name: 'Test Guild',
   tag: 'TG',
   description: null,
@@ -187,6 +200,7 @@ const makeMembershipRow = (overrides: Record<string, unknown> = {}) => ({
 const makeExpeditionRow = (overrides: Record<string, unknown> = {}) => ({
   id: EXPEDITION_ID,
   guildId: GUILD_ID,
+  guild: { seasonId: null },
   tier: 1,
   status: 'recruiting',
   currentRoom: 0,
@@ -208,20 +222,22 @@ const makeExpeditionRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const makeMobTemplate = (overrides: Record<string, unknown> = {}) => ({
-  id: 'mob-tmpl-1',
-  name: 'Goblin',
-  level: 10,
-  hp: 100,
-  accuracy: 15,
-  defence: 8,
-  magicDefence: 5,
-  evasion: 3,
-  damageMin: 5,
-  damageMax: 10,
-  damageType: 'physical',
-  ...overrides,
-});
+/** The raid mobs of the permanent realm have 1234 hp, those of the season 4321. */
+const makeRaidMobTemplates = () => EXPEDITION_THEMES
+  .flatMap((theme) => [theme.miniBoss, theme.regularAdd, theme.casterAdd])
+  .flatMap(({ name }) => [{ seasonId: null, hp: 1234 }, { seasonId: SEASON_ID, hp: 4321 }].map((row) => ({
+    id: `${row.seasonId}-${name}`,
+    name,
+    level: 10,
+    accuracy: 15,
+    defence: 8,
+    magicDefence: 5,
+    evasion: 3,
+    damageMin: 5,
+    damageMax: 10,
+    damageType: 'physical',
+    ...row,
+  }))) as unknown as Awaited<ReturnType<typeof getCachedExpeditionMobTemplates>>;
 
 const makeMemberRow = (overrides: Record<string, unknown> = {}) => ({
   id: 'mem-1',
@@ -261,7 +277,6 @@ describe('expeditionService', () => {
       mockPrisma.guildMember.findMany.mockResolvedValue([{ playerId: PLAYER_ID }]);
       mockPrisma.guildExpedition.findFirst.mockResolvedValue(null); // no active, no 24h
       mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null); // no player cooldown
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([makeMobTemplate()]);
       mockPrisma.guild.update.mockResolvedValue(makeGuildRow());
       mockPrisma.guildExpedition.create.mockResolvedValue(makeExpeditionRow());
       mockPrisma.guildLog.create.mockResolvedValue({});
@@ -278,6 +293,24 @@ describe('expeditionService', () => {
           where: { id: GUILD_ID },
           data: { treasuryTurns: { decrement: 50_000 } },
         }),
+      );
+    });
+
+    it('fills the rooms with the mobs of the guild season', async () => {
+      mockPrisma.guildMember.findUnique.mockResolvedValue(
+        makeMembershipRow({ guild: makeGuildRow({ seasonId: SEASON_ID }) }),
+      );
+      mockPrisma.guildMember.findMany.mockResolvedValue([]);
+      mockPrisma.guildExpedition.findFirst.mockResolvedValue(null);
+      mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null);
+      mockPrisma.guildExpedition.create.mockResolvedValue(makeExpeditionRow());
+      vi.mocked(getCachedExpeditionMobTemplates).mockResolvedValueOnce(makeRaidMobTemplates());
+
+      await launchExpedition(PLAYER_ID, 1);
+
+      expect(generateExpeditionRooms).toHaveBeenCalledWith(
+        0,
+        expect.objectContaining({ miniBoss: expect.objectContaining({ hp: 4321 }) }),
       );
     });
 
@@ -404,6 +437,27 @@ describe('expeditionService', () => {
 
       await expect(signUpForExpedition(EXPEDITION_ID, PLAYER_ID)).rejects.toThrow(
         'Character level 10 required for tier 1',
+      );
+    });
+
+    it('uses the level requirement that is set now', async () => {
+      vi.mocked(getGameNumbers).mockResolvedValueOnce({
+        ...ORIGINAL_GAME_NUMBERS,
+        'EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1': 15,
+      });
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(makeExpeditionRow());
+      mockPrisma.guildMember.findUnique.mockResolvedValue({
+        playerId: PLAYER_ID,
+        guildId: GUILD_ID,
+        role: 'member',
+      });
+      mockPrisma.player.findUnique.mockResolvedValue({
+        characterLevel: 14,
+        username: 'TestPlayer',
+      });
+
+      await expect(signUpForExpedition(EXPEDITION_ID, PLAYER_ID)).rejects.toThrow(
+        'Character level 15 required for tier 1',
       );
     });
 
@@ -540,7 +594,6 @@ describe('expeditionService', () => {
       mockPrisma.guildMember.findMany.mockResolvedValue([{ playerId: PLAYER_ID }]);
       mockPrisma.guildExpedition.findFirst.mockResolvedValue(null);
       mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null);
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([makeMobTemplate()]);
       mockPrisma.guild.update.mockResolvedValue(makeGuildRow());
       mockPrisma.guildExpedition.create.mockResolvedValue(makeExpeditionRow());
       mockPrisma.guildLog.create.mockResolvedValue({});
@@ -631,7 +684,6 @@ describe('expeditionService', () => {
           members: [{ playerId: PLAYER_ID, totalDamage: 50n, totalHealing: 0n, player: { username: 'TestPlayer' } }],
         }),
       );
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([makeMobTemplate()]);
       mockPrisma.guildExpeditionMember.findMany.mockResolvedValue([]);
       mockPrisma.guildExpeditionMember.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildExpedition.update.mockResolvedValue({});
@@ -868,19 +920,25 @@ describe('expeditionService', () => {
 
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({
+          guild: { seasonId: SEASON_ID },
           status: 'in_progress',
           roundNumber: 0,
           roomDefinitions: fullRoomDefs,
           members: [makeMemberRow()],
         }),
       );
+      vi.mocked(getCachedExpeditionMobTemplates).mockResolvedValueOnce(makeRaidMobTemplates());
       mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildExpeditionMember.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildExpedition.update.mockResolvedValue({});
 
       await resolveExpeditionRound(EXPEDITION_ID, null);
 
-      expect(vi.mocked(resolveRaidRound)).toHaveBeenCalled();
+      // Mobs of the guild season stand ready to be summoned
+      const seasonMob = expect.objectContaining({ hp: 4321, maxHp: 4321 });
+      expect(vi.mocked(resolveRaidRound)).toHaveBeenCalledWith(
+        expect.objectContaining({ summonPool: [seasonMob, seasonMob] }),
+      );
       // Atomic optimistic-locked update (roundNumber + roundSummaries + roomDefinitions)
       expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -956,18 +1014,25 @@ describe('expeditionService', () => {
     it('resets expedition to recruiting, deletes members, and regenerates rooms', async () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({
+          guild: { seasonId: SEASON_ID },
           status: 'in_progress',
           wipeCount: 0,
           expeditionAttemptLogs: [],
           members: [{ playerId: PLAYER_ID, totalDamage: 50n, totalHealing: 0n }],
         }),
       );
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([makeMobTemplate()]);
+      vi.mocked(getCachedExpeditionMobTemplates).mockResolvedValueOnce(makeRaidMobTemplates());
       mockPrisma.guildExpeditionMember.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildExpedition.update.mockResolvedValue({});
       mockPrisma.guildLog.create.mockResolvedValue({});
 
       await handleWipe(EXPEDITION_ID);
+
+      // Rooms filled with the mobs of the guild season
+      expect(generateExpeditionRooms).toHaveBeenCalledWith(
+        0,
+        expect.objectContaining({ miniBoss: expect.objectContaining({ hp: 4321 }) }),
+      );
 
       // Members deleted for re-signup
       expect(mockPrisma.guildExpeditionMember.deleteMany).toHaveBeenCalledWith(
@@ -1170,7 +1235,8 @@ describe('expeditionService', () => {
         allPotionsConsumed: [],
       } as any);
 
-      mockPrisma.guildExpedition.findUnique.mockResolvedValue(inProgressExpedition());
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(inProgressExpedition({ guild: { seasonId: SEASON_ID } }));
+      vi.mocked(getCachedExpeditionMobTemplates).mockResolvedValueOnce(makeRaidMobTemplates());
       mockPrisma.guildExpedition.updateMany
         .mockResolvedValueOnce({ count: 1 })
         .mockResolvedValueOnce({ count: 1 });
@@ -1180,13 +1246,16 @@ describe('expeditionService', () => {
       mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.guild.update.mockResolvedValue({});
       mockPrisma.guildLog.create.mockResolvedValue({});
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([]);
 
       const result = await autoResolveRoom(EXPEDITION_ID);
 
       expect(result.outcome).toBe('cleared');
       expect(result.roundsResolved).toBe(1);
       expect(result.roundLogs).toHaveLength(1);
+      const seasonMob = expect.objectContaining({ hp: 4321, maxHp: 4321 });
+      expect(resolveRaidRound).toHaveBeenCalledWith(
+        expect.objectContaining({ summonPool: [seasonMob, seasonMob] }),
+      );
       // Bonus tokens: base 5 * tier_mult 1 * 0.25 = 1
       expect(result.tokensAwarded).toBe(6); // 5 base + 1 bonus
 
@@ -1233,7 +1302,6 @@ describe('expeditionService', () => {
       mockPrisma.guildExpeditionMember.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildExpeditionMember.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildLog.create.mockResolvedValue({});
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([]);
 
       const result = await autoResolveRoom(EXPEDITION_ID);
 
@@ -1253,7 +1321,6 @@ describe('expeditionService', () => {
       mockPrisma.guildExpedition.update.mockResolvedValue({});
       mockPrisma.guildExpeditionMember.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.guildLog.create.mockResolvedValue({});
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([]);
 
       const result = await autoResolveRoom(EXPEDITION_ID);
 
@@ -1286,7 +1353,6 @@ describe('expeditionService', () => {
       mockPrisma.guildExpedition.updateMany
         .mockResolvedValueOnce({ count: 1 })
         .mockResolvedValueOnce({ count: 0 }); // Final optimistic lock failed
-      mockPrisma.mobTemplate.findMany.mockResolvedValue([]);
 
       await expect(autoResolveRoom(EXPEDITION_ID)).rejects.toThrow('Room was modified by another process');
       expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();

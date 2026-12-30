@@ -12,9 +12,14 @@ vi.mock('../../redis', () => ({
 }));
 
 vi.mock('@pocketrealm/database', () => import('../../__mocks__/database.js'));
+vi.mock('../gameNumbersService', () => ({
+  getGameNumbers: vi.fn().mockResolvedValue({ STATIC_DATA_REVISION: 7 }),
+}));
 
 import { redis } from '../../redis';
 import { prisma } from '@pocketrealm/database';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
+import { getGameNumbers } from '../gameNumbersService';
 import {
   getCachedZones,
   getCachedZoneConnections,
@@ -110,6 +115,20 @@ describe('staticDataCacheService', () => {
       }
     });
 
+    it('reads the tables again once their revision has changed', async () => {
+      vi.mocked(redis.get).mockResolvedValue(null);
+      db.zone.findMany.mockResolvedValueOnce([ZONE_A]);
+      await getCachedZones();
+      expect(redis.get).toHaveBeenLastCalledWith(`static:${TEST_NAMESPACE}:7:zones:all`);
+
+      const changedZone = { ...ZONE_A, difficulty: 2 };
+      vi.mocked(getGameNumbers).mockResolvedValueOnce({ ...ORIGINAL_GAME_NUMBERS, STATIC_DATA_REVISION: 8 });
+      db.zone.findMany.mockResolvedValueOnce([changedZone]);
+
+      expect(await getCachedZones()).toEqual([changedZone]);
+      expect(redis.get).toHaveBeenLastCalledWith(`static:${TEST_NAMESPACE}:8:zones:all`);
+    });
+
     it('namespaces cache keys by database name', async () => {
       vi.mocked(redis.get).mockResolvedValue(null);
       vi.mocked(redis.set).mockResolvedValue('OK');
@@ -118,16 +137,16 @@ describe('staticDataCacheService', () => {
 
       await getCachedZones();
 
-      expect(redis.get).toHaveBeenCalledWith(`static:${TEST_NAMESPACE}:zones:all`);
+      expect(redis.get).toHaveBeenCalledWith(`static:${TEST_NAMESPACE}:7:zones:all`);
       expect(redis.set).toHaveBeenCalledWith(
-        `static:${TEST_NAMESPACE}:zones:all`,
+        `static:${TEST_NAMESPACE}:7:zones:all`,
         expect.any(String),
         'EX',
         86400,
       );
       expect(redis.sadd).toHaveBeenCalledWith(
         `static:${TEST_NAMESPACE}:__index`,
-        `static:${TEST_NAMESPACE}:zones:all`,
+        `static:${TEST_NAMESPACE}:7:zones:all`,
       );
     });
   });
@@ -142,7 +161,7 @@ describe('staticDataCacheService', () => {
       const result = await getCachedMobTemplatesByZone('z1');
       expect(result).toEqual([MOB_A]);
       expect(redis.set).toHaveBeenCalledWith(
-        `static:${TEST_NAMESPACE}:mobs:zone:z1`,
+        `static:${TEST_NAMESPACE}:7:mobs:zone:z1`,
         expect.any(String),
         'EX',
         86400,

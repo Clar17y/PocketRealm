@@ -35,11 +35,10 @@ function buildMobFromTheme(
   themeMob: ExpeditionThemeMob,
   roomIndex: number,
   mobIndex: number,
-  templateIdMap?: Map<string, string>,
 ): ExpeditionMobState {
   return {
     id: `mob-${roomIndex}-${mobIndex}`,
-    mobTemplateId: templateIdMap?.get(themeMob.key) ?? '',
+    mobTemplateId: themeMob.mobTemplateId ?? '',
     name: themeMob.name,
     prefix: null,
     hp: themeMob.hp,
@@ -56,7 +55,6 @@ function generateMobsForRoom(
   tier: number,
   theme: ExpeditionTheme,
   rng: () => number,
-  templateIdMap?: Map<string, string>,
 ): ExpeditionMobState[] {
   const { MOB_COUNTS } = EXPEDITION_CONSTANTS;
   const mobs: ExpeditionMobState[] = [];
@@ -66,7 +64,7 @@ function generateMobsForRoom(
       const count = mobCountForTier(MOB_COUNTS.trash, tier);
       for (let i = 0; i < count; i++) {
         const pick = pickRandom(theme.trash, rng);
-        mobs.push(buildMobFromTheme(pick, roomIndex, i, templateIdMap));
+        mobs.push(buildMobFromTheme(pick, roomIndex, i));
       }
       break;
     }
@@ -74,17 +72,17 @@ function generateMobsForRoom(
       const count = mobCountForTier(MOB_COUNTS.elite, tier);
       for (let i = 0; i < count; i++) {
         const pick = pickRandom(theme.elites, rng);
-        mobs.push(buildMobFromTheme(pick, roomIndex, i, templateIdMap));
+        mobs.push(buildMobFromTheme(pick, roomIndex, i));
       }
       break;
     }
     case 'mini_boss': {
-      mobs.push(buildMobFromTheme(theme.miniBoss, roomIndex, 0, templateIdMap));
+      mobs.push(buildMobFromTheme(theme.miniBoss, roomIndex, 0));
       const addCount = mobCountForTier(MOB_COUNTS.mini_boss_adds, tier);
       for (let i = 0; i < addCount; i++) {
         const addPool = [...theme.miniBossAdds, theme.casterAdd];
         const pick = pickRandom(addPool, rng);
-        mobs.push(buildMobFromTheme(pick, roomIndex, i + 1, templateIdMap));
+        mobs.push(buildMobFromTheme(pick, roomIndex, i + 1));
       }
       break;
     }
@@ -92,13 +90,13 @@ function generateMobsForRoom(
       const count = mobCountForTier(MOB_COUNTS.event, tier);
       for (let i = 0; i < count; i++) {
         const pick = pickRandom(theme.trash, rng);
-        mobs.push(buildMobFromTheme(pick, roomIndex, i, templateIdMap));
+        mobs.push(buildMobFromTheme(pick, roomIndex, i));
       }
       break;
     }
     case 'final_boss': {
       const bossThemeMob = theme.finalBoss.mob;
-      const bossMob = buildMobFromTheme(bossThemeMob, roomIndex, 0, templateIdMap);
+      const bossMob = buildMobFromTheme(bossThemeMob, roomIndex, 0);
       bossMob.phaseTemplates = [
         { hpThreshold: EXPEDITION_CONSTANTS.BOSS_PHASE_THRESHOLDS[1], template: theme.finalBoss.phase3 },
         { hpThreshold: EXPEDITION_CONSTANTS.BOSS_PHASE_THRESHOLDS[0], template: theme.finalBoss.phase2 },
@@ -119,7 +117,6 @@ export function generateExpeditionRooms(
   tier: number,
   theme: ExpeditionTheme,
   rng: () => number = Math.random,
-  templateIdMap?: Map<string, string>,
 ): ExpeditionRoomDefinition[] {
   const composition = EXPEDITION_ROOM_COMPOSITIONS[tier];
   if (!composition) {
@@ -153,7 +150,7 @@ export function generateExpeditionRooms(
   const rooms: ExpeditionRoomDefinition[] = [];
   for (let i = 0; i < orderedTypes.length; i++) {
     const roomType = orderedTypes[i];
-    const mobs = generateMobsForRoom(roomType, i, tier, theme, rng, templateIdMap);
+    const mobs = generateMobsForRoom(roomType, i, tier, theme, rng);
     const room: ExpeditionRoomDefinition = {
       roomIndex: i,
       roomType,
