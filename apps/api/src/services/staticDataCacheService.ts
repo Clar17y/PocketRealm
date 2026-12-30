@@ -50,8 +50,8 @@ async function getRedisHitMemoryExpiresAt(key: string, now: number): Promise<num
 }
 
 /**
- * Cache-through helper for static data. Like cachedQuery but also tracks
- * keys in a Redis Set so invalidateStaticCache can delete them without KEYS.
+ * Cache-through helper for static data. Like cachedQuery but also keeps
+ * a copy in process memory.
  *
  * A change of the tables in the database raises their revision, so a copy
  * from before the change is never used again.
@@ -64,7 +64,6 @@ async function staticCachedQuery<T>(key: string, fetcher: () => Promise<T>): Pro
   }
 
   const namespacedKey = getStaticCacheKey(`${revision}:${key}`);
-  const indexKey = getStaticCacheKey('__index');
   const now = Date.now();
   const cachedInMemory = staticMemoryCache.get(namespacedKey);
 
@@ -97,10 +96,7 @@ async function staticCachedQuery<T>(key: string, fetcher: () => Promise<T>): Pro
   });
 
   try {
-    await Promise.all([
-      redis.set(namespacedKey, JSON.stringify(result), 'EX', TTL),
-      redis.sadd(indexKey, namespacedKey),
-    ]);
+    await redis.set(namespacedKey, JSON.stringify(result), 'EX', TTL);
   } catch {
     // Best-effort
   }
@@ -196,21 +192,4 @@ export function getCachedCraftingRecipes() {
       orderBy: [{ requiredLevel: 'asc' }],
     }),
   );
-}
-
-// ---------------------------------------------------------------------------
-// Invalidation
-// ---------------------------------------------------------------------------
-
-export async function invalidateStaticCache(): Promise<void> {
-  clearStaticMemoryCache();
-  const indexKey = getStaticCacheKey('__index');
-
-  try {
-    const keys = await redis.smembers(indexKey);
-    if (keys.length === 0) return;
-    await redis.del(...keys, indexKey);
-  } catch {
-    // Best-effort
-  }
 }

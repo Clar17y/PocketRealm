@@ -5,9 +5,6 @@ vi.mock('../../redis', () => ({
     get: vi.fn(),
     ttl: vi.fn(),
     set: vi.fn(),
-    del: vi.fn(),
-    sadd: vi.fn(),
-    smembers: vi.fn(),
   },
 }));
 
@@ -30,7 +27,6 @@ import {
   getCachedCraftingRecipes,
   getCachedZoneMobFamilies,
   clearStaticMemoryCache,
-  invalidateStaticCache,
 } from '../staticDataCacheService';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,7 +53,6 @@ describe('staticDataCacheService', () => {
     it('returns zones from DB on cache miss and caches result', async () => {
       vi.mocked(redis.get).mockResolvedValue(null);
       vi.mocked(redis.set).mockResolvedValue('OK');
-      vi.mocked(redis.sadd).mockResolvedValue(1);
       db.zone.findMany.mockResolvedValue([ZONE_A]);
 
       const result = await getCachedZones();
@@ -76,7 +71,6 @@ describe('staticDataCacheService', () => {
     it('serves repeated reads from process memory without Redis commands', async () => {
       vi.mocked(redis.get).mockResolvedValue(null);
       vi.mocked(redis.set).mockResolvedValue('OK');
-      vi.mocked(redis.sadd).mockResolvedValue(1);
       db.zone.findMany.mockResolvedValue([ZONE_A]);
 
       await getCachedZones();
@@ -87,7 +81,6 @@ describe('staticDataCacheService', () => {
       expect(result).toEqual([ZONE_A]);
       expect(redis.get).not.toHaveBeenCalled();
       expect(redis.set).not.toHaveBeenCalled();
-      expect(redis.sadd).not.toHaveBeenCalled();
       expect(db.zone.findMany).not.toHaveBeenCalled();
     });
 
@@ -132,7 +125,6 @@ describe('staticDataCacheService', () => {
     it('namespaces cache keys by database name', async () => {
       vi.mocked(redis.get).mockResolvedValue(null);
       vi.mocked(redis.set).mockResolvedValue('OK');
-      vi.mocked(redis.sadd).mockResolvedValue(1);
       db.zone.findMany.mockResolvedValue([ZONE_A]);
 
       await getCachedZones();
@@ -144,10 +136,6 @@ describe('staticDataCacheService', () => {
         'EX',
         86400,
       );
-      expect(redis.sadd).toHaveBeenCalledWith(
-        `static:${TEST_NAMESPACE}:__index`,
-        `static:${TEST_NAMESPACE}:7:zones:all`,
-      );
     });
   });
 
@@ -155,7 +143,6 @@ describe('staticDataCacheService', () => {
     it('caches per zone', async () => {
       vi.mocked(redis.get).mockResolvedValue(null);
       vi.mocked(redis.set).mockResolvedValue('OK');
-      vi.mocked(redis.sadd).mockResolvedValue(1);
       db.mobTemplate.findMany.mockResolvedValue([MOB_A]);
 
       const result = await getCachedMobTemplatesByZone('z1');
@@ -166,30 +153,6 @@ describe('staticDataCacheService', () => {
         'EX',
         86400,
       );
-    });
-  });
-
-  describe('invalidateStaticCache', () => {
-    it('deletes all tracked static cache keys', async () => {
-      vi.mocked(redis.smembers).mockResolvedValue([
-        `static:${TEST_NAMESPACE}:zones:all`,
-        `static:${TEST_NAMESPACE}:mobs:zone:z1`,
-      ]);
-      vi.mocked(redis.del).mockResolvedValue(2);
-
-      await invalidateStaticCache();
-      expect(redis.smembers).toHaveBeenCalledWith(`static:${TEST_NAMESPACE}:__index`);
-      expect(redis.del).toHaveBeenCalledWith(
-        `static:${TEST_NAMESPACE}:zones:all`,
-        `static:${TEST_NAMESPACE}:mobs:zone:z1`,
-        `static:${TEST_NAMESPACE}:__index`,
-      );
-    });
-
-    it('does nothing when index set is empty', async () => {
-      vi.mocked(redis.smembers).mockResolvedValue([]);
-      await invalidateStaticCache();
-      expect(redis.del).not.toHaveBeenCalled();
     });
   });
 });

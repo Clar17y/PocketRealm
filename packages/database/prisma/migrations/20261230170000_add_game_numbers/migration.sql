@@ -29,13 +29,17 @@ VALUES
     'Not for editing. Grows with every change of zones, monsters, items, loot or recipes');
 
 -- Servers keep copies of the tables below for hours. A new revision tells them to read again.
+-- It is the time in milliseconds, so a database restored to an older state does not repeat
+-- a revision that servers remember with other rows.
 -- The fixed search_path keeps the function working in sessions without one, such as a restore.
 CREATE FUNCTION "raise_static_data_revision"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path FROM CURRENT
 AS $$
 BEGIN
-  UPDATE "game_numbers" SET "value" = "value" + 1 WHERE "key" = 'STATIC_DATA_REVISION';
+  UPDATE "game_numbers"
+  SET "value" = greatest("value" + 1, floor(extract(epoch FROM clock_timestamp()) * 1000))
+  WHERE "key" = 'STATIC_DATA_REVISION';
   RETURN NULL;
 END;
 $$;
