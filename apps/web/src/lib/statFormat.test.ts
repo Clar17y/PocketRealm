@@ -7,6 +7,7 @@ import {
   signedClass,
   numStat,
   statEntries,
+  formatStats,
   prettyWeightClass,
 } from './statFormat';
 
@@ -293,6 +294,19 @@ describe('statEntries', () => {
 
   it('preserves float values', () => {
     expect(statEntries({ critChance: 0.15 })).toEqual([['critChance', 0.15]]);
+  });
+});
+
+// ── formatStats ──────────────────────────────────────────────────────
+
+describe('formatStats', () => {
+  it('writes all stats in one line, crit stats as percent', () => {
+    expect(formatStats({ critChance: 0.03, armor: 12, dodge: -2 })).toBe('+12 Armor, -2 Dodge, +3% Crit Chance');
+  });
+
+  it('is empty without stats', () => {
+    expect(formatStats(null)).toBe('');
+    expect(formatStats({ armor: 0 })).toBe('');
   });
 });
 

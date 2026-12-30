@@ -7,6 +7,7 @@ import { SkeletonCard } from '@/components/common/LoadingSkeleton';
 import { getExpeditionShop, purchaseExpeditionItem } from '@/lib/api/expedition';
 import type { ExpeditionShopItem, ExpeditionSetId } from '@pocketrealm/shared';
 import { formatNumber } from '@/lib/format';
+import { formatStats } from '@/lib/statFormat';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { ErrorBanner } from '@/components/common/ErrorBanner';
 
@@ -47,32 +48,6 @@ const SET_META: Record<ExpeditionSetId, SetMeta> = {
 };
 
 const SET_ORDER: ExpeditionSetId[] = ['vanguard', 'sharpshooter', 'arcanist'];
-
-// ---------------------------------------------------------------------------
-// Stat display helpers
-// ---------------------------------------------------------------------------
-
-const STAT_LABELS: Record<string, string> = {
-  attack: 'Attack',
-  accuracy: 'Accuracy',
-  defence: 'Defence',
-  magicDefence: 'Magic Def',
-  dodge: 'Dodge',
-  evasion: 'Evasion',
-  maxHp: 'Max HP',
-  critChance: 'Crit %',
-  critDamage: 'Crit Dmg',
-  speed: 'Speed',
-  damageMin: 'Min Dmg',
-  damageMax: 'Max Dmg',
-};
-
-function formatStats(stats: Partial<Record<string, unknown>>): string {
-  return Object.entries(stats)
-    .filter(([, v]) => typeof v === 'number' && v !== 0)
-    .map(([k, v]) => `${STAT_LABELS[k] ?? k} +${v}`)
-    .join(', ');
-}
 
 // ---------------------------------------------------------------------------
 // Props
@@ -125,7 +100,7 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
           </span>
         </div>
         <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
-          Spend tokens earned from expeditions on powerful set gear. Set bonuses apply in group content only.
+          Spend tokens earned from expeditions on powerful set gear. The set bonuses are not active yet.
         </p>
       </PixelCard>
 
@@ -156,7 +131,6 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
                   <span className="text-[var(--rpg-text-secondary)]">4-piece: </span>
                   <span className="text-[var(--rpg-text-primary)]">{meta.bonus4pc}</span>
                 </p>
-                <p className="text-[var(--rpg-text-secondary)] italic">Group content only</p>
               </div>
             </PixelCard>
 

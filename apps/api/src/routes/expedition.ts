@@ -18,11 +18,7 @@ import {
   setHealTarget,
   abandonExpedition,
 } from '../services/expeditionService';
-import {
-  getShopItems,
-  getPlayerTokens,
-  purchaseShopItem,
-} from '../services/expeditionShopService';
+import { getExpeditionShop, purchaseShopItem } from '../services/expeditionShopService';
 import { asyncHandler } from '../utils/asyncHandler';
 import { buildStateUpdates } from '../services/stateUpdateHelpers';
 import { paginationSchema, buildPagination } from '../utils/routeHelpers';
@@ -132,9 +128,7 @@ expeditionRouter.get('/history', asyncHandler(async (req, res) => {
 
 // GET /shop
 expeditionRouter.get('/shop', asyncHandler(async (req, res) => {
-  const items = getShopItems();
-  const tokens = await getPlayerTokens(req.player!.playerId);
-  res.json({ items, tokens });
+  res.json(await getExpeditionShop(req.player!.playerId));
 }));
 
 // POST /shop/purchase

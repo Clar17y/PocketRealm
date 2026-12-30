@@ -3,25 +3,42 @@ import { EXPEDITION_SHOP_ITEMS } from '@pocketrealm/shared/constants/expeditionD
 import {
   EXPEDITION_CONSTANTS,
   type ExpeditionShopItem,
+  type ItemStats,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { getInventoryState } from './inventoryService';
 
-/** Returns the full expedition shop catalogue. */
-export function getShopItems(): readonly ExpeditionShopItem[] {
-  return EXPEDITION_SHOP_ITEMS;
+/** The item templates of the shop by name. A season's own template comes before the permanent one. */
+async function getShopTemplates(seasonId: string | null) {
+  const templates = await prisma.itemTemplate.findMany({
+    where: {
+      name: { in: EXPEDITION_SHOP_ITEMS.map((item) => item.name) },
+      OR: [{ seasonId: null }, { seasonId }],
+    },
+    orderBy: { seasonId: { sort: 'desc', nulls: 'first' } },
+    select: { id: true, name: true, baseStats: true, maxDurability: true },
+  });
+  return new Map(templates.map((template) => [template.name, template]));
 }
 
-/** Returns the player's current expedition token balance. */
-export async function getPlayerTokens(playerId: string): Promise<number> {
+/** Returns the expedition shop catalogue and the player's token balance. */
+export async function getExpeditionShop(playerId: string): Promise<{ items: ExpeditionShopItem[]; tokens: number }> {
   const player = await prisma.player.findUnique({
     where: { id: playerId },
-    select: { expeditionTokens: true },
+    select: { expeditionTokens: true, seasonId: true },
   });
   if (!player) {
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
-  return player.expeditionTokens;
+
+  const templates = await getShopTemplates(player.seasonId);
+  // An item without a template cannot be bought.
+  const items = EXPEDITION_SHOP_ITEMS.flatMap((item) => {
+    const template = templates.get(item.name);
+    return template ? [{ ...item, stats: template.baseStats as ItemStats }] : [];
+  });
+
+  return { items, tokens: player.expeditionTokens };
 }
 
 /** Purchase a soulbound expedition shop item with tokens. */
@@ -38,7 +55,7 @@ export async function purchaseShopItem(
   // 2. Check token balance
   const player = await prisma.player.findUnique({
     where: { id: playerId },
-    select: { expeditionTokens: true, currentZoneId: true },
+    select: { expeditionTokens: true, currentZoneId: true, seasonId: true },
   });
   if (!player) {
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
@@ -66,9 +83,7 @@ export async function purchaseShopItem(
   }
 
   // 5. Find the matching ItemTemplate (seeded for expedition gear)
-  const template = await prisma.itemTemplate.findFirst({
-    where: { name: shopItem.name },
-  });
+  const template = (await getShopTemplates(player.seasonId)).get(shopItem.name);
   if (!template) {
     throw new AppError(500, 'Item template not found — expedition shop items must be seeded', 'TEMPLATE_NOT_FOUND');
   }
@@ -98,7 +113,6 @@ export async function purchaseShopItem(
         quantity: 1,
         maxDurability: durability,
         currentDurability: durability,
-        bonusStats: shopItem.stats as Record<string, number>,
         isSoulbound: true,
       },
     });

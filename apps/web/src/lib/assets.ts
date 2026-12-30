@@ -45,6 +45,21 @@ const itemNameOverrides: Record<string, string> = {
   'kessas_training_sword': 'wooden_sword',
   'kessas_training_bow': 'oak_shortbow',
   'kessas_training_staff': 'oak_staff',
+  'vanguard_helm': 'dark_iron_helm',
+  'vanguard_cuirass': 'dark_iron_platemail',
+  'vanguard_gauntlets': 'dark_iron_gauntlets',
+  'vanguard_greaves': 'dark_iron_greaves',
+  'vanguard_sabatons': 'dark_iron_boots',
+  'sharpshooter_hood': 'croc_scale_cap',
+  'sharpshooter_vest': 'croc_scale_vest',
+  'sharpshooter_bracers': 'croc_scale_gloves',
+  'sharpshooter_leggings': 'croc_scale_leggings',
+  'sharpshooter_treads': 'croc_scale_boots',
+  'arcanist_circlet': 'cursed_hood',
+  'arcanist_robes': 'cursed_garb',
+  'arcanist_wraps': 'cursed_gloves',
+  'arcanist_trousers': 'cursed_pants',
+  'arcanist_slippers': 'cursed_slippers',
 };
 
 export function itemImageSrc(itemName: string, itemType: string): string {

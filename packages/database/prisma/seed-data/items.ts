@@ -1,5 +1,12 @@
 import { IDS } from './ids';
-import { BUFF_POTION_CONSTANTS, POTION_CONSTANTS, STARTER_LOADOUT } from '@pocketrealm/shared';
+import {
+  BUFF_POTION_CONSTANTS,
+  EXPEDITION_CONSTANTS,
+  POTION_CONSTANTS,
+  STARTER_LOADOUT,
+  type ExpeditionSetId,
+  type WeightClass,
+} from '@pocketrealm/shared';
 
 type ConsumableEffectJson = {
   type: 'heal_flat' | 'heal_percent' | 'restore_stamina' | 'restore_mana' | 'cleanse_magic_dot' | 'buff_attack' | 'buff_defence';
@@ -14,6 +21,7 @@ type ItemRow = {
   slot?: string;
   tier: number;
   weightClass?: string;
+  setId?: string;
   baseStats?: Record<string, number>;
   requiredSkill?: string;
   requiredLevel?: number;
@@ -32,6 +40,7 @@ function it(row: ItemRow) {
     slot: row.slot ?? null,
     tier: row.tier,
     weightClass: row.weightClass ?? null,
+    setId: row.setId ?? null,
     baseStats: row.baseStats ?? {},
     requiredSkill: row.requiredSkill ?? null,
     requiredLevel: row.requiredLevel ?? 1,
@@ -501,6 +510,49 @@ const bossEquipment = [
   it({ id: IDS.bossGear.etherealRobes, name: 'Ethereal Robes', itemType: 'armor', slot: 'chest', tier: 4, weightClass: 'light', requiredLevel: 16, baseStats: { magicDefence: 12, health: 12, dodge: 4, magicPower: 3 }, maxDurability: 140, sellPrice: 0 }),
 ];
 
+// ── Expedition Shop Gear ─────────────────────────────────────────────────────
+
+// The names are the ones of EXPEDITION_SHOP_ITEMS. Everybody who can earn tokens can wear these items.
+function expeditionGearPiece(
+  setId: ExpeditionSetId,
+  weightClass: WeightClass,
+  slot: string,
+  name: string,
+  baseStats: Record<string, number>,
+) {
+  return it({
+    id: `expedition_${setId}_${slot}`,
+    name,
+    itemType: 'armor',
+    slot,
+    tier: 4,
+    weightClass,
+    setId,
+    requiredLevel: EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[0],
+    baseStats,
+    maxDurability: 140,
+    sellPrice: 0,
+  });
+}
+
+const expeditionGear = [
+  expeditionGearPiece('vanguard', 'heavy', 'head', 'Vanguard Helm', { armor: 12, health: 30 }),
+  expeditionGearPiece('vanguard', 'heavy', 'chest', 'Vanguard Cuirass', { armor: 18, health: 50 }),
+  expeditionGearPiece('vanguard', 'heavy', 'gloves', 'Vanguard Gauntlets', { armor: 8, health: 20 }),
+  expeditionGearPiece('vanguard', 'heavy', 'legs', 'Vanguard Greaves', { armor: 14, health: 40 }),
+  expeditionGearPiece('vanguard', 'heavy', 'boots', 'Vanguard Sabatons', { armor: 8, health: 20 }),
+  expeditionGearPiece('sharpshooter', 'medium', 'head', 'Sharpshooter Hood', { accuracy: 8, critChance: 0.03, critDamage: 0.05 }),
+  expeditionGearPiece('sharpshooter', 'medium', 'chest', 'Sharpshooter Vest', { accuracy: 12, critChance: 0.05, critDamage: 0.08 }),
+  expeditionGearPiece('sharpshooter', 'medium', 'gloves', 'Sharpshooter Bracers', { accuracy: 5, critChance: 0.02, critDamage: 0.03 }),
+  expeditionGearPiece('sharpshooter', 'medium', 'legs', 'Sharpshooter Leggings', { accuracy: 10, critChance: 0.04, critDamage: 0.06 }),
+  expeditionGearPiece('sharpshooter', 'medium', 'boots', 'Sharpshooter Treads', { accuracy: 5, critChance: 0.02, critDamage: 0.03 }),
+  expeditionGearPiece('arcanist', 'light', 'head', 'Arcanist Circlet', { magicDefence: 10, magicPower: 6 }),
+  expeditionGearPiece('arcanist', 'light', 'chest', 'Arcanist Robes', { magicDefence: 16, magicPower: 10 }),
+  expeditionGearPiece('arcanist', 'light', 'gloves', 'Arcanist Wraps', { magicDefence: 6, magicPower: 4 }),
+  expeditionGearPiece('arcanist', 'light', 'legs', 'Arcanist Trousers', { magicDefence: 12, magicPower: 8 }),
+  expeditionGearPiece('arcanist', 'light', 'boots', 'Arcanist Slippers', { magicDefence: 6, magicPower: 4 }),
+];
+
 // ── Achievement Family Reward Items ──────────────────────────────────────────
 
 const achievementFamilyItems = [
@@ -543,6 +595,7 @@ export function getAllItemTemplates() {
     ...backpacks,
     ...bossTrophyMaterials,
     ...bossEquipment,
+    ...expeditionGear,
     ...achievementFamilyItems,
   ];
 }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 
 import { calculateHitChance } from '../../../game-engine/src/combat/damageCalculator';
+import { EXPEDITION_SHOP_ITEMS } from '../../../shared/src/constants/expeditionDefinitions';
 import { getAllItemTemplates } from './items';
 import { PVP_TARGETS, validateItemTemplates } from './validation';
 
@@ -19,6 +20,16 @@ describe('item seed combat data', () => {
       .filter((item) => item.errors.includes('ranged weapon missing rangedPower'));
 
     expect(invalidRangedWeapons).toEqual([]);
+  });
+
+  it.each(EXPEDITION_SHOP_ITEMS)('$name of the expedition shop has a template', ({ id, name, slot, setId }) => {
+    const template = getAllItemTemplates().find((item) => item.name === name);
+
+    expect(template).toMatchObject({ id: `expedition_${id}`, itemType: 'armor', slot, setId, sellPrice: 0 });
+    expect(Object.keys(template?.baseStats ?? {}).length).toBeGreaterThan(0);
+    // Crit stats are fractions, so 0.05 is 5%.
+    expect(template?.baseStats.critChance ?? 0).toBeLessThanOrEqual(0.05);
+    expect(template?.baseStats.critDamage ?? 0).toBeLessThanOrEqual(0.15);
   });
 
   it('boss-crafted item templates have target combat stats', () => {
