@@ -37,6 +37,10 @@ vi.mock('@/components/guild/GuildSettings', () => ({
   },
 }));
 
+vi.mock('@/components/guild/ExpeditionShopTab', () => ({
+  ExpeditionShopTab: (props: { onPurchased?: () => void }) => <button onClick={props.onPurchased}>Item Purchased</button>,
+}));
+
 vi.mock('@/components/common/NpcDialogueBanner', () => ({
   NpcDialogueBanner: () => null,
 }));
@@ -152,5 +156,17 @@ describe('GuildScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guild Disbanded' }));
 
     expect(onGuildMembershipChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('notifies the parent after a purchase in the expedition shop, so that the inventory shows the item', async () => {
+    const onItemPurchased = vi.fn();
+    testState.getPlayerGuild.mockResolvedValue({ data: guildResponse, error: null });
+
+    render(<GuildScreen playerId="p1" characterLevel={12} onItemPurchased={onItemPurchased} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'shop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Item Purchased' }));
+
+    expect(onItemPurchased).toHaveBeenCalledTimes(1);
   });
 });

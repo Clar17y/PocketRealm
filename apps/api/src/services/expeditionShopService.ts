@@ -8,14 +8,15 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { getInventoryState } from './inventoryService';
 
-/** The item templates of the shop by name. A season's own template comes before the permanent one. */
+/** The item templates of the shop by name. A season's own template comes before the permanent one, then the smallest id counts. */
 async function getShopTemplates(seasonId: string | null) {
   const templates = await prisma.itemTemplate.findMany({
     where: {
       name: { in: EXPEDITION_SHOP_ITEMS.map((item) => item.name) },
       OR: [{ seasonId: null }, { seasonId }],
     },
-    orderBy: { seasonId: { sort: 'desc', nulls: 'first' } },
+    // The map keeps the last template of a name.
+    orderBy: [{ seasonId: { sort: 'desc', nulls: 'first' } }, { id: 'desc' }],
     select: { id: true, name: true, baseStats: true, maxDurability: true },
   });
   return new Map(templates.map((template) => [template.name, template]));

@@ -39,13 +39,13 @@ describe('ExpeditionShopTab', () => {
   });
 
   it('sells only what the tokens pay for, and loads the shop again after a purchase', async () => {
-    const onRefresh = vi.fn();
-    render(<ExpeditionShopTab onRefresh={onRefresh} />);
+    const onPurchased = vi.fn();
+    render(<ExpeditionShopTab onPurchased={onPurchased} />);
 
     expect(await screen.findByRole('button', { name: 'Not enough tokens' })).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByRole('button', { name: 'Purchase' }));
 
-    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    await waitFor(() => expect(onPurchased).toHaveBeenCalled());
     expect(apiMocks.purchaseExpeditionItem).toHaveBeenCalledWith('vanguard_head');
     expect(apiMocks.getExpeditionShop).toHaveBeenCalledTimes(2);
   });

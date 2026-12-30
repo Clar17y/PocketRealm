@@ -46,14 +46,14 @@ const SET_ORDER: ExpeditionSetId[] = ['vanguard', 'sharpshooter', 'arcanist'];
 // ---------------------------------------------------------------------------
 
 interface ExpeditionShopTabProps {
-  onRefresh?: () => void;
+  onPurchased?: () => void;
 }
 
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
-export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
+export function ExpeditionShopTab({ onPurchased }: ExpeditionShopTabProps) {
   const load = useAsyncAction();
   const purchase = useAsyncAction();
   const [shopData, setShopData] = useState<{ items: ExpeditionShopItem[]; tokens: number } | null>(null);
@@ -67,7 +67,7 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
   const handlePurchase = (itemId: string) =>
     purchase.run(
       () => purchaseExpeditionItem(itemId),
-      () => { void loadShop(); onRefresh?.(); },
+      () => { void loadShop(); onPurchased?.(); },
       itemId,
     );
 

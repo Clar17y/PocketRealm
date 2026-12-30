@@ -34,6 +34,7 @@ interface GuildScreenProps {
   onStateUpdates?: (updates: StateUpdates) => void;
   onExpeditionContextChange?: (ctx: ExpeditionContext | null) => void;
   onGuildMembershipChange?: () => void;
+  onItemPurchased?: () => void;
   showNpcDialogue?: boolean;
 }
 
@@ -44,6 +45,7 @@ export function GuildScreen({
   onStateUpdates,
   onExpeditionContextChange,
   onGuildMembershipChange,
+  onItemPurchased,
   showNpcDialogue = true,
 }: GuildScreenProps) {
   const [guildData, setGuildData] = useState<PlayerGuildResponse | null>(null);
@@ -185,7 +187,7 @@ export function GuildScreen({
         />
       )}
       {activeTab === 'shop' && (
-        <ExpeditionShopTab onRefresh={refreshGuild} />
+        <ExpeditionShopTab onPurchased={onItemPurchased} />
       )}
       {activeTab === 'specialization' && (
         <GuildSpecializationTab guildId={guildData.guild.id} guildLevel={guildData.guild.level} myRole={guildData.role} />

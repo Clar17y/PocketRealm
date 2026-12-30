@@ -43,7 +43,7 @@ describe('getExpeditionShop', () => {
     // The map keeps the last template of a name, so the permanent ones have to come first.
     expect(mockPrisma.itemTemplate.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ OR: [{ seasonId: null }, { seasonId: 'season-1' }] }),
-      orderBy: { seasonId: { sort: 'desc', nulls: 'first' } },
+      orderBy: [{ seasonId: { sort: 'desc', nulls: 'first' } }, { id: 'desc' }],
     }));
   });
 
