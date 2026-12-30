@@ -93,13 +93,6 @@ vi.mock('@pocketrealm/game-engine', () => ({
 vi.mock('./combatLogMapper', () => ({
   mapTemplateCombatLog: vi.fn().mockImplementation((log: unknown[]) => log),
 }));
-vi.mock('../utils/routeHelpers.js', async (importOriginal) => {
-  const actual = await importOriginal() as Record<string, unknown>;
-  return {
-    ...actual,
-    trackAchievements: vi.fn().mockResolvedValue(undefined),
-  };
-});
 
 import { mockPrisma } from '../__test__/setup';
 import { getHpState, enterRecoveringState, setHp } from './hpService';
@@ -108,7 +101,6 @@ import { runTemplateCombat } from '@pocketrealm/game-engine';
 import { calculateEloChange } from './eloService';
 import { degradeEquippedDurability } from './durabilityService';
 import { spendPlayerTurnsTx } from './turnBankService';
-import { trackAchievements } from '../utils/routeHelpers.js';
 import { PVP_CONSTANTS, FLEE_CONSTANTS, QUERY_LIMITS } from '@pocketrealm/shared';
 import {
   getOrCreateRating,
@@ -647,6 +639,18 @@ describe('pvpService', () => {
       expect(result.defenderRatingChange).toBe(-16);
     });
 
+    it('counts a win over another player in the rating, not in player_stats', async () => {
+      setupChallengeMocks({ isBot: false });
+
+      await challenge('p1', 'Attacker', 'p2');
+
+      expect(mockPrisma.pvpRating.update).toHaveBeenCalledWith({
+        where: { playerId: 'p1' },
+        data: expect.objectContaining({ wins: { increment: 1 }, winStreak: { increment: 1 } }),
+      });
+      expect(mockPrisma.playerStats.upsert).not.toHaveBeenCalled();
+    });
+
     it('persists attacker resources via setAllResources on victory', async () => {
       setupChallengeMocks();
 
@@ -795,7 +799,7 @@ describe('pvpService', () => {
       expect(result.attackerKnockedOut).toBe(false);
       expect(result.fleeOutcome).toMatch(/^(clean_escape|wounded_escape)$/);
       expect(enterRecoveringState).not.toHaveBeenCalled();
-      expect(trackAchievements).not.toHaveBeenCalledWith('p1', { totalDeaths: 1 });
+      expect(mockPrisma.playerStats.upsert).not.toHaveBeenCalled();
       // No gold deduction — player.findUnique should NOT be called for gold lookup
       // (no calculateFleeWithGold call)
     });

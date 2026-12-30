@@ -6,7 +6,7 @@ import { calculateFleeResult } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler.js';
 import { getHpState, setHp, enterRecoveringState } from '../services/hpService.js';
 import { assertNotOverEncumbered } from '../services/inventoryService.js';
-import { incrementStats } from '../services/statsService.js';
+import { incrementStats, type StatsIncrements } from '../services/statsService.js';
 import { checkAchievements, emitAchievementNotifications } from '../services/achievementService.js';
 import { respawnToHomeTown } from '../services/zoneDiscoveryService.js';
 import type { GrantXpResult } from '../services/xpService.js';
@@ -118,7 +118,7 @@ export async function recordBestiaryKill(
 
 export async function trackAchievements(
   playerId: string,
-  counters: Record<string, number>,
+  counters: StatsIncrements,
   opts?: { statKeys?: string[]; familyIds?: string[] },
 ): Promise<void> {
   await incrementStats(playerId, counters);
