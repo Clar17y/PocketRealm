@@ -43,7 +43,7 @@ export const GAME_NUMBER_RULES = {
 export type GameNumberKey = keyof typeof GAME_NUMBER_RULES;
 export type GameNumbers = Readonly<Record<GameNumberKey, number>>;
 
-/** ms. No action begins with a reading of the table that is older than this. */
+/** ms. Before an action, a server reads the table again if its last reading is this old. */
 export const GAME_NUMBERS_MAX_AGE_MS = 10_000;
 
 const GAME_NUMBER_KEYS = Object.keys(GAME_NUMBER_RULES) as GameNumberKey[];

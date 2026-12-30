@@ -331,10 +331,11 @@ Neon restore is branch-based: you create a new branch at a prior LSN/timestamp, 
 3. **Promote** the restored branch:
    - Option A (full cutover): in Neon console, **Branches → restore-... → Set as primary**. This renames `main` to a timestamped archive and makes the restored branch the new `main`. Render/Vercel pick it up automatically because `DATABASE_URL` still points at the `main` branch endpoint.
    - Option B (hotfix path): update Render's `DATABASE_URL` and `DIRECT_DATABASE_URL` to the restore branch directly, then trigger a redeploy.
-4. **Tell the API to read the static rows again.** Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. This changes no row, but it raises `STATIC_DATA_REVISION`:
+4. **Tell the API to read the static rows again**, in the promoted database and after all migrations. Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
 
    ```sql
    UPDATE zones SET name = name WHERE false;
+   SELECT value FROM game_numbers WHERE key = 'STATIC_DATA_REVISION';
    ```
 
 5. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)).
