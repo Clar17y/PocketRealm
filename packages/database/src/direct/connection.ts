@@ -25,8 +25,7 @@ const UNSUPPORTED_PARAMETERS = [
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
 
 /** Reads the same connection string as Prisma, with the same parameters and defaults. */
-export function readSettings(connectionString: string | undefined): Settings {
-  if (!connectionString) throw new Error('Environment variable not found: DATABASE_URL.');
+export function readSettings(connectionString: string): Settings {
   // The error of `new URL` would show the whole address, with the password.
   if (!URL.canParse(connectionString)) throw new Error("DATABASE_URL isn't a valid address. Special characters in the password have to be encoded.");
   const url = new URL(connectionString);
@@ -34,7 +33,7 @@ export function readSettings(connectionString: string | undefined): Settings {
   const unknown = UNSUPPORTED_PARAMETERS.filter((name) => parameters.has(name));
   if ((parameters.get('schema') ?? 'public') !== 'public') unknown.push('schema');
   if (unknown.length > 0) {
-    throw new Error(`DATABASE_CLIENT=direct doesn't support ${unknown.join(', ')} in DATABASE_URL. Use DATABASE_CLIENT=prisma.`);
+    throw new Error(`The direct database client doesn't support ${unknown.join(', ')} in DATABASE_URL.`);
   }
   // Prisma's default is "prefer": it encrypts if the server can. This client can't try, so it has to be told.
   const host = parameters.get('host') ?? url.hostname.replace(/^\[|\]$/g, '');
@@ -42,7 +41,7 @@ export function readSettings(connectionString: string | undefined): Settings {
   const sslmode = parameters.get('sslmode') ?? (isLocal ? 'disable' : 'prefer');
   const encrypted = ['require', 'verify-ca', 'verify-full'].includes(sslmode);
   if (!encrypted && sslmode !== 'disable') {
-    throw new Error('DATABASE_CLIENT=direct needs sslmode=require or sslmode=disable in DATABASE_URL.');
+    throw new Error('The direct database client needs sslmode=require or sslmode=disable in DATABASE_URL.');
   }
   const number = (name: string, fallback: number) => {
     const value = Number(parameters.get(name) ?? fallback);

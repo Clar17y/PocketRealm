@@ -79,7 +79,7 @@ pocketrealm/                       # npm workspaces monorepo
 │       │   ├── seed.ts            # Database seeding
 │       │   └── migrations/        # 97 migration directories
 │       └── src/
-│           ├── direct/            # Answers Prisma's calls without its engine (DATABASE_CLIENT=direct)
+│           ├── direct/            # Answers Prisma's calls without its engine
 │           └── index.ts           # Database client singleton
 │
 ├── docs/

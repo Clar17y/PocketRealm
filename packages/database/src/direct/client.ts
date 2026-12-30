@@ -193,8 +193,14 @@ class DirectClient extends Session {
 
 /**
  * A client with the same calls as Prisma's that talks to PostgreSQL without Prisma's engine. The Prisma schema stays the
- * source of all tables and types. Calls in a form that it doesn't know go to the given Prisma client.
+ * source of all tables and types. Calls in a form that it doesn't know go to the given Prisma client. If it doesn't support
+ * the connection string, all calls do.
  */
-export function createDirectClient(connectionString: string | undefined, prisma: PrismaClient): DatabaseClient {
-  return new DirectClient(new Pool(readSettings(connectionString)), prisma) as unknown as DatabaseClient;
+export function createDirectClient(connectionString: string, prisma: PrismaClient): DatabaseClient {
+  try {
+    return new DirectClient(new Pool(readSettings(connectionString)), prisma) as unknown as DatabaseClient;
+  } catch (error) {
+    console.warn(`${(error as Error).message} Prisma answers all calls instead, which takes much more processor time.`);
+    return prisma;
+  }
 }

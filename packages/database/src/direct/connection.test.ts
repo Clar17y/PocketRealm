@@ -60,7 +60,6 @@ describe('readSettings', () => {
   });
 
   it('refuses what it would have to ignore', () => {
-    expect(() => readSettings(undefined)).toThrow('DATABASE_URL');
     expect(() => readSettings('postgresql://localhost/game?sslcert=file.pem&socket_timeout=5')).toThrow('sslcert, socket_timeout');
     expect(() => readSettings('postgresql://localhost/game?schema=other')).toThrow('schema');
     expect(() => readSettings('postgresql://localhost/game?connection_limit=many')).toThrow('connection_limit');
