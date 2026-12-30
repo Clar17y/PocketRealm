@@ -9,7 +9,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['prisma/seed-data/**/*.test.ts'],
+    include: ['prisma/seed-data/**/*.test.ts', 'src/**/*.test.ts'],
     exclude: ['dist/**', 'node_modules/**'],
     pool: 'forks',
     maxWorkers: 3,
