@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@pocketrealm/database';
+import { rollBonusStatsForRarity } from '@pocketrealm/game-engine';
 import { HIDDEN_CACHE_CONSTANTS } from '@pocketrealm/shared';
 
 let addStackableCallCount = 0;
@@ -157,6 +158,50 @@ describe('grantCacheLootTx', () => {
     expect(result.soulboundItem!.itemTemplateId).toBe('fallback-sword-1');
     expect(result.soulboundItem!.name).toBe('Fallback Sword');
     expect(mockTx.item.create).toHaveBeenCalled();
+  });
+
+  describe('soulbound gear', () => {
+    // A belt can roll inventory slots, gear without a slot can't. So the bonus shows that the slot counts.
+    const belt = { itemType: 'armor', slot: 'belt', baseStats: { armor: 4 } } as const;
+
+    beforeEach(() => {
+      mockTxAny.item.findMany = vi.fn().mockResolvedValue([]);
+      mockTxAny.resourceNode.findMany.mockResolvedValue([]); // no gems → no materials
+      mockTxAny.craftingRecipe.findMany.mockResolvedValueOnce([{
+        resultTemplateId: 'soul-belt-1',
+        resultTemplate: { ...belt, name: 'Soul Belt', stackable: false, maxDurability: 80 },
+      }]);
+    });
+
+    it('gets the bonus stats of its rarity, and the fallback reports it as a new item', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.999); // no regular drop, then legendary
+      mockTxAny.item.create.mockResolvedValueOnce({ id: 'new-belt' });
+
+      const result = await grantCacheLootTx(mockTx, params);
+
+      const bonusStats = rollBonusStatsForRarity({ ...belt, rarity: 'legendary' });
+      expect(bonusStats).toHaveProperty('inventorySlots');
+      expect(mockTxAny.item.create.mock.calls[0][0].data).toMatchObject({ rarity: 'legendary', bonusStats });
+      expect(result.newItemIds).toEqual(['new-belt']);
+    });
+
+    it('keeps its bonus stats when the backpack is full', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.999).mockReturnValueOnce(0.01); // a regular drop, then legendary
+
+      const result = await grantCacheLootTx(mockTx, { ...params, availableSlots: 0 });
+
+      const bonusStats = rollBonusStatsForRarity({ ...belt, rarity: 'legendary' });
+      expect(result.overflow).toEqual([expect.objectContaining({ rarity: 'legendary', bonusStats })]);
+      expect(mockTx.item.create).not.toHaveBeenCalled();
+    });
+
+    it('has no bonus stats when it is common', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.01); // a regular drop, then common
+
+      await grantCacheLootTx(mockTx, params);
+
+      expect(mockTxAny.item.create.mock.calls[0][0].data).toMatchObject({ rarity: 'common', bonusStats: undefined });
+    });
   });
 
   it('returns empty materials when no raw gem template exists', async () => {
