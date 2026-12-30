@@ -1,5 +1,14 @@
 import { Prisma } from '@pocketrealm/database';
-import { HIDDEN_CACHE_CONSTANTS, GEM_CONSTANTS, PREMIUM_CONSTANTS, levelToGemTier } from '@pocketrealm/shared';
+import { rollBonusStatsForRarity } from '@pocketrealm/game-engine';
+import {
+  HIDDEN_CACHE_CONSTANTS,
+  GEM_CONSTANTS,
+  PREMIUM_CONSTANTS,
+  levelToGemTier,
+  type EquipmentSlot,
+  type ItemStats,
+  type ItemType,
+} from '@pocketrealm/shared';
 import { randomIntInclusive } from '../utils/random';
 import { addStackableItemTx } from './inventoryService';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
@@ -41,7 +50,14 @@ export function rollRarityWithLuck(luck: number): 'common' | 'uncommon' | 'rare'
 
 type SoulboundRecipe = {
   resultTemplateId: string;
-  resultTemplate: { name: string; itemType: string; stackable: boolean; maxDurability: number };
+  resultTemplate: {
+    name: string;
+    itemType: string;
+    slot: string | null;
+    baseStats: Prisma.JsonValue;
+    stackable: boolean;
+    maxDurability: number;
+  };
 };
 
 /** Pick a random soulbound recipe, roll rarity, grant (or overflow) the item. */
@@ -55,8 +71,18 @@ async function grantSoulboundFromRecipes(
 ): Promise<{ soulboundItem: CacheLootResult['soulboundItem']; slotsUsed: number; newItemId: string | null }> {
   const picked = recipes[randomIntInclusive(0, recipes.length - 1)]!;
   const rarity = rollRarityWithLuck(luck);
-  const isEquipment = picked.resultTemplate.itemType === 'weapon' || picked.resultTemplate.itemType === 'armor';
+  const itemType = picked.resultTemplate.itemType as ItemType;
+  const isEquipment = itemType === 'weapon' || itemType === 'armor';
   const maxDurability = isEquipment ? picked.resultTemplate.maxDurability : null;
+  const bonusStats = isEquipment
+    ? rollBonusStatsForRarity({
+        itemType,
+        rarity,
+        baseStats: picked.resultTemplate.baseStats as ItemStats | null,
+        slot: picked.resultTemplate.slot as EquipmentSlot | null,
+      })
+    : null;
+  const soulboundItem = { itemTemplateId: picked.resultTemplateId, name: picked.resultTemplate.name, rarity };
 
   if (remainingSlots > 0) {
     const created = await tx.item.create({
@@ -67,14 +93,11 @@ async function grantSoulboundFromRecipes(
         quantity: 1,
         maxDurability,
         currentDurability: maxDurability,
+        bonusStats: bonusStats ? (bonusStats as Prisma.InputJsonObject) : undefined,
       },
       select: { id: true },
     });
-    return {
-      soulboundItem: { itemTemplateId: picked.resultTemplateId, name: picked.resultTemplate.name, rarity },
-      slotsUsed: 1,
-      newItemId: created.id,
-    };
+    return { soulboundItem, slotsUsed: 1, newItemId: created.id };
   }
 
   overflow.push({
@@ -82,15 +105,11 @@ async function grantSoulboundFromRecipes(
     templateName: picked.resultTemplate.name,
     rarity,
     quantity: 1,
-    bonusStats: null,
+    bonusStats: bonusStats as Record<string, number> | null,
     currentDurability: maxDurability,
     maxDurability,
   });
-  return {
-    soulboundItem: { itemTemplateId: picked.resultTemplateId, name: picked.resultTemplate.name, rarity },
-    slotsUsed: 0,
-    newItemId: null,
-  };
+  return { soulboundItem, slotsUsed: 0, newItemId: null };
 }
 
 export async function grantCacheLootTx(
@@ -220,42 +239,34 @@ export async function grantCacheLootTx(
   }
 
   // --- Soulbound item roll (uses mob family) ---
-  let soulboundItem: CacheLootResult['soulboundItem'] = null;
-
-  const soulboundRecipeSelect = {
-    resultTemplateId: true,
-    resultTemplate: { select: { name: true, itemType: true, stackable: true, maxDurability: true } },
-  } as const;
-
-  if (Math.random() < SOULBOUND_DROP_CHANCE) {
-    const soulboundRecipes = await tx.craftingRecipe.findMany({
-      where: { soulbound: true, mobFamilyId: params.mobFamilyId },
-      select: soulboundRecipeSelect,
+  const findSoulboundRecipes = (where: Prisma.CraftingRecipeWhereInput) =>
+    tx.craftingRecipe.findMany({
+      where: { soulbound: true, ...where },
+      select: {
+        resultTemplateId: true,
+        resultTemplate: {
+          select: { name: true, itemType: true, slot: true, baseStats: true, stackable: true, maxDurability: true },
+        },
+      },
     });
 
-    if (soulboundRecipes.length > 0) {
-      const grant = await grantSoulboundFromRecipes(tx, soulboundRecipes, params.playerId, params.luck, remainingSlots, overflow);
-      soulboundItem = grant.soulboundItem;
-      remainingSlots -= grant.slotsUsed;
-      if (grant.newItemId) newItemIds.push(grant.newItemId);
-    }
-  }
+  let soulboundRecipes = Math.random() < SOULBOUND_DROP_CHANCE
+    ? await findSoulboundRecipes({ mobFamilyId: params.mobFamilyId })
+    : [];
 
   // --- Fallback: if cache would be empty, grant a soulbound item from zone mob families ---
-  if (materials.length === 0 && soulboundItem === null) {
-    const fallbackRecipes = await tx.craftingRecipe.findMany({
-      where: {
-        soulbound: true,
-        mobFamily: { zoneMappings: { some: { zoneId: params.zoneId } } },
-      },
-      select: soulboundRecipeSelect,
+  if (materials.length === 0 && soulboundRecipes.length === 0) {
+    soulboundRecipes = await findSoulboundRecipes({
+      mobFamily: { zoneMappings: { some: { zoneId: params.zoneId } } },
     });
+  }
 
-    if (fallbackRecipes.length > 0) {
-      const grant = await grantSoulboundFromRecipes(tx, fallbackRecipes, params.playerId, params.luck, remainingSlots, overflow);
-      soulboundItem = grant.soulboundItem;
-      remainingSlots -= grant.slotsUsed;
-    }
+  let soulboundItem: CacheLootResult['soulboundItem'] = null;
+  if (soulboundRecipes.length > 0) {
+    const grant = await grantSoulboundFromRecipes(tx, soulboundRecipes, params.playerId, params.luck, remainingSlots, overflow);
+    soulboundItem = grant.soulboundItem;
+    remainingSlots -= grant.slotsUsed;
+    if (grant.newItemId) newItemIds.push(grant.newItemId);
   }
 
   const slotsConsumed = initialSlots === Infinity ? 0 : Math.max(0, initialSlots - remainingSlots);

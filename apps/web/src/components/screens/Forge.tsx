@@ -15,7 +15,7 @@ import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { ActivityLog } from '@/components/ActivityLog';
 import { inflateCost } from '@/lib/taxCalc';
 import type { ActivityLogEntry } from '@/app/game/gameController.types';
-import { statEntries, prettyStatName, formatStatValue } from '@/lib/statFormat';
+import { statEntries, prettyStatName, formatStats, formatStatValue } from '@/lib/statFormat';
 import { ForgeTutorial } from '@/components/common/ForgeTutorial';
 import { ItemIcon } from '@/components/common/ItemIcon';
 import { ScreenContainer } from '../common/ScreenContainer';
@@ -133,9 +133,7 @@ function titleCaseRarity(rarity: Rarity): string {
 }
 
 function formatBonusSummary(stats: Record<string, unknown> | null | undefined): string {
-  const entries = statEntries(stats);
-  if (entries.length === 0) return 'No bonus stats';
-  return entries.map(([stat, value]) => `+${formatStatValue(stat, value)} ${prettyStatName(stat)}`).join(', ');
+  return formatStats(stats) || 'No bonus stats';
 }
 
 export function Forge({

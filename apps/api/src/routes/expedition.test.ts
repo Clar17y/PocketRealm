@@ -20,8 +20,7 @@ vi.mock('../services/expeditionService', () => ({
 }));
 
 vi.mock('../services/expeditionShopService', () => ({
-  getShopItems: vi.fn(),
-  getPlayerTokens: vi.fn(),
+  getExpeditionShop: vi.fn(),
   purchaseShopItem: vi.fn(),
 }));
 

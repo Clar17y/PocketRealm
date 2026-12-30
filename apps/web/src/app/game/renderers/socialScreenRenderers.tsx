@@ -171,6 +171,7 @@ export function GuildScreenRenderer({
       onStateUpdates={(updates) => void gc.handleStateUpdates(updates)}
       onExpeditionContextChange={setExpeditionContext}
       onGuildMembershipChange={onGuildMembershipChange}
+      onItemPurchased={() => void gc.refreshInventory()}
       showNpcDialogue={gc.showNpcDialogue}
     />
   );

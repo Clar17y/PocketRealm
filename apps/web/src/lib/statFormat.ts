@@ -80,7 +80,7 @@ export function numStat(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-export function statEntries(stats: Record<string, unknown> | null | undefined): Array<[string, number]> {
+export function statEntries(stats: object | null | undefined): Array<[string, number]> {
   return Object.entries(stats ?? {})
     .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] !== 0)
     .sort((a, b) => {
@@ -91,6 +91,13 @@ export function statEntries(stats: Record<string, unknown> | null | undefined): 
       if (bOrder === -1) return -1;
       return aOrder - bOrder;
     });
+}
+
+/** One line for all stats, such as "+12 Armor, +3% Crit Chance". */
+export function formatStats(stats: object | null | undefined): string {
+  return statEntries(stats)
+    .map(([stat, value]) => `${formatSignedStatValue(stat, value)} ${prettyStatName(stat)}`)
+    .join(', ');
 }
 
 export function prettyWeightClass(weightClass?: 'heavy' | 'medium' | 'light' | null): string | null {

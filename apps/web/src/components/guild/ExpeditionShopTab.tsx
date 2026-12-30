@@ -7,6 +7,7 @@ import { SkeletonCard } from '@/components/common/LoadingSkeleton';
 import { getExpeditionShop, purchaseExpeditionItem } from '@/lib/api/expedition';
 import type { ExpeditionShopItem, ExpeditionSetId } from '@pocketrealm/shared';
 import { formatNumber } from '@/lib/format';
+import { formatStats } from '@/lib/statFormat';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { ErrorBanner } from '@/components/common/ErrorBanner';
 
@@ -18,8 +19,6 @@ interface SetMeta {
   label: string;
   role: string;
   color: string;
-  bonus2pc: string;
-  bonus4pc: string;
 }
 
 const SET_META: Record<ExpeditionSetId, SetMeta> = {
@@ -27,66 +26,34 @@ const SET_META: Record<ExpeditionSetId, SetMeta> = {
     label: 'Vanguard',
     role: 'Melee / Tank',
     color: 'var(--rpg-red)',
-    bonus2pc: '+10% max HP',
-    bonus4pc: 'Counter triggers AoE taunt',
   },
   sharpshooter: {
     label: 'Sharpshooter',
     role: 'Ranged / DPS',
     color: 'var(--rpg-green-light)',
-    bonus2pc: '+10% crit chance',
-    bonus4pc: '15% double-hit',
   },
   arcanist: {
     label: 'Arcanist',
     role: 'Magic / Healer',
     color: 'var(--rpg-blue-light)',
-    bonus2pc: '+15% mana regen',
-    bonus4pc: 'Heal splash 30% to lowest HP',
   },
 };
 
 const SET_ORDER: ExpeditionSetId[] = ['vanguard', 'sharpshooter', 'arcanist'];
 
 // ---------------------------------------------------------------------------
-// Stat display helpers
-// ---------------------------------------------------------------------------
-
-const STAT_LABELS: Record<string, string> = {
-  attack: 'Attack',
-  accuracy: 'Accuracy',
-  defence: 'Defence',
-  magicDefence: 'Magic Def',
-  dodge: 'Dodge',
-  evasion: 'Evasion',
-  maxHp: 'Max HP',
-  critChance: 'Crit %',
-  critDamage: 'Crit Dmg',
-  speed: 'Speed',
-  damageMin: 'Min Dmg',
-  damageMax: 'Max Dmg',
-};
-
-function formatStats(stats: Partial<Record<string, unknown>>): string {
-  return Object.entries(stats)
-    .filter(([, v]) => typeof v === 'number' && v !== 0)
-    .map(([k, v]) => `${STAT_LABELS[k] ?? k} +${v}`)
-    .join(', ');
-}
-
-// ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
 
 interface ExpeditionShopTabProps {
-  onRefresh?: () => void;
+  onPurchased?: () => void;
 }
 
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
-export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
+export function ExpeditionShopTab({ onPurchased }: ExpeditionShopTabProps) {
   const load = useAsyncAction();
   const purchase = useAsyncAction();
   const [shopData, setShopData] = useState<{ items: ExpeditionShopItem[]; tokens: number } | null>(null);
@@ -100,7 +67,7 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
   const handlePurchase = (itemId: string) =>
     purchase.run(
       () => purchaseExpeditionItem(itemId),
-      () => { void loadShop(); onRefresh?.(); },
+      () => { void loadShop(); onPurchased?.(); },
       itemId,
     );
 
@@ -125,7 +92,7 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
           </span>
         </div>
         <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
-          Spend tokens earned from expeditions on powerful set gear. Set bonuses apply in group content only.
+          Spend tokens earned from expeditions on powerful set gear. The set bonuses are not active yet.
         </p>
       </PixelCard>
 
@@ -133,7 +100,8 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
       {SET_ORDER.map((setId) => {
         const meta = SET_META[setId];
         const items = itemsBySet[setId];
-        if (!items || items.length === 0) return null;
+        const [first] = items;
+        if (!first) return null;
 
         return (
           <div key={setId} className="space-y-2">
@@ -150,13 +118,12 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
               <div className="text-xs space-y-0.5">
                 <p>
                   <span className="text-[var(--rpg-text-secondary)]">2-piece: </span>
-                  <span className="text-[var(--rpg-text-primary)]">{meta.bonus2pc}</span>
+                  <span className="text-[var(--rpg-text-primary)]">{first.setBonus2pc}</span>
                 </p>
                 <p>
                   <span className="text-[var(--rpg-text-secondary)]">4-piece: </span>
-                  <span className="text-[var(--rpg-text-primary)]">{meta.bonus4pc}</span>
+                  <span className="text-[var(--rpg-text-primary)]">{first.setBonus4pc}</span>
                 </p>
-                <p className="text-[var(--rpg-text-secondary)] italic">Group content only</p>
               </div>
             </PixelCard>
 

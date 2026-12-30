@@ -3,6 +3,7 @@ import type { BossTargetMode, BossTemplateAction } from './bossTemplate.types';
 import type { CombatantStats, CombatPotion, PotionConsumed } from './combat.types';
 import type { ActionDefinition, SlotCondition } from './combatAction.types';
 import type { EncounterMobRole } from './encounter.types';
+import type { ItemStats } from './item.types';
 
 // --- Expedition Status ---
 
@@ -367,7 +368,8 @@ export interface ExpeditionShopItem {
   name: string;
   slot: string;
   tokenCost: number;
-  stats: Partial<CombatantStats>;
+  /** From the item's template. */
+  stats: ItemStats;
   setBonus2pc: string;
   setBonus4pc: string;
 }

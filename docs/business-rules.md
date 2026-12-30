@@ -330,6 +330,7 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 ### Economy
 - Token currency (`expeditionTokens`); awarded per room (flat, type-based, tier-multiplied)
 - Completion bonus = 100% of total room token value
+- Expedition shop (in a town): 15 soulbound epic items in three sets. Each has the stats of the item template with its name. The set bonuses are only shown, they have no effect yet
 - Loot per room weighted by contribution (damage + healing); loot multiplier varies by room type (1x–3x)
 - Guild XP: 25 per room cleared, 100 bonus on completion
 

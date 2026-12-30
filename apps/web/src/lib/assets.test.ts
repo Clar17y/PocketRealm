@@ -1,4 +1,7 @@
+import { existsSync } from 'fs';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
+import { EXPEDITION_SHOP_ITEMS } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import {
   uiIconSrc,
   skillIconSrc,
@@ -62,6 +65,10 @@ describe('itemImageSrc', () => {
 
   it('handles apostrophes in names', () => {
     expect(itemImageSrc("King's Blade", 'weapon')).toBe('/assets/items/item_kings_blade-pixelated-128.webp');
+  });
+
+  it.each(EXPEDITION_SHOP_ITEMS)('has a picture for $name', ({ name }) => {
+    expect(existsSync(path.join(process.cwd(), 'public', itemImageSrc(name, 'armor')))).toBe(true);
   });
 });
 
