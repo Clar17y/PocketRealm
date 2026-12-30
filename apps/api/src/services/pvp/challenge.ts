@@ -9,7 +9,6 @@ import {
   PVP_CONSTANTS,
 } from '@pocketrealm/shared';
 import { AppError } from '../../middleware/errorHandler';
-import { trackAchievements } from '../../utils/routeHelpers.js';
 import { normalizePlayerAttributes } from '../attributesService';
 import { getHpState } from '../hpService';
 import { setAllResources } from '../resourceService';
@@ -252,12 +251,6 @@ export async function challenge(
       combatResult.combatantAStaminaRemaining,
       combatResult.combatantAManaRemaining,
     );
-  }
-
-  if (winnerId === attackerId && !target.isBot) {
-    await trackAchievements(attackerId, {
-      pvpWins: 1,
-    });
   }
 
   return {
