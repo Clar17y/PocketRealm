@@ -9,7 +9,7 @@ export const clientVersion = Prisma.prismaVersion.client;
 export class UnsupportedQuery extends Error {}
 
 export function unsupported(what: string): never {
-  throw new UnsupportedQuery(`DATABASE_CLIENT=direct doesn't support ${what}.`);
+  throw new UnsupportedQuery(`The direct database client doesn't support ${what}.`);
 }
 
 export function invalid(message: string): never {

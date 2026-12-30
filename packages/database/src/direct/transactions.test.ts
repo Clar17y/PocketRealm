@@ -10,7 +10,7 @@ import { UnsupportedQuery } from './errors';
  */
 const given = process.env.DATABASE_URL ?? 'postgresql://nowhere';
 const isLocal = ['localhost', '127.0.0.1'].includes(new URL(given).hostname);
-/** The clients are created even if the tests are skipped. They don't connect then, but refuse some addresses. */
+/** The clients are created even if the tests are skipped. They don't connect then, but would warn about some addresses. */
 const url = isLocal ? given : 'postgresql://localhost';
 const discordGuildId = 'direct-client-test';
 const profile = (discordUserId: string) => ({ discordGuildId, discordUserId });
