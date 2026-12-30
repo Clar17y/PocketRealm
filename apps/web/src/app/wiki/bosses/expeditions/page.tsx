@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
 import {
   EXPEDITION_CONSTANTS } from '@pocketrealm/shared';
 
@@ -21,19 +22,15 @@ const bossRelated = [
   { label: 'Hit Chance', href: '/wiki/combat/hit-chance' },
 ];
 
-const tierConfigs = EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.map((levelReq, i) => {
-  const tier = i + 1;
-  return {
-    tier,
-    label: `Tier ${tier}`,
-    compositionIndex: i,
-    levelReq,
-    treasuryCost: EXPEDITION_CONSTANTS.TREASURY_COST_BY_TIER[i],
-    minParticipants: EXPEDITION_CONSTANTS.MIN_PARTICIPANTS_BY_TIER[i],
-    rooms: EXPEDITION_CONSTANTS.ROOMS_BY_TIER[i],
-    themes: EXPEDITION_THEMES.filter((theme) => theme.tier === tier),
-  };
-});
+const tierConfigs = ([1, 2, 3] as const).map((tier, i) => ({
+  tier,
+  label: `Tier ${tier}`,
+  compositionIndex: i,
+  treasuryCost: EXPEDITION_CONSTANTS.TREASURY_COST_BY_TIER[i],
+  minParticipants: EXPEDITION_CONSTANTS.MIN_PARTICIPANTS_BY_TIER[i],
+  rooms: EXPEDITION_CONSTANTS.ROOMS_BY_TIER[i],
+  themes: EXPEDITION_THEMES.filter((theme) => theme.tier === tier),
+}));
 
 export default function ExpeditionsPage() {
   return (
@@ -89,7 +86,7 @@ export default function ExpeditionsPage() {
             <tr key={config.tier}>
               <td>{config.label}</td>
               <td>{config.treasuryCost.toLocaleString()}</td>
-              <td>{config.levelReq}</td>
+              <td><GameNumber name={`EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.${config.tier}`} /></td>
               <td>{config.minParticipants}</td>
               <td>{config.rooms}</td>
             </tr>

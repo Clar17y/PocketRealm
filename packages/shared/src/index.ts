@@ -30,6 +30,7 @@ export * from './types/stateUpdates.types';
 
 // Constants
 export * from './constants/gameConstants';
+export * from './constants/gameNumbers';
 export * from './constants/mobPrefixes';
 export * from './constants/chatActivity';
 export * from './constants/tutorialConstants';

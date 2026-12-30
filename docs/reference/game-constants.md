@@ -37,3 +37,24 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 | `GUILD_CONTRACT_CONSTANTS` / `GUILD_PROJECT_CONSTANTS` | Contract and project config |
 | `CASINO_CONSTANTS` | Roulette odds, exchange rates |
 | `TRAINING_CONSTANTS` | Training ground config |
+
+## Numbers that change without a deploy
+
+Some of these values are read from the `game_numbers` table while the server runs. The value in `gameConstants.ts` is then only the original one, which counts if the row is missing or not allowed.
+
+| Key | Allowed |
+|---|---|
+| `EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN` | 0 to 0.15 |
+| `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | whole numbers from 1 to 95 |
+
+Change one with SQL. Every server on the database uses it within ten seconds. The website asks when a page with such a number opens, at most once a minute, so a page that is already open keeps the old one:
+
+```sql
+UPDATE game_numbers SET value = 0.03 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN';
+```
+
+- **In the API:** call `getGameNumbers()` (`services/gameNumbersService.ts`) once per action, before the action changes anything. Worker threads read the table for themselves, so `GET /game-numbers` can show a new value a few seconds before every journey uses it.
+- **In the website:** use `useGameNumbers()`, or `<GameNumber>` on wiki pages.
+- **To add one:** add it to `GAME_NUMBER_RULES` in `packages/shared/src/constants/gameNumbers.ts`, add its row in a migration, and replace every use of the constant. Other servers on the same database need the same key and limits before its value changes.
+
+Zones, monsters, items, loot and recipes are rows too. The API keeps copies of them for up to 24 hours, but database triggers raise `STATIC_DATA_REVISION` with every change, and the API then reads the rows again. Never edit that row. All transactions that change such rows wait for each other there, so PostgreSQL can abort one of two that run at the same moment. Repeat it then. Raid monsters take their health, stats and damage from `mob_templates`. Only their names and attack order come from `expeditionDefinitions.ts`.

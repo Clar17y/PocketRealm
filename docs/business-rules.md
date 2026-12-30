@@ -312,7 +312,7 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 ### Lifecycle
 - Officers/leaders launch expedition (tier 1–3), deducts treasury cost
 - 10-minute signup window; guild members spend 300 turns to join
-- Level requirements: tier 1 = 10, tier 2 = 16, tier 3 = 23; min players: 5/8/12
+- Level requirements: tier 1 = 10, tier 2 = 16, tier 3 = 23 unless the `game_numbers` table says otherwise, checked at signup; min players: 5/8/12
 - Officers can force-start early
 - Room-by-room dungeon: 5/6/8 rooms by tier; types: `trash`, `elite`, `mini_boss`, `event`, `final_boss`
 - Rounds resolve on background timer (2–3 min intervals by room type)

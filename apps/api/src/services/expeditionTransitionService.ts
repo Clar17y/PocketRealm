@@ -16,7 +16,7 @@ import {
   getRoundInterval,
   getMembers,
   cleanupExpeditionBots,
-  buildTemplateIdMap,
+  loadExpeditionTheme,
   buildUpdatedAttemptLogs,
   setExpeditionCooldowns,
 } from './expeditionHelpers';
@@ -124,7 +124,10 @@ export async function handleRoomCleared(expeditionId: string): Promise<void> {
 export async function handleWipe(expeditionId: string): Promise<void> {
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
-    include: { members: { include: { player: { select: { username: true } } } } },
+    include: {
+      guild: { select: { seasonId: true } },
+      members: { include: { player: { select: { username: true } } } },
+    },
   });
   if (!expedition) return;
 
@@ -177,8 +180,10 @@ export async function handleWipe(expeditionId: string): Promise<void> {
   if (!wipeTheme) {
     throw new AppError(500, 'Theme not found for expedition', 'NO_THEMES');
   }
-  const wipeTemplateIdMap = await buildTemplateIdMap(wipeTheme);
-  const rooms = generateExpeditionRooms(expedition.tier - 1, wipeTheme, Math.random, wipeTemplateIdMap);
+  const rooms = generateExpeditionRooms(
+    expedition.tier - 1,
+    await loadExpeditionTheme(wipeTheme, expedition.guild.seasonId),
+  );
 
   // Collect bot player IDs before the transaction deletes GuildExpeditionMember rows
   const botMembers = await prisma.guildExpeditionMember.findMany({

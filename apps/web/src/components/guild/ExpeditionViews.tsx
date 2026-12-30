@@ -6,8 +6,9 @@ import { PixelButton } from '@/components/PixelButton';
 import { ResourceStatusBar } from '@/components/common/ResourceStatusBar';
 import {
   EffectPill, roomTypeBadge, RoomProgressBar, MobCardGrid, CombatRoundLog, TemplateQuickSwitch, ThreatMeter, } from '@/components/common/combat';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { formatNumber, formatTimeRemaining } from '@/lib/format';
-import { EXPEDITION_CONSTANTS } from '@pocketrealm/shared';
+import { EXPEDITION_CONSTANTS, getExpeditionLevelRequirement } from '@pocketrealm/shared';
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import type {
   ExpeditionData,
@@ -21,7 +22,7 @@ import { PreviousAttemptsSection } from './ExpeditionHistory';
 // Shared Helpers
 // ---------------------------------------------------------------------------
 
-export const TIER_CONFIGS = EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.map((levelReq, i) => {
+export const TIER_CONFIGS = EXPEDITION_CONSTANTS.TREASURY_COST_BY_TIER.map((treasuryCost, i) => {
   const tier = i + 1;
   const themeNames = EXPEDITION_THEMES
     .filter(t => t.tier === tier)
@@ -29,8 +30,7 @@ export const TIER_CONFIGS = EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.map((
   return {
     tier,
     themeNames,
-    levelReq,
-    treasuryCost: EXPEDITION_CONSTANTS.TREASURY_COST_BY_TIER[i],
+    treasuryCost,
     minParticipants: EXPEDITION_CONSTANTS.MIN_PARTICIPANTS_BY_TIER[i],
     totalRooms: EXPEDITION_CONSTANTS.ROOMS_BY_TIER[i],
   };
@@ -242,6 +242,8 @@ export function IdleView({
   onLaunch: (tier: number) => void;
   cooldowns: ExpeditionCooldownInfo | null;
 }) {
+  const gameNumbers = useGameNumbers();
+
   function getCooldownReason(tier: number): string | null {
     if (!cooldowns) return 'Loading...';
     if (cooldowns.hasActiveExpedition) return 'Expedition active';
@@ -268,7 +270,8 @@ export function IdleView({
         <div className="space-y-2">
           {TIER_CONFIGS.map((cfg) => {
             const hasThemes = EXPEDITION_THEMES.some(t => t.tier === cfg.tier);
-            const levelTooLow = characterLevel < cfg.levelReq;
+            const levelReq = getExpeditionLevelRequirement(gameNumbers, cfg.tier);
+            const levelTooLow = characterLevel < levelReq;
             const cooldownReason = getCooldownReason(cfg.tier);
             const isDisabled = actionLoading || levelTooLow || !!cooldownReason || !hasThemes;
             return (
@@ -286,7 +289,7 @@ export function IdleView({
                     <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs">
                       <span className="text-[var(--rpg-text-secondary)]">Level Req:</span>
                       <span className={levelTooLow ? 'text-[var(--rpg-red)]' : 'text-[var(--rpg-text-primary)]'}>
-                        {cfg.levelReq}
+                        {levelReq}
                       </span>
                       <span className="text-[var(--rpg-text-secondary)]">Treasury Cost:</span>
                       <span className="text-[var(--rpg-gold)]">{formatNumber(cfg.treasuryCost)}</span>
@@ -350,7 +353,8 @@ export function RecruitingView({
   onExpired: () => void;
 }) {
   const tierCfg = TIER_CONFIGS.find((c) => c.tier === expedition.tier);
-  const meetsLevel = tierCfg ? characterLevel >= tierCfg.levelReq : true;
+  const levelReq = getExpeditionLevelRequirement(useGameNumbers(), expedition.tier);
+  const meetsLevel = characterLevel >= levelReq;
   const alreadySignedUp = members.some(m => m.playerId === playerId);
 
   return (
@@ -393,7 +397,7 @@ export function RecruitingView({
             {alreadySignedUp
               ? 'Signed Up'
               : !meetsLevel
-                ? `Level ${tierCfg?.levelReq} Required`
+                ? `Level ${levelReq} Required`
                 : actionLoading
                   ? 'Signing up...'
                   : 'Sign Up'}

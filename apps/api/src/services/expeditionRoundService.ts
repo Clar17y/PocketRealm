@@ -15,11 +15,10 @@ import { deductConsumedPotions } from './potionService';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
 import { getIo } from '../socket';
 import { snapshotCombatData, getCombatSnapshot, type ExpeditionCombatSnapshot } from './expeditionCombatCache';
-import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
 import { getEquipmentStats } from './equipmentService';
 import { getPlayerProgressionState } from './attributesService';
 import { calculateMaxHp } from '@pocketrealm/game-engine';
-import { getRoundInterval, getMembers, cleanupExpeditionBots } from './expeditionHelpers';
+import { getRoundInterval, getMembers, cleanupExpeditionBots, loadExpeditionTheme } from './expeditionHelpers';
 import { handleRoomCleared, handleWipe } from './expeditionTransitionService';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
@@ -40,18 +39,15 @@ type RecruitingExpeditionForResolution = DueExpeditionRef & {
 // Shared Helpers: Summon Pool & Room Mob State
 // ---------------------------------------------------------------------------
 
-async function buildSummonPool(themeId: string | null): Promise<ExpeditionMobState[]> {
-  const theme = EXPEDITION_THEMES_BY_ID.get(themeId ?? '');
-  if (!theme) return [];
+async function buildSummonPool(themeId: string | null, seasonId: string | null): Promise<ExpeditionMobState[]> {
+  const themeInCode = EXPEDITION_THEMES_BY_ID.get(themeId ?? '');
+  if (!themeInCode) return [];
 
-  const summonNames = [theme.regularAdd.name, theme.casterAdd.name];
-  const allExpeditionMobs = await getCachedExpeditionMobTemplates();
-  const summonTemplates = allExpeditionMobs.filter(m => summonNames.includes(m.name));
-  const summonIdByName = new Map(summonTemplates.map(t => [t.name, t.id]));
+  const theme = await loadExpeditionTheme(themeInCode, seasonId);
 
   return [theme.regularAdd, theme.casterAdd].map((add, i) => ({
     id: `summon-template-${i}`,
-    mobTemplateId: summonIdByName.get(add.name) ?? '',
+    mobTemplateId: add.mobTemplateId ?? '',
     name: add.name,
     prefix: null,
     hp: add.hp,
@@ -368,6 +364,7 @@ export async function resolveExpeditionRound(
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     include: {
+      guild: { select: { seasonId: true } },
       members: { include: { player: { select: { username: true } } } },
     },
   });
@@ -414,7 +411,7 @@ export async function resolveExpeditionRound(
     }
   }
 
-  const summonPool = await buildSummonPool(expedition.themeId);
+  const summonPool = await buildSummonPool(expedition.themeId, expedition.guild.seasonId);
 
   const input: RaidRoundInput = {
     mobs: survivingMobs,
@@ -518,6 +515,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     include: {
+      guild: { select: { seasonId: true } },
       members: { include: { player: { select: { username: true } } } },
     },
   });
@@ -553,7 +551,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
     aliveMembers.map((m, i) => buildParticipantFromSnapshot(m, snapshots[i].snapshot)),
   );
 
-  const summonPool = await buildSummonPool(expedition.themeId);
+  const summonPool = await buildSummonPool(expedition.themeId, expedition.guild.seasonId);
 
   let mobs = currentRoomDef.mobs.filter(m => m.hp > 0);
   let threatTable = initThreatTable(aliveMembers.map(m => m.playerId));

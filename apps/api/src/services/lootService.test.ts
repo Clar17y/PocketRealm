@@ -6,6 +6,10 @@ vi.mock('./cacheService', () => ({
   cachedQuery: vi.fn((_key: string, fetcher: () => Promise<unknown>) => fetcher()),
 }));
 
+vi.mock('./gameNumbersService', () => ({
+  getGameNumbers: vi.fn().mockResolvedValue({ STATIC_DATA_REVISION: 7 }),
+}));
+
 vi.mock('./inventoryService', () => ({
   getInventoryState: vi.fn().mockResolvedValue({ usedSlots: 0, capacity: 20, availableSlots: 20 }),
 }));
@@ -29,6 +33,7 @@ vi.mock('@pocketrealm/game-engine', async (importOriginal) => {
 
 import { mockPrisma } from '../__test__/setup';
 import { rollAndGrantLoot, rollAndGrantLootWithCapacity, enrichLootWithNames } from './lootService';
+import { cachedQuery } from './cacheService';
 import { getInventoryState } from './inventoryService';
 import { storePendingLoot } from './pendingLootService';
 import { randomIntInclusive } from '../utils/random';
@@ -111,6 +116,12 @@ describe('rollAndGrantLoot', () => {
     mockPrisma.dropTable.findMany.mockResolvedValue([]);
     const drops = await rollAndGrantLoot('p1', 'mob-1', 5);
     expect(drops).toEqual([]);
+  });
+
+  it('caches the drop table for one revision of the static data', async () => {
+    mockPrisma.dropTable.findMany.mockResolvedValue([]);
+    await rollAndGrantLoot('p1', 'mob-1', 5);
+    expect(cachedQuery).toHaveBeenLastCalledWith('droptable:7:mob-1', expect.any(Function), 86400);
   });
 
   it('returns empty when roll exceeds drop chance', async () => {

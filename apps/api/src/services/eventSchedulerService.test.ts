@@ -32,7 +32,6 @@ vi.mock('./staticDataCacheService', () => ({
   getCachedResourceNodesByZone: vi.fn().mockResolvedValue([]),
   getCachedZoneMobFamilies: vi.fn().mockResolvedValue([]),
   getCachedCraftingRecipes: vi.fn().mockResolvedValue([]),
-  invalidateStaticCache: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { mockPrisma } from '../__test__/setup';

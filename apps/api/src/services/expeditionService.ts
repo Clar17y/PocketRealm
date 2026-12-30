@@ -1,7 +1,7 @@
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { prisma } from '@pocketrealm/database';
 import {
-  EXPEDITION_CONSTANTS, type ExpeditionData, type ExpeditionMemberData, type ExpeditionCooldownInfo, type ExpeditionRoomDefinition } from '@pocketrealm/shared';
+  EXPEDITION_CONSTANTS, getExpeditionLevelRequirement, type ExpeditionData, type ExpeditionMemberData, type ExpeditionCooldownInfo, type ExpeditionRoomDefinition } from '@pocketrealm/shared';
 import {
   generateExpeditionRooms,
   calculateMaxHp,
@@ -25,10 +25,11 @@ import {
   getRoundInterval,
   getMembers,
   cleanupExpeditionBots,
-  buildTemplateIdMap,
+  loadExpeditionTheme,
   buildUpdatedAttemptLogs,
   setExpeditionCooldowns,
 } from './expeditionHelpers';
+import { getGameNumbers } from './gameNumbersService';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
 // Re-export from sub-services so existing importers don't break
@@ -135,8 +136,7 @@ export async function launchExpedition(
   }
   const theme = tierThemes[Math.floor(Math.random() * tierThemes.length)];
 
-  const templateIdMap = await buildTemplateIdMap(theme);
-  const rooms = generateExpeditionRooms(tier - 1, theme, Math.random, templateIdMap);
+  const rooms = generateExpeditionRooms(tier - 1, await loadExpeditionTheme(theme, guild.seasonId));
 
   const expedition = await prisma.$transaction(async (tx) => {
     await tx.guild.update({
@@ -199,13 +199,14 @@ export async function signUpForExpedition(
   expeditionId: string,
   playerId: string,
 ): Promise<ExpeditionMemberData> {
-  const [expedition, membership, player, existing] = await Promise.all([
+  const [expedition, membership, player, existing, gameNumbers] = await Promise.all([
     prisma.guildExpedition.findUnique({ where: { id: expeditionId } }),
     prisma.guildMember.findUnique({ where: { playerId } }),
     prisma.player.findUnique({ where: { id: playerId }, select: { characterLevel: true, username: true } }),
     prisma.guildExpeditionMember.findUnique({
       where: { expeditionId_playerId: { expeditionId, playerId } },
     }),
+    getGameNumbers(),
   ]);
 
   if (!expedition) {
@@ -220,7 +221,7 @@ export async function signUpForExpedition(
   if (!player) {
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
-  const requiredLevel = EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[expedition.tier - 1];
+  const requiredLevel = getExpeditionLevelRequirement(gameNumbers, expedition.tier);
   if (player.characterLevel < requiredLevel) {
     throw new AppError(400, `Character level ${requiredLevel} required for tier ${expedition.tier}`, 'LEVEL_TOO_LOW');
   }

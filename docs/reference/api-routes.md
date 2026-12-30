@@ -169,6 +169,11 @@ GET    /seasons/archives
 GET    /seasons/:id/hall-of-fame
 ```
 
+### Game Numbers (`/game-numbers`) — no sign-in
+```
+GET    /game-numbers
+```
+
 ### Guild (`/guild`)
 ```
 POST   /guild

@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
 
 interface ConstantsTableRow {
   name: string;
-  value: string | number;
+  value: ReactNode;
   description: string;
 }
 

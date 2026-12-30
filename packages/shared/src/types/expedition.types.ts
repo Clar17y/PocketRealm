@@ -331,6 +331,8 @@ export interface ExpeditionRoundLog {
 export interface ExpeditionThemeMob {
   key: string;
   name: string;
+  /** Row in mob_templates that hp and stats come from. The definitions in code have none. */
+  mobTemplateId?: string;
   hp: number;
   stats: CombatantStats;
   actionTemplate: BossTemplateAction[];

@@ -1,9 +1,11 @@
 import { prisma } from '@pocketrealm/database';
+import { getGameNumbers } from '../gameNumbersService';
 import { addStackableItemTx } from '../inventoryService';
 import { AppError } from '../../middleware/errorHandler';
 import {
   ALL_SKILLS,
   EXPEDITION_CONSTANTS,
+  getExpeditionLevelRequirement,
   HP_CONSTANTS,
 } from '@pocketrealm/shared';
 import { calculateMaxMana, calculateMaxStamina } from '@pocketrealm/game-engine';
@@ -78,7 +80,7 @@ export async function fillAdminExpedition(playerId: string) {
     };
   }
 
-  const botLevel = EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[expedition.tier - 1] + 5;
+  const botLevel = getExpeditionLevelRequirement(await getGameNumbers(), expedition.tier) + 5;
   const botVitality = 20;
   const botAttributes = {
     vitality: botVitality,

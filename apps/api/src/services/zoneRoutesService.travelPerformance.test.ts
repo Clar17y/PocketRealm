@@ -72,6 +72,9 @@ vi.mock('./durabilityService', () => ({
 vi.mock('./expeditionLockoutService', () => ({
   checkActivityLockout: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('./gameNumbersService', () => ({
+  getGameNumbers: vi.fn().mockResolvedValue({ 'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN': 0.03 }),
+}));
 vi.mock('./guildTaxService', () => ({
   spendWithTaxTx: vi.fn().mockResolvedValue({
     turnSpend: { currentTurns: 80, spent: 20 },
@@ -249,6 +252,15 @@ describe('travelToZone performance-sensitive ambush persistence', () => {
       'skills',
       'characterProgression',
     ]);
+  });
+
+  it('rolls every turn of the journey with the ambush chance that is set now', async () => {
+    await travelToZone({
+      body: { zoneId: '00000000-0000-0000-0000-000000000002' },
+      player: { playerId: 'p1', username: 'Traveler' } as never,
+    });
+
+    expect(simulateTravelAmbushes).toHaveBeenCalledWith(20, 0.03);
   });
 
   it('applies elite role scaling and display names to travel ambushes', async () => {

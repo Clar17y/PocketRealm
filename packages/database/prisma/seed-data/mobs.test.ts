@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 
 import { buildPlayerCombatStats, calculateHitChance } from '../../../game-engine/src/combat/damageCalculator';
+import { EXPEDITION_THEMES } from '../../../shared/src/constants/expeditionDefinitions';
 import { STARTER_LOADOUT } from '../../../shared/src/constants/gameConstants';
 import { getAllItemTemplates } from './items';
 import { getAllMobTemplates } from './mobs';
@@ -87,5 +88,31 @@ describe('mob seed starter combat targets', () => {
 
     const hitChance = calculateHitChance('pve_open_world', fieldMouse!.accuracy, starterCombatant.dodge + starterCombatant.evasion).hitChance;
     expect(hitChance).toBeGreaterThanOrEqual(STARTER_TARGETS.tutorialEnemyHitChanceMin);
+  });
+});
+
+describe('expedition mob seed', () => {
+  const rows = new Map(getAllMobTemplates().filter((mob) => mob.isExpeditionMob).map((mob) => [mob.name, mob]));
+
+  it.each(EXPEDITION_THEMES)('$id has the numbers that the code uses for a mob without a row', (theme) => {
+    const mobs = [
+      ...theme.trash, ...theme.elites, theme.miniBoss,
+      ...theme.miniBossAdds, theme.casterAdd, theme.finalBoss.mob,
+      theme.regularAdd,
+    ];
+
+    for (const { name, hp, stats } of mobs) {
+      expect(rows.get(name), name).toMatchObject({
+        hp,
+        accuracy: stats.accuracy,
+        defence: stats.defence,
+        magicDefence: stats.magicDefence,
+        evasion: stats.dodge,
+        damageMin: stats.damageMin,
+        damageMax: stats.damageMax,
+        damageType: stats.damageType,
+      });
+      expect(stats, name).toMatchObject({ hp, maxHp: hp, attack: stats.accuracy, evasion: 0, speed: 0 });
+    }
   });
 });

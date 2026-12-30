@@ -1,6 +1,7 @@
 import { prisma } from '@pocketrealm/database';
 import { CACHE_TTL_CONSTANTS } from '@pocketrealm/shared';
 import { redis } from '../redis';
+import { getGameNumbers } from './gameNumbersService';
 
 const TTL = CACHE_TTL_CONSTANTS.STATIC_DATA_TTL;
 const TTL_MS = TTL * 1000;
@@ -12,6 +13,7 @@ interface StaticMemoryEntry {
 }
 
 const staticMemoryCache = new Map<string, StaticMemoryEntry>();
+let staticMemoryRevision: number | undefined;
 
 export function clearStaticMemoryCache(): void {
   staticMemoryCache.clear();
@@ -48,12 +50,20 @@ async function getRedisHitMemoryExpiresAt(key: string, now: number): Promise<num
 }
 
 /**
- * Cache-through helper for static data. Like cachedQuery but also tracks
- * keys in a Redis Set so invalidateStaticCache can delete them without KEYS.
+ * Cache-through helper for static data. Like cachedQuery but also keeps
+ * a copy in process memory.
+ *
+ * A change of the tables in the database raises their revision, so a copy
+ * from before the change is never used again.
  */
 async function staticCachedQuery<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
-  const namespacedKey = getStaticCacheKey(key);
-  const indexKey = getStaticCacheKey('__index');
+  const { STATIC_DATA_REVISION: revision } = await getGameNumbers();
+  if (revision !== staticMemoryRevision) {
+    clearStaticMemoryCache();
+    staticMemoryRevision = revision;
+  }
+
+  const namespacedKey = getStaticCacheKey(`${revision}:${key}`);
   const now = Date.now();
   const cachedInMemory = staticMemoryCache.get(namespacedKey);
 
@@ -86,10 +96,7 @@ async function staticCachedQuery<T>(key: string, fetcher: () => Promise<T>): Pro
   });
 
   try {
-    await Promise.all([
-      redis.set(namespacedKey, JSON.stringify(result), 'EX', TTL),
-      redis.sadd(indexKey, namespacedKey),
-    ]);
+    await redis.set(namespacedKey, JSON.stringify(result), 'EX', TTL);
   } catch {
     // Best-effort
   }
@@ -185,21 +192,4 @@ export function getCachedCraftingRecipes() {
       orderBy: [{ requiredLevel: 'asc' }],
     }),
   );
-}
-
-// ---------------------------------------------------------------------------
-// Invalidation
-// ---------------------------------------------------------------------------
-
-export async function invalidateStaticCache(): Promise<void> {
-  clearStaticMemoryCache();
-  const indexKey = getStaticCacheKey('__index');
-
-  try {
-    const keys = await redis.smembers(indexKey);
-    if (keys.length === 0) return;
-    await redis.del(...keys, indexKey);
-  } catch {
-    // Best-effort
-  }
 }

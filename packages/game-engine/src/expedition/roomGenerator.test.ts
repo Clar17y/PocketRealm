@@ -207,6 +207,18 @@ describe('generateExpeditionRooms', () => {
     }
   });
 
+  it('mobs keep the template id of their theme mob', () => {
+    const trash = TEST_THEME.trash.map((mob) => ({ ...mob, mobTemplateId: `row of ${mob.name}` }));
+    const boss = { ...TEST_THEME.finalBoss.mob, mobTemplateId: 'row of the boss' };
+    const theme = { ...TEST_THEME, trash, finalBoss: { ...TEST_THEME.finalBoss, mob: boss } };
+
+    const rooms = generateExpeditionRooms(0, theme, seededRng(55));
+
+    const trashMob = rooms.find((room) => room.roomType === 'trash')?.mobs[0];
+    expect(trashMob?.mobTemplateId).toBe(`row of ${trashMob?.name}`);
+    expect(rooms.find((room) => room.roomType === 'final_boss')?.mobs[0].mobTemplateId).toBe('row of the boss');
+  });
+
   it('mobs have valid structure', () => {
     const rooms = generateExpeditionRooms(0, TEST_THEME, seededRng(55));
     for (const room of rooms) {

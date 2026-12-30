@@ -107,6 +107,8 @@ export const prisma = {
   emailVerificationToken: mockModel(),
   passwordResetToken: mockModel(),
   apiLatencySnapshot: mockModel(),
+  // An empty table stands for the original numbers
+  gameNumber: { ...mockModel(), findMany: vi.fn(async () => []) },
   $transaction: vi.fn((fnOrArray: ((tx: any) => Promise<any>) | any[]) => {
     if (typeof fnOrArray === 'function') return fnOrArray(prisma);
     return Promise.all(fnOrArray);

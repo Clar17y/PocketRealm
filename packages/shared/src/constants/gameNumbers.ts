@@ -1,0 +1,75 @@
+import { EXPEDITION_CONSTANTS, EXPLORATION_CONSTANTS } from './gameConstants';
+
+interface GameNumberRule {
+  /** Counts when the table has no valid value. */
+  original: number;
+  lowest: number;
+  highest: number;
+  whole: boolean;
+}
+
+const RAID_LEVEL_RULE = { lowest: 1, highest: 95, whole: true } as const;
+
+/**
+ * Numbers that servers read from the `game_numbers` table while they run, so changing one needs no deploy.
+ * A key is the place of the number in gameConstants.ts.
+ *
+ * Several servers can share one database, and all of them follow the same keys and limits.
+ * Change them here only together with the other servers.
+ */
+export const GAME_NUMBER_RULES = {
+  'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN': {
+    original: EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN,
+    lowest: 0,
+    highest: 0.15,
+    whole: false,
+  },
+  'EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1': {
+    original: EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[0],
+    ...RAID_LEVEL_RULE,
+  },
+  'EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.2': {
+    original: EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[1],
+    ...RAID_LEVEL_RULE,
+  },
+  'EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.3': {
+    original: EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[2],
+    ...RAID_LEVEL_RULE,
+  },
+  /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
+  STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },
+} as const satisfies Record<string, GameNumberRule>;
+
+export type GameNumberKey = keyof typeof GAME_NUMBER_RULES;
+export type GameNumbers = Readonly<Record<GameNumberKey, number>>;
+
+/** ms. Before an action, a server reads the table again if its last reading is this old. */
+export const GAME_NUMBERS_MAX_AGE_MS = 10_000;
+
+const GAME_NUMBER_KEYS = Object.keys(GAME_NUMBER_RULES) as GameNumberKey[];
+
+function isValidGameNumber(key: GameNumberKey, value: unknown): value is number {
+  const rule = GAME_NUMBER_RULES[key];
+  return typeof value === 'number'
+    && value >= rule.lowest
+    && value <= rule.highest
+    && (!rule.whole || Number.isInteger(value));
+}
+
+export function findInvalidGameNumbers(values: Readonly<Record<string, unknown>>): GameNumberKey[] {
+  return GAME_NUMBER_KEYS.filter((key) => !isValidGameNumber(key, values[key]));
+}
+
+/** Takes every valid value, and the original number in place of a missing or invalid one. */
+export function readGameNumbers(values: Readonly<Record<string, unknown>>): GameNumbers {
+  return Object.fromEntries(GAME_NUMBER_KEYS.map((key) => {
+    const value = values[key];
+    return [key, isValidGameNumber(key, value) ? value : GAME_NUMBER_RULES[key].original];
+  })) as GameNumbers;
+}
+
+export const ORIGINAL_GAME_NUMBERS = readGameNumbers({});
+
+export function getExpeditionLevelRequirement(numbers: GameNumbers, tier: number): number {
+  return numbers[`EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.${tier as 1 | 2 | 3}`];
+}
