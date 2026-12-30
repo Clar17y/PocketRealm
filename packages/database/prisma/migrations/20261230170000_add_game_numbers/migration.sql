@@ -28,9 +28,56 @@ VALUES
   ('STATIC_DATA_REVISION', 0, 0, 9007199254740991, true,
     'Not for editing. Grows with every change of zones, monsters, items, loot or recipes');
 
+-- Expeditions used the numbers in expeditionDefinitions.ts, and these rows had no effect on a fight.
+-- Now the rows count. They get the numbers in use, so expeditions stay as they are even where a row was different.
+UPDATE "mob_templates" AS "mob"
+SET
+  "hp" = "used"."hp",
+  "accuracy" = "used"."accuracy",
+  "defence" = "used"."defence",
+  "magic_defence" = "used"."magic_defence",
+  "evasion" = "used"."evasion",
+  "damage_min" = "used"."damage_min",
+  "damage_max" = "used"."damage_max",
+  "damage_type" = "used"."damage_type"
+FROM (VALUES
+  ('Cavern Spider', 150, 16, 12, 8, 6, 8, 14, 'physical'),
+  ('Webweaver', 120, 14, 10, 6, 8, 6, 12, 'physical'),
+  ('Broodguard', 350, 20, 16, 12, 6, 12, 20, 'physical'),
+  ('Silk Stalker', 280, 22, 14, 10, 10, 14, 22, 'physical'),
+  ('Spider Matriarch', 650, 22, 18, 14, 8, 16, 26, 'physical'),
+  ('Spiderling', 100, 14, 8, 4, 4, 6, 10, 'physical'),
+  ('Venomous Spitter', 70, 12, 6, 10, 6, 4, 8, 'magic'),
+  ('The Broodqueen', 1300, 28, 22, 16, 8, 20, 35, 'physical'),
+  ('Timber Wolf', 160, 18, 14, 6, 8, 10, 16, 'physical'),
+  ('Snarler', 130, 16, 12, 8, 6, 8, 14, 'physical'),
+  ('Dire Wolf', 380, 22, 18, 8, 8, 14, 24, 'physical'),
+  ('Shadow Wolf', 300, 20, 14, 16, 12, 12, 20, 'magic'),
+  ('Pack Alpha', 680, 24, 20, 10, 8, 18, 28, 'physical'),
+  ('Frenzied Wolf', 100, 16, 10, 4, 6, 8, 14, 'physical'),
+  ('Howling Spirit', 65, 14, 6, 12, 8, 4, 8, 'magic'),
+  ('Fenris, the Ancient', 1400, 30, 24, 12, 8, 22, 38, 'physical'),
+  ('Bandit Thug', 170, 18, 14, 8, 6, 10, 16, 'physical'),
+  ('Bandit Archer', 130, 20, 10, 6, 8, 12, 18, 'physical'),
+  ('Bandit Assassin', 320, 24, 16, 10, 12, 16, 26, 'physical'),
+  ('Bandit Shaman', 280, 18, 12, 18, 8, 10, 18, 'magic'),
+  ('War Chief', 640, 24, 20, 12, 6, 18, 30, 'physical'),
+  ('Bandit Grunt', 90, 14, 10, 6, 4, 8, 12, 'physical'),
+  ('Knife Thrower', 70, 18, 8, 6, 8, 6, 10, 'physical'),
+  ('The Bandit King', 1300, 28, 22, 14, 8, 20, 36, 'physical'),
+  ('Blighted Sapling', 140, 16, 14, 10, 4, 8, 14, 'physical'),
+  ('Fungal Spore', 100, 14, 8, 14, 6, 6, 12, 'magic'),
+  ('Corrupted Treant', 400, 20, 24, 16, 2, 14, 22, 'physical'),
+  ('Blighted Dryad', 300, 18, 14, 20, 8, 12, 20, 'magic'),
+  ('Grove Warden', 700, 22, 22, 16, 4, 18, 28, 'physical'),
+  ('Thorn Vine', 80, 14, 10, 6, 2, 6, 10, 'physical'),
+  ('Blighted Spore', 60, 12, 6, 12, 4, 4, 8, 'magic'),
+  ('The Rot Heart', 1400, 26, 20, 22, 4, 18, 32, 'magic')
+) AS "used" ("name", "hp", "accuracy", "defence", "magic_defence", "evasion", "damage_min", "damage_max", "damage_type")
+WHERE "mob"."is_expedition_mob" AND "mob"."name" = "used"."name";
+
 -- Servers keep copies of the tables below for hours. A new revision tells them to read again.
--- It is the time in milliseconds, so a database restored to an older state does not repeat
--- a revision that servers remember with other rows.
+-- It is the time in milliseconds, so it was never used before, also after a restore of an older state.
 -- The fixed search_path keeps the function working in sessions without one, such as a restore.
 CREATE FUNCTION "raise_static_data_revision"() RETURNS trigger
 LANGUAGE plpgsql

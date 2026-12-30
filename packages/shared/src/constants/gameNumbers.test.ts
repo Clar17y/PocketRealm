@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'fs';
+import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   findInvalidGameNumbers,
@@ -54,6 +56,24 @@ describe('game numbers', () => {
     const values = { ...ORIGINAL_GAME_NUMBERS, [key]: value };
     expect(findInvalidGameNumbers(values)).toEqual([key]);
     expect(readGameNumbers(values)).toEqual(ORIGINAL_GAME_NUMBERS);
+  });
+
+  it('has a row with the same original value and limits for each number in the migrations', () => {
+    const migrations = resolve(process.cwd(), '../database/prisma/migrations');
+    const sql = readdirSync(migrations, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => readFileSync(resolve(migrations, entry.name, 'migration.sql'), 'utf8'))
+      .filter((text) => text.includes('INSERT INTO "game_numbers"'))
+      .join('\n');
+    const rows = [...sql.matchAll(/\('([\w.]+)', ([\d.]+), ([\d.]+), ([\d.]+), (true|false),/g)]
+      .map(([, key, original, lowest, highest, whole]) => [key, {
+        original: Number(original),
+        lowest: Number(lowest),
+        highest: Number(highest),
+        whole: whole === 'true',
+      }]);
+
+    expect(Object.fromEntries(rows)).toEqual(GAME_NUMBER_RULES);
   });
 
   it('finds the raid level of each tier', () => {

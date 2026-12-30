@@ -3,7 +3,7 @@ npm run test           # All tests across all workspaces
 npm run test:engine    # Game engine unit tests
 npm run test:api       # API integration tests
 npm run typecheck      # TypeScript project references
-npm run verify:ci      # CI parity: typecheck, builds, engine/API/shared/web tests
+npm run verify:ci      # CI parity: typecheck, builds, engine/API/shared/database/web/bot tests
 ```
 
 **Test distribution (263 test/spec files as of 2026-05-12):**

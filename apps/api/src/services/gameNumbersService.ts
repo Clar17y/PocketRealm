@@ -45,7 +45,8 @@ async function refresh(): Promise<GameNumbers> {
 }
 
 /**
- * The numbers from the `game_numbers` table, never older than GAME_NUMBERS_MAX_AGE_MS. Each worker thread reads them for itself.
+ * The numbers from the `game_numbers` table, read again when they are GAME_NUMBERS_MAX_AGE_MS old. If that fails, the last ones
+ * stay in use. Each worker thread reads them for itself.
  * An action takes all its numbers from one call, before it changes anything. Caches ask for the revision each time.
  */
 export async function getGameNumbers(): Promise<GameNumbers> {

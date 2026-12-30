@@ -457,7 +457,7 @@ export async function bootstrapSeason(seasonId: string): Promise<{ seasonId: str
   });
   } catch (error) {
     if (isSerializableConflict(error)) {
-      throw new AppError(409, 'Season already bootstrapped', 'SEASON_ALREADY_BOOTSTRAPPED');
+      throw new AppError(409, 'Season already bootstrapped, or another change got in the way. Try again.', 'SEASON_ALREADY_BOOTSTRAPPED');
     }
 
     throw error;
