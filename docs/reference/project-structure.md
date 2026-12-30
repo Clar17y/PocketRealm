@@ -79,7 +79,8 @@ pocketrealm/                       # npm workspaces monorepo
 │       │   ├── seed.ts            # Database seeding
 │       │   └── migrations/        # 97 migration directories
 │       └── src/
-│           └── index.ts           # Prisma client singleton
+│           ├── direct/            # Answers Prisma's calls without its engine (DATABASE_CLIENT=direct)
+│           └── index.ts           # Database client singleton
 │
 ├── docs/
 │   ├── plans/                     # Historical feature design documents

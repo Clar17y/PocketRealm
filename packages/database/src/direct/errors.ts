@@ -1,0 +1,101 @@
+import { Prisma } from '@prisma/client';
+
+export const clientVersion = Prisma.prismaVersion.client;
+
+/**
+ * Thrown for a form of a call that this client doesn't know. Outside of a transaction Prisma answers it instead. In a
+ * transaction the call has to be written differently, or the form has to be added here.
+ */
+export class UnsupportedQuery extends Error {}
+
+export function unsupported(what: string): never {
+  throw new UnsupportedQuery(`DATABASE_CLIENT=direct doesn't support ${what}.`);
+}
+
+export function invalid(message: string): never {
+  throw new Prisma.PrismaClientValidationError(message, { clientVersion });
+}
+
+export function knownError(
+  code: string,
+  message: string,
+  meta?: Record<string, unknown>,
+): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion, meta });
+}
+
+export function notFound(modelName: string, operation: 'a query' | 'an update' | 'a delete'): Error {
+  const cause = `No record was found for ${operation}.`;
+  return knownError(
+    'P2025',
+    `An operation failed because it depends on one or more records that were required but not found. ${cause}`,
+    { modelName, cause },
+  );
+}
+
+/** What PostgreSQL says about a failed statement, as node-postgres passes it on. */
+interface ServerError extends Error {
+  code: string;
+  severity: string;
+  detail?: string;
+  hint?: string;
+  constraint?: string;
+}
+
+function isServerError(error: unknown): error is ServerError {
+  return error instanceof Error && 'severity' in error && 'code' in error;
+}
+
+/** The columns in "Key (player_id, kind)=(1, 2) already exists." */
+function columnsInDetail(detail: string | undefined): string[] | undefined {
+  return /^Key \((.*?)\)=/.exec(detail ?? '')?.[1].split(', ').map((name) => name.replaceAll('"', ''));
+}
+
+/** A connection that could not be opened, or that was lost later. */
+export function connectionError(reason: Error, wasOpen: boolean): Error {
+  if (wasOpen) return knownError('P1017', `Server has closed the connection: ${reason.message}`);
+  return new Prisma.PrismaClientInitializationError(`Can't reach database server: ${reason.message}`, clientVersion, 'P1001');
+}
+
+/** Turns an error of the database into the one Prisma would throw, because callers check for its codes. */
+export function toPrismaError(error: unknown, modelName?: string): unknown {
+  if (!isServerError(error)) return error;
+  switch (error.code) {
+    case '23505': {
+      const target = columnsInDetail(error.detail);
+      const fields = target?.map((name) => `\`${name}\``).join(',') ?? error.constraint;
+      return knownError('P2002', `Unique constraint failed on the fields: (${fields})`, { modelName, target });
+    }
+    case '23503':
+      return knownError('P2003', `Foreign key constraint violated on the constraint: \`${error.constraint}\``, {
+        modelName,
+        constraint: error.constraint,
+      });
+    case '40001':
+      return knownError(
+        'P2034',
+        'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
+        { modelName },
+      );
+    case '42P01':
+      return knownError('P2021', `The table does not exist in the current database: ${error.message}`, { modelName });
+    case '22001':
+      return knownError('P2000', "The provided value for the column is too long for the column's type. Column: (not available)", {
+        modelName,
+        column_name: '(not available)',
+      });
+  }
+  // PostgreSQL's detail can hold a whole row, for example with a password hash. It should not end up in a log.
+  return new Prisma.PrismaClientUnknownRequestError(
+    `Error occurred during query execution: ${error.code} ${error.severity}: ${error.message}`,
+    { clientVersion },
+  );
+}
+
+/** For raw SQL, Prisma uses the same code whatever the database says. */
+export function toRawQueryError(error: unknown): unknown {
+  if (!isServerError(error)) return error;
+  const { code, severity, detail, hint } = error;
+  const message = [`${severity}: ${error.message}`, detail && `DETAIL: ${detail}`, hint && `HINT: ${hint}`].filter(Boolean).join('\n');
+  return knownError('P2010', `Raw query failed. Code: \`${code}\`. Message: \`${message}\``, { code, message });
+}
