@@ -220,6 +220,7 @@ What to know before switching to `direct`:
 - It reads the same `DATABASE_URL` with the same parameters, and refuses to start with one that it doesn't support. A server on another machine needs `sslmode=require` or `sslmode=disable`. With `require` the server's certificate has to be valid, which Prisma doesn't check.
 - It opens at least two connections, whatever `connection_limit` says. Reads share up to four connections, so a very slow read holds up others that are sent together with it or after it. Every write and every transaction borrows a connection of its own.
 - A call in a form that it doesn't know goes to Prisma, and a warning in the log names it. Inside of a transaction it throws `UnsupportedQuery` instead. `packages/database/src/direct/client.test.ts` compares every form with Prisma. A new form belongs there.
+- On one processor the API carries more players with `ACTIVITY_WORKER_MODE=off`, because the worker threads need the same processor. But when there are too many players, it then gets slow and gives errors instead of answering "busy".
 
 ---
 

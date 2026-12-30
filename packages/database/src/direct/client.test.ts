@@ -7,8 +7,10 @@ import { createDirectClient, type DatabaseClient } from './client';
  * machine in DATABASE_URL and leave nothing behind, because everything happens in transactions that are rolled back. In a
  * transaction the direct client can't hand a call over to Prisma, so a form that it doesn't know would fail here.
  */
-const url = process.env.DATABASE_URL ?? 'postgresql://nowhere';
-const isLocal = ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+const given = process.env.DATABASE_URL ?? 'postgresql://nowhere';
+const isLocal = ['localhost', '127.0.0.1'].includes(new URL(given).hostname);
+/** The clients are created even if the tests are skipped. They don't connect then, but refuse some addresses. */
+const url = isLocal ? given : 'postgresql://localhost';
 
 type Database = Prisma.TransactionClient;
 type Work = (db: Database) => Promise<unknown>;

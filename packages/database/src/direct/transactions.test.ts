@@ -8,8 +8,10 @@ import { UnsupportedQuery } from './errors';
  * have to behave the same. They need a migrated database on this machine in DATABASE_URL and use a table that no other
  * table refers to.
  */
-const url = process.env.DATABASE_URL ?? 'postgresql://nowhere';
-const isLocal = ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+const given = process.env.DATABASE_URL ?? 'postgresql://nowhere';
+const isLocal = ['localhost', '127.0.0.1'].includes(new URL(given).hostname);
+/** The clients are created even if the tests are skipped. They don't connect then, but refuse some addresses. */
+const url = isLocal ? given : 'postgresql://localhost';
 const discordGuildId = 'direct-client-test';
 const profile = (discordUserId: string) => ({ discordGuildId, discordUserId });
 
@@ -103,6 +105,24 @@ describe.skipIf(!isLocal)('calls that belong together', () => {
       }, { timeout: 100 });
       await expect(work).rejects.toMatchObject({ code: 'P2028' });
       expect(await saved()).toEqual([]);
+    });
+
+    it('undoes a transaction whose time is over while it waits for a lock', async () => {
+      await prisma.discordCommunityProfile.create({ data: profile('ann') });
+      // From here on the connection is open, so the next change gets to the lock in time.
+      await change(small, 'ann');
+      const answered = vi.fn();
+      let failure: Promise<void> | undefined;
+      await prisma.$transaction(async (transaction) => {
+        await change(transaction, 'ann');
+        const work = small.$transaction((waiting) => change(waiting, 'ann').then(answered), { timeout: 100 });
+        failure = expect(work).rejects.toMatchObject({ code: 'P2028' });
+        await new Promise((resolve) => { setTimeout(resolve, 300); });
+      });
+      await failure;
+      expect(answered).not.toHaveBeenCalled();
+      await change(small, 'ann');
+      expect(await saved()).toEqual(['ann 3']);
     });
 
     it('takes no more calls after a transaction', async () => {

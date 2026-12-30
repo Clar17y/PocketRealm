@@ -47,7 +47,10 @@ class TransactionExecutor implements Executor {
 
   async write(text: string, values: SqlText[]): Promise<Answer> {
     this.checkOpen('query');
-    return this.connection.query(text, values);
+    const answer = await this.connection.query(text, values);
+    // As with Prisma, the time limit doesn't interrupt a statement, but its answer comes too late.
+    if (this.ending === 'an expired transaction') this.checkOpen('query');
+    return answer;
   }
 
   async atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T> {
