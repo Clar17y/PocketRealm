@@ -12,7 +12,7 @@ vi.mock('@/lib/api/expedition', () => apiMocks);
 
 const helm: ExpeditionShopItem = {
   id: 'vanguard_head', setId: 'vanguard', name: 'Vanguard Helm', slot: 'head', tokenCost: 80,
-  stats: { armor: 12, health: 30 }, setBonus2pc: '', setBonus4pc: '',
+  stats: { armor: 12, health: 30 }, setBonus2pc: 'More health', setBonus4pc: 'A taunt',
 };
 const vest: ExpeditionShopItem = {
   id: 'sharpshooter_chest', setId: 'sharpshooter', name: 'Sharpshooter Vest', slot: 'chest', tokenCost: 120,
@@ -33,6 +33,8 @@ describe('ExpeditionShopTab', () => {
 
     expect(await screen.findByText('+12 Armor, +30 Health')).toBeTruthy();
     expect(screen.getByText('+12 Accuracy, +5% Crit Chance, +8% Crit Damage')).toBeTruthy();
+    expect(screen.getByText('More health')).toBeTruthy();
+    expect(screen.getByText('A taunt')).toBeTruthy();
     expect(screen.getByText(/The set bonuses are not active yet/)).toBeTruthy();
   });
 

@@ -19,8 +19,6 @@ interface SetMeta {
   label: string;
   role: string;
   color: string;
-  bonus2pc: string;
-  bonus4pc: string;
 }
 
 const SET_META: Record<ExpeditionSetId, SetMeta> = {
@@ -28,22 +26,16 @@ const SET_META: Record<ExpeditionSetId, SetMeta> = {
     label: 'Vanguard',
     role: 'Melee / Tank',
     color: 'var(--rpg-red)',
-    bonus2pc: '+10% max HP',
-    bonus4pc: 'Counter triggers AoE taunt',
   },
   sharpshooter: {
     label: 'Sharpshooter',
     role: 'Ranged / DPS',
     color: 'var(--rpg-green-light)',
-    bonus2pc: '+10% crit chance',
-    bonus4pc: '15% double-hit',
   },
   arcanist: {
     label: 'Arcanist',
     role: 'Magic / Healer',
     color: 'var(--rpg-blue-light)',
-    bonus2pc: '+15% mana regen',
-    bonus4pc: 'Heal splash 30% to lowest HP',
   },
 };
 
@@ -108,7 +100,8 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
       {SET_ORDER.map((setId) => {
         const meta = SET_META[setId];
         const items = itemsBySet[setId];
-        if (!items || items.length === 0) return null;
+        const [first] = items;
+        if (!first) return null;
 
         return (
           <div key={setId} className="space-y-2">
@@ -125,11 +118,11 @@ export function ExpeditionShopTab({ onRefresh }: ExpeditionShopTabProps) {
               <div className="text-xs space-y-0.5">
                 <p>
                   <span className="text-[var(--rpg-text-secondary)]">2-piece: </span>
-                  <span className="text-[var(--rpg-text-primary)]">{meta.bonus2pc}</span>
+                  <span className="text-[var(--rpg-text-primary)]">{first.setBonus2pc}</span>
                 </p>
                 <p>
                   <span className="text-[var(--rpg-text-secondary)]">4-piece: </span>
-                  <span className="text-[var(--rpg-text-primary)]">{meta.bonus4pc}</span>
+                  <span className="text-[var(--rpg-text-primary)]">{first.setBonus4pc}</span>
                 </p>
               </div>
             </PixelCard>

@@ -177,12 +177,15 @@ describe('grantCacheLootTx', () => {
       vi.spyOn(Math, 'random').mockReturnValue(0.999); // no regular drop, then legendary
       mockTxAny.item.create.mockResolvedValueOnce({ id: 'new-belt' });
 
-      const result = await grantCacheLootTx(mockTx, params);
+      const result = await grantCacheLootTx(mockTx, { ...params, availableSlots: 1 });
 
       const bonusStats = rollBonusStatsForRarity({ ...belt, rarity: 'legendary' });
       expect(bonusStats).toHaveProperty('inventorySlots');
       expect(mockTxAny.item.create.mock.calls[0][0].data).toMatchObject({ rarity: 'legendary', bonusStats });
-      expect(result.newItemIds).toEqual(['new-belt']);
+      expect(result).toMatchObject({ newItemIds: ['new-belt'], slotsConsumed: 1 });
+      // The fallback asks for every mob family of the zone, not only for the one of the cache.
+      expect(mockTxAny.craftingRecipe.findMany.mock.calls.map(([query]: [Prisma.CraftingRecipeFindManyArgs]) => query.where))
+        .toEqual([{ soulbound: true, mobFamily: { zoneMappings: { some: { zoneId: 'zone-1' } } } }]);
     });
 
     it('keeps its bonus stats when the backpack is full', async () => {

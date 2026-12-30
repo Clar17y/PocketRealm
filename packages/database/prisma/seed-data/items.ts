@@ -512,7 +512,7 @@ const bossEquipment = [
 
 // ── Expedition Shop Gear ─────────────────────────────────────────────────────
 
-// The names are the ones of EXPEDITION_SHOP_ITEMS. Everybody who can earn tokens can wear these items.
+// The names are the ones of EXPEDITION_SHOP_ITEMS. The level is the original one of tier 1 expeditions.
 function expeditionGearPiece(
   setId: ExpeditionSetId,
   weightClass: WeightClass,
