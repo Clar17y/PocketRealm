@@ -2,7 +2,7 @@ import {
   type AcceptedValues, acceptedValues, askDatabase, columnsIn, type FindPartners, inOrder, testFor, type Values,
 } from './conditions';
 import { duplicateKey, notFound } from './errors';
-import type { Column, Model, Relation } from './model';
+import { type Column, type Model, reachedByDeletion, type Relation } from './model';
 import { part, range } from './read';
 import { type Load, type Parent, type Parents, putPartners, type Row, RowShape } from './rows';
 import { type Args, asList, groupedBy, isArgs, Statement } from './statement';
@@ -75,13 +75,19 @@ export class Memory {
   }
 
   /** Somebody else than the memory has changed these tables. */
-  forget(models: readonly Model[]): void {
+  forget(models: Iterable<Model>): void {
     for (const model of models) this.tables.delete(model);
   }
 
   /** The tables with changes that the database doesn't know yet. */
   get changed(): ReadonlySet<Table> {
     return new Set(this.history.map(([table]) => table));
+  }
+
+  /** The tables that look different to a question as soon as the database knows these changes. */
+  get touched(): ReadonlySet<Model> {
+    const deleted = this.history.flatMap(([{ model }, { values }]) => (values ? [] : model));
+    return new Set([...this.history.map(([{ model }]) => model), ...reachedByDeletion(deleted)]);
   }
 
   get age(): number {

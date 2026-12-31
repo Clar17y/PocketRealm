@@ -73,6 +73,7 @@ async function createWorld(db: Database): Promise<void> {
       { id: id('item-5'), templateId: ore, ownerId: ben, quantity: 50, createdAt: day(9) },
     ],
   });
+  await db.itemAugment.create({ data: { itemId: id('item-4'), augmentType: 'glow', sourceKey: 'memory-test' } });
   await db.playerEquipment.createMany({ data: [{ playerId: ann, slot: 'main_hand', itemId: id('item-1') }, { playerId: ann, slot: 'head' }] });
   for (const [name, isActive] of [['first', true], ['second', false]] as const) {
     await db.combatTemplate.create({ data: { id: id(name), playerId: ann, name, isActive } });
@@ -102,7 +103,7 @@ async function everything(db: Database): Promise<unknown> {
     db.turnBank.findMany({ where: { playerId: both } }),
     db.playerSkill.findMany({ where: { playerId: both } }),
     db.playerEquipment.findMany({ where: { playerId: both } }),
-    db.item.findMany({ where: { ownerId: both } }),
+    db.item.findMany({ where: { ownerId: both }, include: { itemAugments: true } }),
     db.combatTemplate.findMany({ where: { playerId: both }, include: { slots: { orderBy: { id: 'asc' } } } }),
     db.playerQuest.findMany({ where: { playerId: both } }),
     db.activityLog.findMany({ where: { playerId: both } }),
@@ -251,6 +252,10 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         await db.combatTemplate.deleteMany({ where: { playerId: ann, isActive: true } }),
         unordered(await db.combatTemplateSlot.findMany({ where: { template: { playerId: ann } } })),
       ]],
+      ['a question about rows that a deletion takes with it', async (db) => {
+        const countAugments = () => db.itemAugment.count({ where: { itemId: id('item-4') } });
+        return [await countAugments(), await db.item.deleteMany({ where: { id: id('item-4') } }), await countAugments()];
+      }],
       ['a new value for a guild', (db) => db.guild.update({ where: { id: guild }, data: { description: 'new' } })],
     ])('%s', async (...call) => {
       const change: Call = ['change', (db) => db.item.updateMany({ where: { ownerId: ann, templateId: ore }, data: { quantity: { increment: 5 } } })];

@@ -141,3 +141,15 @@ function readModels(): Iterable<Model> {
 
 /** All tables by their accessors. */
 export const models: ReadonlyMap<string, Model> = new Map([...readModels()].map((model) => [model.accessor, model]));
+
+/** These tables and all others in which PostgreSQL also deletes or changes rows if somebody deletes rows of these. */
+export function reachedByDeletion(deleted: readonly Model[]): ReadonlySet<Model> {
+  const reached = new Set(deleted);
+  // The loop also comes to the tables that it adds.
+  for (const { fields } of reached) {
+    for (const field of fields.values()) {
+      if (field.kind === 'relation' && !field.isOwner) reached.add(field.target);
+    }
+  }
+  return reached;
+}

@@ -4,7 +4,7 @@ import type { Answer, Pool } from './connection';
 import { isConflict, UnsupportedQuery, writeConflict } from './errors';
 import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor, type TransactionLimits } from './executor';
 import { Memory, Table } from './memory';
-import { type Column, type Model, models, type Relation } from './model';
+import { type Column, type Model, models, reachedByDeletion, type Relation } from './model';
 import { stepsToSave } from './save';
 import { isArgs, Statement } from './statement';
 import type { SqlText } from './values';
@@ -191,22 +191,23 @@ export class WorkingSet implements Executor {
   /** The memory doesn't know what this statement has done. */
   forgetChanged(text: string): void {
     if (isQuestion(text)) return;
-    // A deletion can also reach rows of all other tables.
-    const changed = /\bDELETE\b/i.test(text) ? [...models.values()] : modelsIn(text);
+    const named = modelsIn(text);
+    const changed = /\bDELETE\b/i.test(text) ? reachedByDeletion(named) : new Set(named);
     this.memory.forget(changed);
     this.forgetAnswers(changed);
   }
 
-  private forgetAnswers(changed: readonly Model[]): void {
+  private forgetAnswers(changed: ReadonlySet<Model>): void {
     for (const [question, { about }] of this.answers) {
-      if (about.some((model) => changed.includes(model))) this.answers.delete(question);
+      if (about.some((model) => changed.has(model))) this.answers.delete(question);
     }
   }
 
   /** The same question gets the same answer until the work changes something about it. */
   private async ask(text: string, values: SqlText[], how: 'read' | 'write'): Promise<Answer> {
     const about = modelsIn(text);
-    if ([...this.memory.changed].some(({ model }) => about.includes(model))) await this.afterChanges(async () => undefined);
+    const { touched } = this.memory;
+    if (about.some((model) => touched.has(model))) await this.afterChanges(async () => undefined);
     const question = JSON.stringify([text, values]);
     const known = this.answers.get(question);
     if (known) return known.answer;
@@ -220,11 +221,11 @@ export class WorkingSet implements Executor {
   private async afterChanges<T>(goOn: (inside: TransactionExecutor) => Promise<T>): Promise<T> {
     this.transaction ??= openTransaction(this.pool, { timeout: MOST_OPEN_MS });
     const inside = await this.transaction;
-    const changed = [...this.memory.changed];
-    for (const { text, values } of stepsToSave(changed)) {
+    const { changed, touched } = this.memory;
+    for (const { text, values } of stepsToSave([...changed])) {
       this.sent.push(this.send(inside, text, values).catch(() => undefined));
     }
-    this.forgetAnswers(changed.map(({ model }) => model));
+    this.forgetAnswers(touched);
     this.memory.settle();
     return goOn(inside);
   }
