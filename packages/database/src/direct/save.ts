@@ -1,5 +1,5 @@
 import type { Values } from './conditions';
-import type { KeptRow, Table } from './memory';
+import { calculated, type KeptRow, type Table } from './memory';
 import { type Column, type Model, models } from './model';
 import { groupedBy, Statement } from './statement';
 import { arrayLiteral, type SqlText } from './values';
@@ -25,22 +25,15 @@ for (const model of models.values()) findPlace(model);
  * The statements that bring the changes of these tables into the database. They can follow each other without waiting for
  * answers. If somebody else has changed a row since it was read, its statement fails, and with it the whole transaction.
  */
-export function takeChanges(tables: readonly Table[]): Step[] {
+export function stepsToSave(tables: readonly Table[]): Step[] {
   const sorted = [...tables].sort((left, right) => places.get(left.model)! - places.get(right.model)!);
-  const steps = [
+  return [
     ...sorted.flatMap(removals).reverse(),
     ...sorted.flatMap(insertions),
     ...sorted.filter(({ use }) => use === 'own').flatMap(updates),
     // Others wait for these rows until the transaction ends, so they come last.
     ...sorted.filter(({ use }) => use === 'shared').flatMap(updates),
   ];
-  for (const { rows } of sorted) {
-    for (const row of rows) {
-      row.saved = row.values;
-      row.reasons.clear();
-    }
-  }
-  return steps;
 }
 
 /** The values of one row become parameters. Those of several rows become lists, which PostgreSQL turns into the table `v`. */
@@ -97,9 +90,10 @@ function insertions({ model, rows }: Table): Step[] {
 /** One statement for all rows in which the same columns have changed for the same reasons. */
 function updates({ model, rows, use }: Table): Step[] {
   const isReplaced = ({ index }: Column, { saved, values }: KeptRow) => saved![index] !== values![index];
-  const changed = rows.filter((row) => row.saved && row.values && model.columns.some((column) => isReplaced(column, row)));
+  const changed = rows.filter((row) =>
+    row.saved && row.values && row.saved !== row.values && model.columns.some((column) => isReplaced(column, row)));
   const groups = groupedBy(changed, (row) =>
-    model.columns.map((column) => (isReplaced(column, row) ? 'changed' : row.reasons.has(column) && 'reason')).join());
+    model.columns.map((column) => (isReplaced(column, row) ? 'changed' : row.reasons?.has(column) && 'reason')).join());
   return [...groups.values()].map((group) => {
     const [{ reasons }] = group;
     const replaced = model.columns.filter((column) => isReplaced(column, group[0]));
@@ -109,13 +103,12 @@ function updates({ model, rows, use }: Table): Step[] {
       return `${column.sql}=t0.${column.sql}+${list.value(column, group.map((row) => difference(column, row)))}`;
     }).join(',');
     // Every change of a row changes its update time, whatever it was about.
-    const checked = use === 'own' ? model.columns.filter((column) => !column.isUpdatedAt && (replaced.includes(column) || reasons.has(column))) : [];
+    const checked = use === 'own' ? model.columns.filter((column) => !column.isUpdatedAt && (replaced.includes(column) || reasons?.has(column))) : [];
     const conditions = list.unchanged(new Set([...model.key, ...checked]));
     return list.finish(`UPDATE ${model.table} t0 SET ${values}${list.table('FROM')} WHERE ${conditions}`);
   });
 }
 
-function difference({ index, type }: Column, { saved, values }: KeptRow): string {
-  const [before, after] = [saved![index]!, values![index]!];
-  return String(type === 'BigInt' ? BigInt(after) - BigInt(before) : Number(after) - Number(before));
+function difference(column: Column, { saved, values }: KeptRow): SqlText {
+  return calculated(column, values![column.index], 'decrement', saved![column.index]!);
 }

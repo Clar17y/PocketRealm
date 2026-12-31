@@ -1,6 +1,7 @@
 import { prisma, type MemoryPlan } from '@pocketrealm/database';
 import { AppError } from '../middleware/errorHandler';
 import { isInMemory, runAction } from '../utils/actionEffects';
+import { hasPrismaErrorCode } from '../utils/prismaErrors';
 import { findActiveExpeditionMembership } from './expeditionLockoutService';
 import { getGameNumbers } from './gameNumbersService';
 import { turnBankChanged } from './turnBankService';
@@ -64,24 +65,16 @@ export async function inOneGo<T>(playerId: string, work: () => Promise<T>): Prom
       try {
         return await runAction(playerId, () => prisma.$inMemory!(planFor(playerId), work));
       } catch (error) {
-        if (!isConflict(error)) throw error;
-        if (attempt === MOST_ATTEMPTS) throw stateChanged(error);
+        if (!hasPrismaErrorCode(error, 'P2034')) throw error;
+        if (attempt === MOST_ATTEMPTS) throw stateChanged(error.meta?.modelName);
       }
     }
   });
 }
 
 /** Somebody else has changed a row of this table in the meantime. */
-interface Conflict extends Error {
-  readonly meta?: { readonly modelName?: string };
-}
-
-function isConflict(error: unknown): error is Conflict {
-  return error instanceof Error && 'code' in error && error.code === 'P2034';
-}
-
-function stateChanged({ meta }: Conflict): AppError {
-  if (meta?.modelName === 'TurnBank') return turnBankChanged();
+function stateChanged(table: string | undefined): AppError {
+  if (table === 'TurnBank') return turnBankChanged();
   return new AppError(409, 'Player state changed; try again', 'PLAYER_STATE_CHANGED');
 }
 

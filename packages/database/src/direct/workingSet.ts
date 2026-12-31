@@ -2,10 +2,10 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { acceptedValues, type Values } from './conditions';
 import type { Answer, Pool } from './connection';
 import { isConflict, UnsupportedQuery, writeConflict } from './errors';
-import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor } from './executor';
+import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor, type TransactionLimits } from './executor';
 import { Memory, Table } from './memory';
 import { type Column, type Model, models, type Relation } from './model';
-import { takeChanges } from './save';
+import { stepsToSave } from './save';
 import { isArgs, Statement } from './statement';
 import type { SqlText } from './values';
 
@@ -221,7 +221,7 @@ export class WorkingSet implements Executor {
     this.transaction ??= openTransaction(this.pool, { timeout: MOST_OPEN_MS });
     const inside = await this.transaction;
     const changed = [...this.memory.changed];
-    for (const { text, values } of takeChanges(changed)) {
+    for (const { text, values } of stepsToSave(changed)) {
       this.sent.push(this.send(inside, text, values).catch(() => undefined));
     }
     this.forgetAnswers(changed.map(({ model }) => model));
@@ -242,7 +242,7 @@ export class WorkingSet implements Executor {
 
 /** For a part of the work that happens at once, whatever becomes of the rest. */
 export class Outside implements Executor {
-  constructor(private readonly executor: Executor, readonly set: WorkingSet) {}
+  constructor(private readonly executor: Executor, private readonly set: WorkingSet) {}
 
   async read(text: string, values: SqlText[]): Promise<Answer> {
     return this.executor.read(text, values);
@@ -256,7 +256,7 @@ export class Outside implements Executor {
     }
   }
 
-  async atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T> {
-    return this.executor.atomic((inside) => work(new Outside(inside, this.set)));
+  async atomic<T>(work: (inside: Executor) => Promise<T>, limits?: TransactionLimits): Promise<T> {
+    return this.executor.atomic((inside) => work(new Outside(inside, this.set)), limits);
   }
 }

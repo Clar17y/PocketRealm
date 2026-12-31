@@ -121,6 +121,24 @@ export class RowShape {
   }
 }
 
+/**
+ * Puts the partners into the rows of their parents, and returns those that still need partners themselves. Each parent gets
+ * objects of its own, even if several have the same partner.
+ */
+export function putPartners(
+  { name, isList }: Relation,
+  shape: RowShape,
+  parents: readonly Parent[],
+  partnersOf: (parent: Parent) => readonly (readonly SqlText[])[],
+): Parents {
+  const nested: Parents = new Map();
+  for (const parent of parents) {
+    const partners = partnersOf(parent).map((values) => shape.read(values, nested));
+    parent.row[name] = isList ? partners : partners[0] ?? null;
+  }
+  return nested;
+}
+
 /** `_count: true` counts every list, `_count: { select: { items: { where } } }` only the named ones. */
 function countedRelations(model: Model, wanted: unknown): [Relation, unknown][] {
   const lists = [...model.fields.values()].filter((field): field is Relation => field.kind === 'relation' && field.isList);

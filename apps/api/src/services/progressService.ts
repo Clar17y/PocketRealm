@@ -3,7 +3,6 @@ import type { GuildContractType } from '@pocketrealm/shared';
 import { getPlayerGuildId } from './guildService';
 import { incrementContractProgress } from './guildContractService';
 import { incrementQuestProgress } from './questService';
-import { togetherAfterCommit } from '../utils/actionEffects';
 import { logger } from '../logger';
 
 const GUILD_CONTRACT_TYPES = new Set<string>([
@@ -26,8 +25,7 @@ export async function trackProgress(
       : await getPlayerGuildId(playerId);
 
     const contractPromise = (guildId && GUILD_CONTRACT_TYPES.has(type))
-      ? togetherAfterCommit(`contract:${guildId}:${type}`, amount, (amounts) =>
-          incrementContractProgress(guildId, type as GuildContractType, ...amounts))
+      ? incrementContractProgress(guildId, type as GuildContractType, amount)
       : Promise.resolve();
 
     const [contractResult, questResult] = await Promise.allSettled([

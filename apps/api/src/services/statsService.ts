@@ -1,6 +1,6 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import { getAllMobPrefixes } from '@pocketrealm/shared';
-import { CROWN_GROUPS, crownGroupForCategory, type CrownGroup } from './crownCategories';
+import { countByCrownGroup, CROWN_GROUPS, type CrownGroup } from './crownCategories';
 
 // Counter-only keys that remain in the player_stats table
 const COUNTER_KEYS = [
@@ -184,17 +184,8 @@ export async function resolveCrownStats(playerId: string): Promise<Record<CrownS
     select: { category: true },
   });
 
-  const counts = {} as Record<CrownStatKey, number>;
-  for (const group of CROWN_GROUPS) {
-    counts[`crowns_${group}`] = 0;
-  }
-
-  for (const crown of crowns) {
-    const group = crownGroupForCategory(crown.category);
-    if (group) counts[`crowns_${group}`]++;
-  }
-
-  return counts;
+  const counts = Object.entries(countByCrownGroup(crowns)).map(([group, count]) => [`crowns_${group}`, count]);
+  return Object.fromEntries(counts) as Record<CrownStatKey, number>;
 }
 
 async function resolveFrom(playerId: string, sources: readonly Source[]): Promise<Partial<ResolvedStats>> {

@@ -9,8 +9,8 @@ export interface Executor {
   read(text: string, values: SqlText[]): Promise<Answer>;
   /** Any other statement. */
   write(text: string, values: SqlText[]): Promise<Answer>;
-  /** Several statements of which all happen or none. */
-  atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T>;
+  /** Several statements of which all happen or none. The limits are for the transaction that begins, if there isn't one yet. */
+  atomic<T>(work: (inside: Executor) => Promise<T>, limits?: TransactionLimits): Promise<T>;
 }
 
 export class PoolExecutor implements Executor {
@@ -29,8 +29,16 @@ export class PoolExecutor implements Executor {
     }
   }
 
-  async atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T> {
-    return inTransaction(this.pool, work);
+  async atomic<T>(work: (inside: Executor) => Promise<T>, limits?: TransactionLimits): Promise<T> {
+    const inside = await openTransaction(this.pool, limits);
+    try {
+      const result = await work(inside);
+      await inside.commit();
+      return result;
+    } catch (error) {
+      await inside.rollback();
+      throw error;
+    }
   }
 }
 
@@ -123,21 +131,4 @@ export async function openTransaction(
   // Nobody waits for the answer: BEGIN travels together with the first statement. It only fails if the connection is lost.
   connection.command(begin).catch(() => undefined);
   return new TransactionExecutor(pool, connection, timeout);
-}
-
-/** Runs the work in a transaction. */
-export async function inTransaction<T>(
-  pool: Pool,
-  work: (inside: Executor) => Promise<T>,
-  limits?: TransactionLimits,
-): Promise<T> {
-  const inside = await openTransaction(pool, limits);
-  try {
-    const result = await work(inside);
-    await inside.commit();
-    return result;
-  } catch (error) {
-    await inside.rollback();
-    throw error;
-  }
 }

@@ -5,6 +5,7 @@ import {
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
+import { togetherAfterCommit } from '../utils/actionEffects';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { checkAchievements, emitAchievementNotifications } from './achievementService';
 import { cachedQuery, invalidateCache } from './cacheService';
@@ -408,37 +409,38 @@ export async function getGuildLog(
 // Guild XP
 // ---------------------------------------------------------------------------
 
-export async function addGuildXp(
-  guildId: string,
-  amount: number,
-  tx?: Prisma.TransactionClient,
-): Promise<{ level: number; xp: bigint; leveledUp: boolean }> {
+/** All XP that an action of a player earns counts together, as soon as the action is saved. With `tx` it counts at once. */
+export async function addGuildXp(guildId: string, amount: number, tx?: Prisma.TransactionClient): Promise<void> {
+  if (tx) return raiseGuildXp(guildId, amount, tx);
+  return togetherAfterCommit(`guildXp:${guildId}`, amount, (amounts) =>
+    raiseGuildXp(guildId, amounts.reduce((sum, one) => sum + one)));
+}
+
+async function raiseGuildXp(guildId: string, amount: number, tx?: Prisma.TransactionClient): Promise<void> {
   const client = tx ?? prisma;
   // The database adds the XP, because several members can earn some at the same time.
   await client.guild.updateMany({ where: { id: guildId }, data: { xp: { increment: amount } } });
   const guild = await client.guild.findUnique({ where: { id: guildId }, select: { level: true, xp: true } });
-  if (!guild) return { level: 1, xp: 0n, leveledUp: false };
+  if (!guild) return;
 
   let currentXp = guild.xp;
   let currentLevel = guild.level;
-  let leveledUp = false;
 
   // Check for level-ups
   let xpNeeded = calculateXpForLevel(currentLevel);
   while (currentXp >= BigInt(xpNeeded)) {
     currentXp -= BigInt(xpNeeded);
     currentLevel++;
-    leveledUp = true;
     xpNeeded = calculateXpForLevel(currentLevel);
   }
 
-  if (leveledUp) {
+  if (currentLevel > guild.level) {
     // If two calls see a level-up, only the first one makes it. The other one looks again.
     const { count } = await client.guild.updateMany({
       where: { id: guildId, level: guild.level },
       data: { level: currentLevel, xp: { decrement: guild.xp - currentXp } },
     });
-    if (count === 0) return addGuildXp(guildId, 0, tx);
+    if (count === 0) return raiseGuildXp(guildId, 0, tx);
 
     await addGuildLog(guildId, 'guild_level_up', `Guild reached level ${currentLevel}`, undefined, tx);
     // Fire-and-forget: check guild achievements for all members
@@ -449,8 +451,6 @@ export async function addGuildXp(
       await invalidateGuildModifiersForGuild(guildId);
     }
   }
-
-  return { level: currentLevel, xp: currentXp, leveledUp };
 }
 
 /** Check guild-related achievements for all members of a guild. Fire-and-forget. */

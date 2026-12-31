@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import type { DatabaseClient } from '../client';
 
 const given = process.env.DATABASE_URL ?? 'postgresql://nowhere';
 
@@ -9,8 +10,20 @@ export const url = isLocal ? given : 'postgresql://localhost';
 
 export type Database = Prisma.TransactionClient;
 
-/** Thrown at the end of a transaction that should leave nothing behind. */
-export class RolledBack extends Error {}
+/** Does the work in a transaction that leaves nothing behind. */
+export async function rolledBack<T>(client: DatabaseClient, work: (db: Database) => Promise<T>, timeout = 5000): Promise<T> {
+  const undo = new Error('Undo everything');
+  let result: T;
+  try {
+    await client.$transaction(async (db) => {
+      result = await work(db);
+      throw undo;
+    }, { timeout });
+  } catch (error) {
+    if (error !== undo) throw error;
+  }
+  return result!;
+}
 
 const MADE_UP_ID = /^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|c[0-9a-z]{24})$/;
 

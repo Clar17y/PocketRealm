@@ -6,6 +6,9 @@ import { asStored, encode, isMissing, type SqlText } from './values';
 /** The values of a row in the order of its table's columns, as PostgreSQL writes them. A change makes a new list. */
 export type Values = readonly SqlText[];
 
+/** Some columns with the only values that a row may have there. */
+export type AcceptedValues = ReadonlyMap<Column, readonly string[]>;
+
 /** Gives up on an answer from memory. Whatever is rare or wrong goes this way, so the database's rules hold for it. */
 export function askDatabase(): never {
   return unsupported('this in memory');
@@ -16,7 +19,7 @@ export function askDatabase(): never {
 // ---------------------------------------------------------------------------
 
 /** Whether a row fits. */
-export type Test = (values: Values) => boolean;
+type Test = (values: Values) => boolean;
 
 /** Finds the partners of a row. */
 export type FindPartners = (relation: Relation, values: Values) => readonly Values[];
@@ -94,16 +97,19 @@ function textsOf(column: Column, operand: unknown): string[] {
   return Array.isArray(operand) ? operand.map((item) => textOf(column, item)) : askDatabase();
 }
 
-/** Makes `<` and `>` work as in PostgreSQL. How it sorts texts depends on the language of the database. */
+/**
+ * Makes `<` and `>` work as in PostgreSQL. How it sorts texts depends on the language of the database, so only the database
+ * can compare them. An order by an id at the end never gets that far if the values before it are all different.
+ */
 function sortableBy({ type, isList }: Column): (text: string) => string | number | bigint {
-  if (isList) return askDatabase();
+  if (isList) return askDatabase;
   switch (type) {
     case 'Int':
     case 'Float': return Number;
     case 'BigInt': return BigInt;
     case 'DateTime':
     case 'Boolean': return (text) => text;
-    default: return askDatabase();
+    default: return askDatabase;
   }
 }
 
@@ -126,10 +132,10 @@ function related(relation: Relation, value: unknown, findPartners: FindPartners)
 }
 
 /**
- * The values that are left for some columns, because the conditions name them. Every row that fits has one of them. That
- * tells whether the memory has all these rows.
+ * The values that the conditions name for some columns. Every row that fits has one of them. That tells whether the memory
+ * has all these rows.
  */
-export function acceptedValues(model: Model, where: unknown): ReadonlyMap<Column, readonly string[]> {
+export function acceptedValues(model: Model, where: unknown): AcceptedValues {
   const found = new Map<Column, readonly string[]>();
   const note = (column: Column, value: unknown) => {
     const accepted = isArgs(value) ? value.in ?? (value.equals === undefined ? undefined : [value.equals]) : [value];

@@ -1,6 +1,7 @@
 import { prisma } from '@pocketrealm/database';
 import { CACHE_TTL_CONSTANTS } from '@pocketrealm/shared';
 import { redis } from '../redis';
+import { atOnce } from '../utils/actionEffects';
 import { getGameNumbers } from './gameNumbersService';
 
 const TTL = CACHE_TTL_CONSTANTS.STATIC_DATA_TTL;
@@ -89,7 +90,8 @@ async function staticCachedQuery<T>(key: string, fetcher: () => Promise<T>): Pro
     // Redis unavailable — fall through
   }
 
-  const result = await fetcher();
+  // An action keeps copies of these tables in memory, which can be older than this revision.
+  const result = await atOnce(fetcher);
   staticMemoryCache.set(namespacedKey, {
     expiresAt: Date.now() + TTL_MS,
     value: result,

@@ -43,9 +43,14 @@ async function sendInOrder(messages: readonly Effect[], playerId: string): Promi
   for (const message of messages) await happen(message, playerId);
 }
 
+function openAction(): Action | undefined {
+  const action = current.getStore();
+  return action?.isOpen ? action : undefined;
+}
+
 /** Whether the rows of the player are in memory. Then nobody else can change them under the action's hands. */
 export function isInMemory(): boolean {
-  return current.getStore()?.isOpen ?? false;
+  return openAction() !== undefined;
 }
 
 /**
@@ -53,32 +58,28 @@ export function isInMemory(): boolean {
  * the current action are saved, and not at all if they aren't. Outside of an action it happens now.
  */
 export async function afterCommit(effect: Effect): Promise<void> {
-  const action = current.getStore();
-  if (action?.isOpen) action.effects.push(effect);
+  const action = openAction();
+  if (action) action.effects.push(effect);
   else await effect();
 }
 
 /** Like `afterCommit`, but the effect happens only once, with the values of all calls with the same key. */
 export async function togetherAfterCommit<T>(key: string, value: T, effect: (values: readonly T[]) => unknown): Promise<void> {
-  const action = current.getStore();
-  if (!action?.isOpen) {
-    await effect([value]);
-    return;
-  }
-  const waiting = action.collected.get(key) as T[] | undefined;
+  const collected = openAction()?.collected;
+  const waiting = collected?.get(key) as T[] | undefined;
   if (waiting) {
     waiting.push(value);
     return;
   }
   const values = [value];
-  action.collected.set(key, values);
-  action.effects.push(() => effect(values));
+  collected?.set(key, values);
+  await afterCommit(() => effect(values));
 }
 
 /** For messages to players. Like `afterCommit`, but the action doesn't wait for them, and they are sent one after the other. */
 export async function announce(message: Effect): Promise<void> {
-  const action = current.getStore();
-  if (action?.isOpen) action.messages.push(message);
+  const action = openAction();
+  if (action) action.messages.push(message);
   else await message();
 }
 

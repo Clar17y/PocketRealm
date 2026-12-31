@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-import { type Database, isLocal, RolledBack, show, showError, url } from './__test__/database';
+import { type Database, isLocal, rolledBack, show, showError, url } from './__test__/database';
 import { createDirectClient, type DatabaseClient } from './client';
 
 /**
@@ -94,17 +94,11 @@ describe.skipIf(!isLocal)('the direct client', () => {
   afterAll(() => direct.$disconnect());
 
   async function ask(client: DatabaseClient, work: Work): Promise<unknown> {
-    let answer: unknown;
-    try {
-      await client.$transaction(async (db) => {
-        await createWorld(db);
-        answer = show(await work(db));
-        throw new RolledBack();
-      }, { timeout: 20_000 });
-    } catch (error) {
-      if (!(error instanceof RolledBack)) answer = showError(error);
-    }
-    return answer;
+    const answer = rolledBack(client, async (db) => {
+      await createWorld(db);
+      return show(await work(db));
+    }, 20_000);
+    return answer.catch(showError);
   }
 
   function sameAnswers(cases: Record<string, Work>): void {

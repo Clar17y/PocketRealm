@@ -1,7 +1,7 @@
 import { invalid, unsupported } from './errors';
 import type { Executor } from './executor';
 import type { Column, Model } from './model';
-import { type Load, type Parent, type Parents, type Row, RowShape } from './rows';
+import { type Load, type Parent, type Parents, putPartners, type Row, RowShape } from './rows';
 import { type Args, asList, groupedBy, isArgs, orderings, Statement, uniqueValues } from './statement';
 import { arrayLiteral, type Decode, type SqlText } from './values';
 
@@ -102,7 +102,7 @@ function limit(statement: Statement, take: number | undefined, skip: number): st
 
 /** Reads the partners of all parents with one statement and puts them into their rows. */
 async function attach(executor: Executor, { relation, args = {}, links }: Load, parents: readonly Parent[]): Promise<void> {
-  const { target, there, isList } = relation;
+  const { target, there } = relation;
   if (args.cursor || args.distinct) unsupported(`this selection of ${relation.name}`);
   const keyOf = (values: readonly SqlText[], indexes: readonly number[]) => {
     const key = indexes.map((index) => values[index]);
@@ -136,14 +136,7 @@ async function attach(executor: Executor, { relation, args = {}, links }: Load, 
     }
   }
 
-  // Each parent gets objects of its own, even if several have the same partner.
-  const nested: Parents = new Map();
-  for (const { row, values } of parents) {
-    const group = groups.get(keyOf(values, links) ?? '') ?? [];
-    const partners = group.map((partner) => shape.read(partner, nested));
-    row[relation.name] = isList ? partners : partners[0] ?? null;
-  }
-  await attachAll(executor, nested);
+  await attachAll(executor, putPartners(relation, shape, parents, ({ values }) => groups.get(keyOf(values, links) ?? '') ?? []));
 }
 
 function linkConditions(statement: Statement, there: readonly Column[], keys: readonly (readonly SqlText[])[], alias: string): string {

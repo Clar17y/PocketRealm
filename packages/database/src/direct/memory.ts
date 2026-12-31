@@ -1,8 +1,10 @@
-import { acceptedValues, askDatabase, columnsIn, inOrder, testFor, type Values } from './conditions';
+import {
+  type AcceptedValues, acceptedValues, askDatabase, columnsIn, type FindPartners, inOrder, testFor, type Values,
+} from './conditions';
 import { duplicateKey, notFound } from './errors';
 import type { Column, Model, Relation } from './model';
 import { part, range } from './read';
-import { type Load, type Parent, type Parents, type Row, RowShape } from './rows';
+import { type Load, type Parent, type Parents, putPartners, type Row, RowShape } from './rows';
 import { type Args, asList, groupedBy, isArgs, Statement } from './statement';
 import { asStored, type SqlText } from './values';
 import { type Change, changesOf, fixedDefault, newRow } from './write';
@@ -14,10 +16,8 @@ export interface KeptRow {
   /** What the work sees. Of a deleted row it sees nothing. */
   values?: Values;
   /** Columns whose values have decided about a change. */
-  readonly reasons: Set<Column>;
+  reasons?: Set<Column>;
 }
-
-type AcceptedValues = ReadonlyMap<Column, readonly string[]>;
 
 /** What the memory has of a table. */
 export class Table {
@@ -34,7 +34,7 @@ export class Table {
     /** Rows that others change all the time only take additions. Copies of whole tables take no changes at all. */
     readonly use: 'own' | 'shared' | 'copy' = 'own',
   ) {
-    this.rows = rows.map((values) => ({ saved: values, values, reasons: new Set() }));
+    this.rows = rows.map((values) => ({ saved: values, values }));
   }
 
   /** The rows with these values, and maybe others. */
@@ -95,6 +95,10 @@ export class Memory {
 
   /** The database knows all changes now. */
   settle(): void {
+    for (const [, row] of this.history) {
+      row.saved = row.values;
+      row.reasons = undefined;
+    }
     this.history.length = 0;
   }
 
@@ -118,7 +122,8 @@ export class Memory {
   groupBy(model: Model, { by, where, orderBy, ...calculations }: Args): Row[] {
     if (orderBy !== undefined) askDatabase();
     const columns = asList<string>(by).map((name) => columnOf(model, name));
-    const groups = groupedBy(this.valuesOf(model, where), (values) => JSON.stringify(columns.map(({ index }) => values[index])));
+    const groups = groupedBy(this.valuesOf(model, where), (values) =>
+      (columns.length === 1 ? values[columns[0].index] : JSON.stringify(columns.map(({ index }) => values[index]))));
     return [...groups.values()].map((rows) => {
       const result: Row = {};
       for (const [name, wanted] of Object.entries(calculations)) {
@@ -155,7 +160,7 @@ export class Memory {
     });
   }
 
-  private readonly findPartners = ({ target, here, there, isOwner }: Relation, values: Values): readonly Values[] => {
+  private readonly findPartners: FindPartners = ({ target, here, there, isOwner }, values) => {
     const table = this.tables.get(target) ?? askDatabase();
     const texts = here.map(({ index }) => values[index]);
     if (texts.includes(null)) return [];
@@ -183,19 +188,14 @@ export class Memory {
     for (const [{ loads }, found] of parents) for (const load of loads) this.attach(load, found);
   }
 
-  /** Puts the partners into the rows of their parents. */
   private attach({ relation, args = {} }: Load, parents: readonly Parent[]): void {
-    const { target, isList, name } = relation;
+    const { target } = relation;
     if (args.cursor !== undefined || args.distinct !== undefined) askDatabase();
-    const shape = shapeOf(target, args);
     const test = testFor(target, args.where, this.findPartners);
-    const nested: Parents = new Map();
-    for (const { row, values } of parents) {
-      const partners = this.findPartners(relation, values).filter((partner) => !test || test(partner));
-      const chosen = this.choose(target, partners, args).map((partner) => shape.read(partner, nested));
-      row[name] = isList ? chosen : chosen[0] ?? null;
-    }
-    this.attachAll(nested);
+    this.attachAll(putPartners(relation, shapeOf(target, args), parents, ({ values }) => {
+      const partners = this.findPartners(relation, values);
+      return this.choose(target, test ? partners.filter(test) : partners, args);
+    }));
   }
 
   // -------------------------------------------------------------------------
@@ -215,14 +215,14 @@ export class Memory {
   }
 
   update(model: Model, args: Args): Row {
-    const [row] = this.change(model, args.where, args.data as Args);
+    const [row] = this.change(model, args.where, changesOf(model, args.data as Args));
     if (!row) throw notFound(model.name, 'an update');
     return this.build(model, args, [row.values!])[0];
   }
 
   updateMany(model: Model, { where, data }: Args): { count: number } {
-    if (changesOf(model, data as Args).length === 0) return { count: 0 };
-    return { count: this.change(model, where, data as Args).length };
+    const changes = changesOf(model, data as Args);
+    return { count: changes.length > 0 ? this.change(model, where, changes).length : 0 };
   }
 
   upsert(model: Model, args: Args): Row {
@@ -249,18 +249,19 @@ export class Memory {
     return { count: rows.length };
   }
 
-  private change(model: Model, where: unknown, data: Args): KeptRow[] {
+  private change(model: Model, where: unknown, changes: readonly Change[]): KeptRow[] {
     const rows = this.select(model, where);
+    if (changes.length === 0) return rows;
     const table = this.changeable(model);
-    const changes = changesOf(model, data);
     for (const { column, operation } of changes) {
       if (table.use === 'shared' && operation === 'set') askDatabase();
       if ([...model.uniques.values()].some((key) => key.includes(column))) askDatabase();
     }
     const reasons = columnsIn(model, where);
     for (const row of rows) {
+      row.reasons ??= new Set();
       for (const column of reasons) row.reasons.add(column);
-      if (changes.length > 0) this.replace(table, row, changedValues(row.values!, changes));
+      this.replace(table, row, changedValues(row.values!, changes));
     }
     return rows;
   }
@@ -280,7 +281,7 @@ export class Memory {
       const twin = this.twinKey(table, values, skipDuplicates ? one : undefined);
       if (twin && skipDuplicates) continue;
       if (twin) throw duplicateKey(model.name, twin.map(({ sql }) => sql.replaceAll('"', '')));
-      const row: KeptRow = { reasons: new Set() };
+      const row: KeptRow = {};
       table.rows.push(row);
       this.replace(table, row, values);
       inserted.push(values);
@@ -349,7 +350,7 @@ function changedValues(before: Values, changes: readonly Change[]): Values {
   return values;
 }
 
-function calculated({ type }: Column, before: SqlText, operation: string, operand: string): SqlText {
+export function calculated({ type }: Column, before: SqlText, operation: string, operand: string): SqlText {
   if (operation !== 'increment' && operation !== 'decrement') return askDatabase();
   if (before === null) return null;
   const isMore = operation === 'increment';

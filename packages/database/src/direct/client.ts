@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Answer, Pool, readSettings } from './connection';
 import { notFound, toPrismaError, toRawQueryError, unsupported, UnsupportedQuery } from './errors';
-import { type Executor, inTransaction, PoolExecutor, type TransactionLimits } from './executor';
+import { type Executor, PoolExecutor, type TransactionLimits } from './executor';
 import { type Model, models } from './model';
 import { checkUnique, count, findMany, findOne, groupBy } from './read';
 import { FIELD_ARGUMENTS, FIND_ARGUMENTS, FIND_ONE_ARGUMENTS, type Row } from './rows';
@@ -16,30 +16,31 @@ export type { MemoryPlan } from './workingSet';
 /** What the game may use of Prisma's client, and what only the direct client can do. */
 export type DatabaseClient = Omit<PrismaClient, '$on' | '$use' | '$extends'> & Partial<Pick<DirectClient, '$inMemory' | '$atOnce'>>;
 
-type Action = (executor: Executor, model: Model, args: Args) => Promise<unknown>;
-type MemoryAction = 'findOne' | 'findMany' | 'count' | 'groupBy' | 'create' | 'createMany' | 'createManyAndReturn'
-  | 'update' | 'updateMany' | 'upsert' | 'remove' | 'removeMany';
+/** `Memory` has methods with the same names. */
+const inDatabase = {
+  findOne, findMany, count, groupBy, create, createMany, createManyAndReturn, update, updateMany, upsert, remove, removeMany,
+};
 
-/** What each call does, the arguments that it knows, and what it does if the rows are in memory. */
-const actions: Record<string, [action: Action, known: readonly string[], inMemory?: MemoryAction]> = {
-  findUnique: [findOne, ['where', ...FIELD_ARGUMENTS], 'findOne'],
-  findUniqueOrThrow: [findOne, ['where', ...FIELD_ARGUMENTS], 'findOne'],
-  findFirst: [findOne, FIND_ONE_ARGUMENTS, 'findOne'],
-  findFirstOrThrow: [findOne, FIND_ONE_ARGUMENTS, 'findOne'],
-  findMany: [findMany, FIND_ARGUMENTS, 'findMany'],
-  count: [count, ['where', 'orderBy'], 'count'],
-  groupBy: [groupBy, ['by', 'where', 'orderBy', '_count', '_sum', '_min', '_max'], 'groupBy'],
-  create: [create, ['data', ...FIELD_ARGUMENTS], 'create'],
-  createMany: [createMany, ['data', 'skipDuplicates'], 'createMany'],
-  createManyAndReturn: [createManyAndReturn, ['data', 'skipDuplicates', ...FIELD_ARGUMENTS], 'createManyAndReturn'],
-  update: [update, ['where', 'data', ...FIELD_ARGUMENTS], 'update'],
-  updateMany: [updateMany, ['where', 'data'], 'updateMany'],
-  upsert: [upsert, ['where', 'create', 'update', ...FIELD_ARGUMENTS], 'upsert'],
-  delete: [remove, ['where', ...FIELD_ARGUMENTS], 'remove'],
-  deleteMany: [removeMany, ['where'], 'removeMany'],
+/** What each call does, and the arguments that it knows. */
+const actions: Record<string, [action: keyof typeof inDatabase | undefined, known: readonly string[]]> = {
+  findUnique: ['findOne', ['where', ...FIELD_ARGUMENTS]],
+  findUniqueOrThrow: ['findOne', ['where', ...FIELD_ARGUMENTS]],
+  findFirst: ['findOne', FIND_ONE_ARGUMENTS],
+  findFirstOrThrow: ['findOne', FIND_ONE_ARGUMENTS],
+  findMany: ['findMany', FIND_ARGUMENTS],
+  count: ['count', ['where', 'orderBy']],
+  groupBy: ['groupBy', ['by', 'where', 'orderBy', '_count', '_sum', '_min', '_max']],
+  create: ['create', ['data', ...FIELD_ARGUMENTS]],
+  createMany: ['createMany', ['data', 'skipDuplicates']],
+  createManyAndReturn: ['createManyAndReturn', ['data', 'skipDuplicates', ...FIELD_ARGUMENTS]],
+  update: ['update', ['where', 'data', ...FIELD_ARGUMENTS]],
+  updateMany: ['updateMany', ['where', 'data']],
+  upsert: ['upsert', ['where', 'create', 'update', ...FIELD_ARGUMENTS]],
+  delete: ['remove', ['where', ...FIELD_ARGUMENTS]],
+  deleteMany: ['removeMany', ['where']],
   // The game doesn't use these two.
-  aggregate: [() => unsupported('aggregate'), []],
-  updateManyAndReturn: [() => unsupported('updateManyAndReturn'), []],
+  aggregate: [undefined, []],
+  updateManyAndReturn: [undefined, []],
 };
 
 /** The calls for one row. */
@@ -75,17 +76,18 @@ class Delegate {
   constructor(readonly session: Session, readonly model: Model) {}
 }
 
-for (const [name, [action, known, inMemory]] of Object.entries(actions)) {
+for (const [name, [action, known]] of Object.entries(actions)) {
   Object.defineProperty(Delegate.prototype, name, {
     value(this: Delegate, args: Args = {}) {
       const { session: { executor, prisma }, model } = this;
       return new Query(executor, async (chosen) => {
         try {
           checkArguments(args, known, `${model.name}.${name}`);
+          if (!action) return unsupported(name);
           if (BY_KEY.includes(name)) checkUnique(model, args.where);
-          const fromDatabase = () => action(chosen, model, args);
-          const answer = inMemory && chosen instanceof WorkingSet
-            ? await chosen.answer((memory) => memory[inMemory](model, args), fromDatabase)
+          const fromDatabase = () => inDatabase[action](chosen, model, args);
+          const answer = chosen instanceof WorkingSet
+            ? await chosen.answer((memory) => memory[action](model, args), fromDatabase)
             : await fromDatabase();
           if (answer === null && name.endsWith('OrThrow')) throw notFound(model.name, 'a query');
           return answer;
@@ -215,11 +217,8 @@ class DirectClient extends Session {
       }
       warnAboutLateChange('a transaction');
     }
-    return inTransaction(
-      this.pool,
-      (executor) => run(current instanceof Outside ? new Outside(executor, current.set) : executor),
-      typeof work === 'function' ? { isolationLevel, maxWait, timeout } : { isolationLevel },
-    );
+    const executor = current instanceof Outside ? current : super.executor;
+    return executor.atomic(run, typeof work === 'function' ? { isolationLevel, maxWait, timeout } : { isolationLevel });
   }
 
   /**

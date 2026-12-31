@@ -13,3 +13,12 @@ export function crownGroupForCategory(category: string): CrownGroup | null {
 
   return null;
 }
+
+export function countByCrownGroup(crowns: readonly { category: string }[]): Record<CrownGroup, number> {
+  const counts = Object.fromEntries(CROWN_GROUPS.map((group) => [group, 0])) as Record<CrownGroup, number>;
+  for (const { category } of crowns) {
+    const group = crownGroupForCategory(category);
+    if (group) counts[group]++;
+  }
+  return counts;
+}

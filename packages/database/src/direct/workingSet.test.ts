@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Database, isLocal, RolledBack, show, showError, url } from './__test__/database';
+import { type Database, isLocal, rolledBack, show, showError, url } from './__test__/database';
 import { createDirectClient, type DatabaseClient, type MemoryPlan } from './client';
 import { Connection } from './connection';
 
@@ -152,13 +152,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       for (const [name, call] of calls) found.push([name, await answerOf(() => call(db))]);
       return found;
     };
-    let expected: unknown;
-    await direct.$transaction(async (db) => {
-      expected = [await answers(db), await everything(db)];
-      throw new RolledBack();
-    }).catch((error: unknown) => {
-      if (!(error instanceof RolledBack)) throw error;
-    });
+    const expected = await rolledBack(direct, async (db) => [await answers(db), await everything(db)]);
     const [found, statements] = await inMemory(async (count) => [await answers(direct), count()] as const);
     expect([found, await everything(direct)]).toEqual(expected);
     return statements;
@@ -187,6 +181,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       ['rows without a partner', async (db) => unordered(await db.item.findMany({ where: { ownerId: ann, equipment: { none: {} } } }))],
       ['a part of the rows', (db) => db.item.findMany({ where: { ownerId: ann }, orderBy: [{ inStash: 'desc' }, { createdAt: 'asc' }], skip: 1, take: 2 })],
       ['an order with missing values', (db) => db.item.findMany({ where: { ownerId: ann }, orderBy: [{ currentDurability: 'desc' }, { createdAt: 'asc' }] })],
+      ['an order that never gets to the texts', (db) => db.item.findMany({ where: { ownerId: ann }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] })],
       ['a number of rows', (db) => db.playerQuest.count({ where: { playerId: ann, status: 'active', expiresAt: { gt: day(10) } } })],
       ['sums', async (db) => unordered(await db.item.groupBy({ by: ['templateId'], where: { ownerId: ann }, _sum: { quantity: true }, _count: { _all: true } }))],
       ['a table that hardly ever changes', async (db) => unordered(await db.itemTemplate.findMany({ where: { id: { in: [ore, herb, 'nothing'] } } }))],
@@ -223,10 +218,10 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         await db.item.create({ data: { ...item2, templateId: herb, ownerId: ann, bonusStats: Prisma.DbNull } });
         return db.item.findMany({ where: { ownerId: ann }, orderBy: { createdAt: 'asc' }, include: { template: true } });
       }],
-      ['a list of calls', (db) => ('$transaction' in db ? (db as DatabaseClient).$transaction([
-        db.item.update({ where: item3, data: { quantity: 9 } }),
-        db.item.count({ where: { ownerId: ann, quantity: 9 } }),
-      ]) : Promise.all([db.item.update({ where: item3, data: { quantity: 9 } }), db.item.count({ where: { ownerId: ann, quantity: 9 } })]))],
+      ['a list of calls', (db) => {
+        const calls = [db.item.update({ where: item3, data: { quantity: 9 } }), db.item.count({ where: { ownerId: ann, quantity: 9 } })];
+        return '$transaction' in db ? (db as DatabaseClient).$transaction(calls) : Promise.all(calls);
+      }],
     ])('%s', async (...call) => {
       expect(await compare([call])).toBe(0);
     });
@@ -247,6 +242,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       ['one condition or another', async (db) => unordered(await db.item.findMany({ where: { ownerId: ann, NOT: { OR: [{ inStash: true }, { rarity: 'rare' }] } } }))],
       ['a search in texts', (db) => db.itemTemplate.findMany({ where: { id: { startsWith: 'memory-test' }, name: { contains: 'or', mode: 'insensitive' } }, orderBy: { name: 'asc' } })],
       ['an order by text', (db) => db.playerSkill.findMany({ where: { playerId: ann }, orderBy: { skillType: 'asc' } })],
+      ['an order that gets to the texts', (db) => db.item.findMany({ where: { ownerId: ann }, orderBy: [{ inStash: 'asc' }, { id: 'desc' }] })],
       ['raw SQL', (db) => db.$queryRaw`SELECT SUM(quantity) AS quantity FROM "items" WHERE owner_id = ${ann}`],
       ['a new row with partners', (db) => db.combatTemplate.create({ data: { playerId: ann, name: 'third', slots: { create: [{ sortOrder: 0, actionId: 'stab' }] } }, include: { slots: true } })],
       ['a deletion with consequences', async (db) => [
@@ -381,6 +377,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
     const spend = (db: Database) => db.turnBank.updateMany({ where: { playerId: ann, currentTurns: { gte: 100 } }, data: { currentTurns: { decrement: 100 } } });
     const learn = (db: Database) => db.playerSkill.create({ data: { playerId: ann, skillType: 'magic' } });
     const setQuantity = (db: Database, where = item3) => db.item.update({ where, data: { quantity: 4 } });
+    const setLastActive = (db: Database, lastActiveAt: Date) => db.player.update({ where: { id: ann }, data: { lastActiveAt } });
 
     it.each<[string, mine: (db: Database) => Promise<unknown>, theirs: (db: Database) => Promise<unknown>]>([
       ['the same value', spend, spend],
@@ -391,7 +388,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       ],
       ['a row that is deleted', (db) => db.item.delete({ where: item3 }), setQuantity],
       ['the row away', setQuantity, (db) => db.item.delete({ where: item3 })],
-      ['a missing value', ...[20, 21].map((number) => (db: Database) => db.player.update({ where: { id: ann }, data: { lastActiveAt: day(number) } })) as [never, never]],
+      ['a missing value', (db) => setLastActive(db, day(20)), (db) => setLastActive(db, day(21))],
       ['one of several rows', (db) => db.item.updateMany({ where: { ownerId: ann }, data: { quantity: { increment: 1 } } }), (db) => setQuantity(db, item2)],
       ['a key that is free', learn, learn],
     ])('fails and changes nothing if both change %s', async (_name, mine, theirs) => {
