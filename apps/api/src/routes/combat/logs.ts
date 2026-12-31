@@ -10,15 +10,15 @@ import { paginationSchema, buildPagination } from '../../utils/routeHelpers.js';
 import { parseJsonRecord } from '../../utils/jsonColumnSchemas';
 
 const logParamsSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
 });
 
 const listLogsQuerySchema = z.object({
   ...paginationSchema,
   outcome: z.enum(['victory', 'defeat', 'fled']).optional(),
   source: z.enum(['zone_combat', 'encounter_site', 'encounter_site_room', 'exploration_ambush', 'travel_ambush']).optional(),
-  zoneId: z.string().uuid().optional(),
-  mobTemplateId: z.string().uuid().optional(),
+  zoneId: z.guid().optional(),
+  mobTemplateId: z.guid().optional(),
   sort: z.enum(['recent', 'xp']).default('recent'),
   search: z.string().trim().min(1).max(64).optional(),
 });

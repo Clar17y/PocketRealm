@@ -7,7 +7,7 @@ const redisStoreMock = vi.hoisted(() => vi.fn(function RedisStore(this: { option
 const redisCallMock = vi.hoisted(() => vi.fn());
 
 vi.mock('express-rate-limit', () => ({
-  default: rateLimitMock,
+  rateLimit: rateLimitMock,
 }));
 
 vi.mock('rate-limit-redis', () => ({

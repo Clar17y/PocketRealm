@@ -11,7 +11,7 @@ export const trainingRouter = Router();
 trainingRouter.use(authenticate);
 
 const fightSchema = z.object({
-  mobTemplateId: z.string().uuid(),
+  mobTemplateId: z.guid(),
   prefix: z.string().nullable().optional().default(null),
 });
 

@@ -63,7 +63,7 @@ const changePasswordSchema = z.object({
 });
 
 const switchPlayerSchema = z.object({
-  playerId: z.string().uuid().or(z.string().min(1)),
+  playerId: z.guid().or(z.string().min(1)),
 });
 
 const joinSeasonSchema = z.object({

@@ -122,7 +122,7 @@ describe('errorHandler', () => {
   it('handles ZodError as 400', () => {
     const res = mockRes();
     const err = new ZodError([
-      { code: 'invalid_type', expected: 'string', received: 'number', path: ['name'], message: 'Expected string' },
+      { code: 'invalid_type', expected: 'string', input: 5, path: ['name'], message: 'Expected string' },
     ]);
 
     errorHandler(err, mockReq(), res, mockNext);

@@ -36,10 +36,10 @@ function getOnlinePlayers(): Set<string> {
 
 // ── Schemas ──────────────────────────────────────────────────────────
 
-const targetIdSchema = z.object({ targetId: z.string().uuid() });
+const targetIdSchema = z.object({ targetId: z.guid() });
 const usernameSchema = z.object({ username: z.string().min(1).max(32) });
 const mailSchema = z.object({
-  recipientId: z.string().uuid(),
+  recipientId: z.guid(),
   subject: z.string().min(1).max(MAIL_CONSTANTS.MAX_SUBJECT_LENGTH),
   body: z.string().min(1).max(MAIL_CONSTANTS.MAX_BODY_LENGTH),
 });

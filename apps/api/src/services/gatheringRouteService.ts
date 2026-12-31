@@ -28,7 +28,7 @@ import {
 
 
 const nodesQuerySchema = z.object({
-  zoneId: z.string().uuid().optional(),
+  zoneId: z.guid().optional(),
   resourceType: z.string().trim().toLowerCase().regex(/^[a-z0-9_]+$/).max(32).optional(),
   skillRequired: z.string().trim().toLowerCase().refine((value) => GATHERING_SKILLS.includes(value as SkillType), {
     message: 'Invalid gathering skill',
@@ -200,7 +200,7 @@ export async function listResourceNodes(input: AuthenticatedRouteServiceRequest)
 }
 
 const mineSchema = z.object({
-  playerNodeId: z.string().uuid(),
+  playerNodeId: z.guid(),
   turns: z.number().int().positive(),
 });
 

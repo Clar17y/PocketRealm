@@ -46,7 +46,7 @@ const searchSchema = z.object({
 });
 
 const targetSchema = z.object({
-  targetId: z.string().uuid(),
+  targetId: z.guid(),
 });
 
 const logQuerySchema = z.object({
@@ -217,7 +217,7 @@ const contributeTurnsSchema = z.object({
 });
 
 const contributeMaterialsSchema = z.object({
-  templateId: z.string().uuid(),
+  templateId: z.guid(),
   quantity: z.number().int().positive(),
 });
 

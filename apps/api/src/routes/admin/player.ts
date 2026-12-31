@@ -63,7 +63,7 @@ const attributeKeyEnum = z.enum([
 
 const setAttributesSchema = z.object({
   attributePoints: z.number().int().min(0).optional(),
-  attributes: z.record(attributeKeyEnum, z.number().int().min(0)).optional(),
+  attributes: z.partialRecord(attributeKeyEnum, z.number().int().min(0)).optional(),
 });
 
 const grantTokensSchema = z.object({

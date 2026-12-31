@@ -718,5 +718,23 @@ describe('admin routes', () => {
         }),
       }));
     });
+
+    it('keeps the attributes that the request leaves out', async () => {
+      mockPrisma.player.findUniqueOrThrow.mockResolvedValue({
+        attributes: { vitality: 1, strength: 2, dexterity: 3, intelligence: 4, luck: 5, evasion: 6 },
+        attributePoints: 5,
+      });
+      mockPrisma.player.update.mockResolvedValue({});
+
+      const req = { player: { playerId: 'p1' }, body: { attributes: { vitality: 10 } } } as any;
+      const res = mockRes();
+      const handler = findHandler('post', '/player/attributes');
+      await handler(req, res, vi.fn());
+
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        success: true,
+        attributes: { vitality: 10, strength: 2, dexterity: 3, intelligence: 4, luck: 5, evasion: 6 },
+      }));
+    });
   });
 });

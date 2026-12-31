@@ -70,7 +70,7 @@ inventoryRouter.get('/', asyncHandler(async (req, res) => {
 }));
 
 const deleteParamsSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
 });
 
 const deleteQuerySchema = z.object({
@@ -130,7 +130,7 @@ inventoryRouter.delete('/:id', asyncHandler(async (req, res) => {
 }));
 
 const repairSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
 });
 
 /**
@@ -269,7 +269,7 @@ inventoryRouter.post('/repair-equipped', asyncHandler(async (req, res) => {
 }));
 
 const useSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
 });
 
 /**
@@ -306,7 +306,7 @@ inventoryRouter.post('/use', asyncHandler(async (req, res) => {
 // --- Sell endpoints ---
 
 const sellSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
   quantity: z.coerce.number().int().positive().optional(),
 });
 
@@ -335,7 +335,7 @@ inventoryRouter.post('/sell', asyncHandler(async (req, res) => {
 }));
 
 const sellBulkSchema = z.object({
-  itemIds: z.array(z.string().uuid()).min(1).max(50),
+  itemIds: z.array(z.guid()).min(1).max(50),
 });
 
 inventoryRouter.post('/sell/bulk', asyncHandler(async (req, res) => {
@@ -367,7 +367,7 @@ inventoryRouter.get('/stash', asyncHandler(async (req, res) => {
 }));
 
 const stashSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
   quantity: z.coerce.number().int().positive().optional(),
 });
 
@@ -401,7 +401,7 @@ inventoryRouter.post('/stash/deposit', asyncHandler(async (req, res) => {
 }));
 
 const stashBatchSchema = z.object({
-  itemIds: z.array(z.string().uuid()).min(1).max(50),
+  itemIds: z.array(z.guid()).min(1).max(50),
 });
 
 inventoryRouter.post('/stash/deposit/batch', asyncHandler(async (req, res) => {
@@ -484,7 +484,7 @@ inventoryRouter.post('/stash/withdraw/batch', asyncHandler(async (req, res) => {
 
 // --- Loot endpoints ---
 
-const lootSessionSchema = z.object({ sessionId: z.string().uuid() });
+const lootSessionSchema = z.object({ sessionId: z.guid() });
 
 inventoryRouter.get('/loot/:sessionId', asyncHandler(async (req, res) => {
   const playerId = req.player!.playerId;
@@ -498,7 +498,7 @@ inventoryRouter.get('/loot/:sessionId', asyncHandler(async (req, res) => {
 }));
 
 const lootClaimSchema = z.object({
-  sessionId: z.string().uuid(),
+  sessionId: z.guid(),
   selectedIndices: z.array(z.number().int().min(0)).min(0),
 });
 

@@ -102,7 +102,7 @@ export function assertZoneAllowsRecipeLevel(zone: { maxCraftingLevel: number | n
 
 export function parseMaterials(value: unknown): CraftingMaterial[] {
   const materialSchema = z.object({
-    templateId: z.string().uuid(),
+    templateId: z.guid(),
     quantity: z.number().int().positive(),
   });
 
@@ -232,24 +232,24 @@ export async function getValidatedSacrificialItem(params: {
 // ── Zod schemas ──────────────────────────────────────────────────────
 
 export const craftSchema = z.object({
-  recipeId: z.string().uuid(),
+  recipeId: z.guid(),
   quantity: z.number().int().positive().max(CRAFTING_CONSTANTS.MAX_CRAFT_QUANTITY_SANITY).default(1),
 });
 
 export const salvageSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
 });
 
 export const salvageBatchSchema = z.object({
-  itemIds: z.array(z.string().uuid()).min(1).max(CRAFTING_CONSTANTS.SALVAGE_BATCH_LIMIT),
+  itemIds: z.array(z.guid()).min(1).max(CRAFTING_CONSTANTS.SALVAGE_BATCH_LIMIT),
 });
 
 export const forgeUpgradeSchema = z.object({
-  itemId: z.string().uuid(),
-  sacrificialItemId: z.string().uuid(),
+  itemId: z.guid(),
+  sacrificialItemId: z.guid(),
 });
 
 export const forgeRerollSchema = z.object({
-  itemId: z.string().uuid(),
-  sacrificialItemId: z.string().uuid(),
+  itemId: z.guid(),
+  sacrificialItemId: z.guid(),
 });

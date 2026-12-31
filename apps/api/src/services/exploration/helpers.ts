@@ -27,15 +27,15 @@ export {
 
 export const estimateQuerySchema = z.object({
   turns: z.coerce.number().int(),
-  zoneId: z.string().uuid().optional(),
+  zoneId: z.guid().optional(),
 });
 
 export const startSchema = z.object({
-  zoneId: z.string().uuid(),
+  zoneId: z.guid(),
   turns: z.number().int(),
   tier: z.number().int().min(1).optional(),
-  trackingFamilyId: z.string().uuid().optional(),
-  prospectingResourceNodeId: z.string().uuid().optional(),
+  trackingFamilyId: z.guid().optional(),
+  prospectingResourceNodeId: z.guid().optional(),
 }).superRefine((value, ctx) => {
   if (value.trackingFamilyId && value.prospectingResourceNodeId) {
     ctx.addIssue({

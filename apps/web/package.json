@@ -12,31 +12,31 @@
   "dependencies": {
     "@pocketrealm/game-engine": "*",
     "@pocketrealm/shared": "*",
-    "@sentry/nextjs": "^10.48.0",
-    "@serwist/next": "^9.5.7",
-    "eslint": "9.39.2",
-    "next": "^16.2.4",
+    "@sentry/nextjs": "^10.78.2",
+    "@serwist/next": "^9.6.0",
+    "eslint": "9.39.5",
+    "next": "^16.5.3",
     "next-plausible": "^3.12.5",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "serwist": "^9.5.7",
-    "socket.io-client": "^4.8.3"
+    "serwist": "^9.6.0",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@radix-ui/react-slider": "^1.3.6",
     "@tailwindcss/postcss": "^4.1.18",
     "@testing-library/react": "^16.3.2",
-    "@types/jsdom": "^28.0.0",
+    "@types/jsdom": "^28.0.3",
     "@types/node": "^20.10.0",
     "@types/react": "^18.2.42",
     "@types/react-dom": "^18.2.17",
     "clsx": "^2.1.1",
     "jsdom": "^29.0.0",
     "lucide-react": "^0.563.0",
-    "postcss": "^8.4.31",
+    "postcss": "^8.5.35",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.3.0",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.12"
   }
 }
