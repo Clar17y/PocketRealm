@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { prisma } from '@pocketrealm/database';
-import type { MobTemplate as PrismaMobTemplate } from '@pocketrealm/database';
+import type { MobTemplate as PrismaMobTemplate, Prisma } from '@pocketrealm/database';
 import type { MobTemplate, SpellAction, DamageType, CombatOptions, CombatPotion } from '@pocketrealm/shared';
 import { calculateFleeResult } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler.js';
@@ -146,8 +146,9 @@ export async function getOwnedItem(
   playerId: string,
   itemId: string,
   opts: OwnedItemOptions = {},
+  client: Prisma.TransactionClient = prisma,
 ) {
-  const item = await prisma.item.findUnique({
+  const item = await client.item.findUnique({
     where: { id: itemId },
     include: { template: true },
   });
@@ -167,7 +168,7 @@ export async function getOwnedItem(
   }
 
   if (opts.requireNotEquipped) {
-    const equipped = await prisma.playerEquipment.findFirst({
+    const equipped = await client.playerEquipment.findFirst({
       where: { playerId, itemId: item.id },
     });
     if (equipped) {

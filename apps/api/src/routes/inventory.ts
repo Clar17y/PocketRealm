@@ -11,6 +11,7 @@ import { getPlayerGuildModifiers } from '../services/guildUpgradeService';
 import { repairAllEquipped, repairTurnCost, repairItemDurability } from '../services/repairService';
 import { invalidateEquipmentCache } from '../services/equipmentService';
 import { asyncHandler } from '../utils/asyncHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { sellItem, sellBulk } from '../services/sellService';
 import { depositItem, depositBatch, withdrawItem, withdrawBatch, listStash } from '../services/stashService';
 import { claimPendingLoot, getPendingLoot } from '../services/pendingLootService';
@@ -86,24 +87,33 @@ inventoryRouter.delete('/:id', asyncHandler(async (req, res) => {
   const params = deleteParamsSchema.parse(req.params);
   const query = deleteQuerySchema.parse(req.query);
 
-  const item = await getOwnedItem(playerId, params.id, {
-    requireNotEquipped: true,
+  const remainingQuantity = await prisma.$transaction(async (tx) => {
+    // A round of an expedition can drink from the same stack at this moment
+    await lockPlayers(tx, playerId);
+    const item = await getOwnedItem(playerId, params.id, { requireNotEquipped: true }, tx);
+
+    if (item.template.stackable && query.quantity && query.quantity < item.quantity) {
+      const { quantity } = await tx.item.update({
+        where: { id: item.id },
+        data: { quantity: { decrement: query.quantity } },
+      });
+      return quantity;
+    }
+
+    await tx.item.delete({ where: { id: item.id } });
+    return 0;
   });
 
-  if (item.template.stackable && query.quantity && query.quantity < item.quantity) {
-    const updated = await prisma.item.update({
-      where: { id: item.id },
-      data: { quantity: { decrement: query.quantity } },
-    });
+  if (remainingQuantity > 0) {
     const [inventoryMeta, updatedDTOs, materialTotals] = await Promise.all([
       fetchInventoryMeta(playerId),
-      fetchItemDTOs([updated.id]),
+      fetchItemDTOs([params.id]),
       fetchMaterialTotals(playerId),
     ]);
     res.json({
       destroyed: false,
-      itemId: updated.id,
-      remainingQuantity: updated.quantity,
+      itemId: params.id,
+      remainingQuantity,
       stateUpdates: {
         inventoryUsedSlots: inventoryMeta.inventoryUsedSlots,
         inventoryUpdated: updatedDTOs,
@@ -113,16 +123,15 @@ inventoryRouter.delete('/:id', asyncHandler(async (req, res) => {
     return;
   }
 
-  await prisma.item.delete({ where: { id: item.id } });
   const [inventoryMeta, materialTotals] = await Promise.all([
     fetchInventoryMeta(playerId),
     fetchMaterialTotals(playerId),
   ]);
   res.json({
     destroyed: true,
-    itemId: item.id,
+    itemId: params.id,
     stateUpdates: {
-      inventoryRemoved: [item.id],
+      inventoryRemoved: [params.id],
       inventoryUsedSlots: inventoryMeta.inventoryUsedSlots,
       materialTotals,
     },

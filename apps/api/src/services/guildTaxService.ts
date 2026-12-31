@@ -136,12 +136,13 @@ export async function applyGuildTaxTx(
     const actualTax = Math.min(taxAmount, cap - membership.guild.treasuryTurns);
 
     if (actualTax > 0) {
-      await tx.guild.update({
+      // Not `update`, because the guild can remove this member or disband at the same moment
+      await tx.guild.updateMany({
         where: { id: membership.guild.id },
         data: { treasuryTurns: { increment: actualTax } },
       });
-      await tx.guildMember.update({
-        where: { guildId_playerId: { guildId: membership.guild.id, playerId } },
+      await tx.guildMember.updateMany({
+        where: { guildId: membership.guild.id, playerId },
         data: {
           totalTurnsContributed: { increment: actualTax },
           weeklyTurnsContributed: { increment: actualTax },

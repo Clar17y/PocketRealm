@@ -3,13 +3,21 @@ import { prisma, type Prisma } from '@pocketrealm/database';
 /**
  * Holds players until the transaction ends. Another transaction that wants one of them waits, on every server.
  *
- * Read what you decide on after this call. Lock players before their guild, never the other way round,
- * otherwise two transactions can wait for each other. For the same reason it is `NO KEY`: whoever adds a row for a
- * player holds the player's key, and the stronger `FOR UPDATE` would wait for that.
+ * Read what you decide on after this call. Lock players before their turn banks and their guild, never the other way
+ * round, otherwise two transactions can wait for each other. For the same reason it is `NO KEY`: whoever adds a row for
+ * a player holds the player's key, and the stronger `FOR UPDATE` would wait for that.
  */
 export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
   if (playerIds.length === 0) return;
   await tx.$queryRaw`SELECT id FROM "players" WHERE id = ANY(${playerIds}) ORDER BY id COLLATE "C" FOR NO KEY UPDATE`;
+}
+
+/**
+ * Holds every player of these accounts, for what belongs to the account: friends and blocks. An account has a player in
+ * each season, and two requests can name different ones.
+ */
+export async function lockAccounts(tx: Prisma.TransactionClient, ...accountIds: string[]): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "players" WHERE account_id = ANY(${accountIds}) ORDER BY id COLLATE "C" FOR NO KEY UPDATE`;
 }
 
 /**

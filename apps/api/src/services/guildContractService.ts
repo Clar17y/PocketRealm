@@ -165,6 +165,9 @@ export async function incrementContractProgress(
   if (currentValue >= contract.targetValue) {
     // Contract completed — use optimistic locking to prevent double-completion
     const completed = await prisma.$transaction(async (tx) => {
+      // An officer can replace the contract at the same moment, and needs the guild first
+      await lockGuild(tx, guildId);
+
       // Only complete if still active (guards against concurrent completion)
       const { count } = await tx.guildContract.updateMany({
         where: { id: contract.id, status: 'active' },

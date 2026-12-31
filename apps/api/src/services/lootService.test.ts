@@ -228,7 +228,7 @@ describe('rollAndGrantLootWithCapacity', () => {
       expect(result.drops).toHaveLength(1);
       expect(result.overflow).toHaveLength(0);
       expect(mockPrisma.item.updateMany).toHaveBeenCalledWith({
-        where: { id: 'existing-stack' },
+        where: { id: 'existing-stack', inStash: false },
         data: { quantity: { increment: 1 } },
       });
     });
@@ -313,7 +313,7 @@ describe('rollAndGrantLootWithCapacity', () => {
       mockPrisma.dropTable.findMany.mockResolvedValue([makeDropEntry()]);
       await rollAndGrantLootWithCapacity('p1', 'mob-1', 5, 1, 10);
       expect(mockPrisma.item.updateMany).toHaveBeenCalledWith({
-        where: { id: 'stack-1' },
+        where: { id: 'stack-1', inStash: false },
         data: { quantity: { increment: 5 } },
       });
       expect(mockPrisma.item.create).not.toHaveBeenCalled();

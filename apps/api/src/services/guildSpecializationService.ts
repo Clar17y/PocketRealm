@@ -5,7 +5,7 @@ import {
   type GuildSpecialization,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { requireRole } from './guildService';
+import { requireRole, toGuildData } from './guildService';
 import { spendGuildTurnsTx } from './guildTaxService';
 import { invalidateGuildModifiersForGuild } from './guildUpgradeService';
 
@@ -38,17 +38,17 @@ export async function selectSpecialization(
     );
   }
 
-  if (guild.specialization) {
-    throw new AppError(400, 'Guild already has a specialization. Use respec to change.', 'SPECIALIZATION_EXISTS');
-  }
+  const alreadyExists = new AppError(400, 'Guild already has a specialization. Use respec to change.', 'SPECIALIZATION_EXISTS');
+  if (guild.specialization) throw alreadyExists;
 
   const specDef = GUILD_SPECIALIZATION_DEFINITIONS.find((s) => s.path === path)!;
 
   const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    const result = await tx.guild.update({
-      where: { id: guildId },
+    const { count } = await tx.guild.updateMany({
+      where: { id: guildId, specialization: null },
       data: { specialization: path },
     });
+    if (count === 0) throw alreadyExists;
 
     await tx.guildLog.create({
       data: {
@@ -59,12 +59,15 @@ export async function selectSpecialization(
       },
     });
 
-    return result;
+    return tx.guild.findUniqueOrThrow({
+      where: { id: guildId },
+      include: { _count: { select: { members: true } } },
+    });
   });
 
   await invalidateGuildModifiersForGuild(guildId);
 
-  return updated;
+  return toGuildData(updated);
 }
 
 // ---------------------------------------------------------------------------
@@ -90,12 +93,10 @@ export async function respecSpecialization(
     throw new AppError(400, 'Guild has no specialization to respec from', 'NO_SPECIALIZATION');
   }
 
-  if (guild.specialization === newPath) {
-    throw new AppError(400, 'Cannot respec to same specialization', 'SAME_SPECIALIZATION');
-  }
+  const alreadySame = new AppError(400, 'Cannot respec to same specialization', 'SAME_SPECIALIZATION');
+  if (guild.specialization === newPath) throw alreadySame;
 
   const cost = GUILD_CONSTANTS.SPECIALIZATION_RESPEC_COST;
-  const oldPath = guild.specialization;
   const specDef = GUILD_SPECIALIZATION_DEFINITIONS.find((s) => s.path === newPath)!;
 
   const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -105,9 +106,17 @@ export async function respecSpecialization(
       'INSUFFICIENT_TREASURY',
     ));
 
+    // Again, because the same request can arrive twice, and the second one must not pay
+    const { specialization: oldPath } = await tx.guild.findUniqueOrThrow({
+      where: { id: guildId },
+      select: { specialization: true },
+    });
+    if (oldPath === newPath) throw alreadySame;
+
     const result = await tx.guild.update({
       where: { id: guildId },
       data: { specialization: newPath },
+      include: { _count: { select: { members: true } } },
     });
 
     await tx.guildLog.create({
@@ -124,7 +133,7 @@ export async function respecSpecialization(
 
   await invalidateGuildModifiersForGuild(guildId);
 
-  return updated;
+  return toGuildData(updated);
 }
 
 // ---------------------------------------------------------------------------

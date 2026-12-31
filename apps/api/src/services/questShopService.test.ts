@@ -903,6 +903,21 @@ describe('purchaseItem — guild_contract_reroll', () => {
     expect(tx.guildLog.create).toHaveBeenCalled();
   });
 
+  it('leaves a contract alone that a member has just completed', async () => {
+    const tx = setupTx(makeItem({ key: 'guild_contract_reroll', cost: 25 }));
+    tx.guildMember.findFirst.mockResolvedValue({ guildId: GUILD_ID, role: 'leader' });
+    tx.guildContract.findUnique.mockImplementation(async () => {
+      // Seen only after this purchase holds the guild
+      const holdsGuild = tx.$queryRaw.mock.calls.some(([, id]) => id === GUILD_ID);
+      return { id: CONTRACT_ID, guildId: GUILD_ID, contractKey: 'kill_count', status: holdsGuild ? 'completed' : 'active' };
+    });
+    tx.guildContract.findMany.mockResolvedValue([]);
+    tx.guild.findUnique.mockResolvedValue({ level: 5 });
+
+    await expect(purchaseItem(PLAYER_ID, SHOP_ITEM_ID, { targetContractId: CONTRACT_ID })).rejects.toThrow('Invalid contract');
+    expect(tx.guildContract.delete).not.toHaveBeenCalled();
+  });
+
   it('throws when targetContractId is missing', async () => {
     const item = makeItem({ key: 'guild_contract_reroll', cost: 25 });
     const tx = setupTx(item);

@@ -191,6 +191,8 @@ describe('incrementContractProgress', () => {
         where: { id: 'c1', status: 'active' },
       }),
     );
+    // Like an officer who replaces the contract, it holds the guild first
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.guildContract.updateMany);
     expect(contract).toMatchObject({ currentValue: 105, status: 'completed' });
     expect(addGuildXp).toHaveBeenCalledWith(GUILD_ID, 300);
   });

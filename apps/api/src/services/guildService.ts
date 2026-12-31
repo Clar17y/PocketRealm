@@ -63,7 +63,8 @@ interface MemberRow {
   player?: { username: string; characterLevel: number };
 }
 
-function toGuildData(guild: GuildRow): GuildData {
+/** What a client gets of a guild. The row itself can't be sent, because JSON has no BigInt. */
+export function toGuildData(guild: GuildRow): GuildData {
   return {
     id: guild.id,
     name: guild.name,

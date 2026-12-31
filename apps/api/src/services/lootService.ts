@@ -100,7 +100,7 @@ export async function rollAndGrantLootWithCapacity(
       }
       // When a raid or boss falls, its fighters can sell or store the whole stack at this moment. Then a new one begins.
       const isAdded = existingStack && (await prisma.item.updateMany({
-        where: { id: existingStack.id },
+        where: { id: existingStack.id, inStash: false },
         data: { quantity: { increment: quantity } },
       })).count > 0;
       if (isAdded) {

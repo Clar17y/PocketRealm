@@ -1,7 +1,7 @@
 import { prisma } from '@pocketrealm/database';
 import type { BlockedPlayer } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { lockPlayers } from '../utils/rowLocks';
+import { lockAccounts } from '../utils/rowLocks';
 
 async function getAccountIdForPlayer(playerId: string): Promise<string | null> {
   const player = await prisma.player.findUnique({
@@ -58,7 +58,7 @@ export async function blockPlayer(blockerId: string, targetId: string): Promise<
 
   await prisma.$transaction(async (tx) => {
     // A friend request of the same moment is deleted below or sees the block
-    await lockPlayers(tx, blockerId, targetId);
+    await lockAccounts(tx, blocker.accountId, target.accountId);
 
     await tx.playerBlock.upsert({
       where: { blockerId_blockedId: { blockerId: blocker.accountId, blockedId: target.accountId } },

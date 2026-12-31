@@ -2,6 +2,7 @@ import { Prisma, prisma } from '@pocketrealm/database';
 import { calculateCurrentTurns, calculateTimeToCapMs, calculateTurnProgress, spendTurns } from '@pocketrealm/game-engine';
 import { PREMIUM_CONSTANTS, TURN_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 
 export interface TurnState {
@@ -173,12 +174,14 @@ export async function spendPlayerTurns(
   return spendPlayerTurnsWithClient(prisma, playerId, amount, now);
 }
 
+/** Holds the player until the transaction ends, because their guild and their other values often follow. */
 export async function spendPlayerTurnsTx(
   tx: Prisma.TransactionClient,
   playerId: string,
   amount: number,
   now: Date = new Date()
 ): Promise<SpendTurnsResult> {
+  await lockPlayers(tx, playerId);
   return spendPlayerTurnsWithClient(tx, playerId, amount, now);
 }
 
@@ -271,11 +274,13 @@ export async function refundPlayerTurns(
   return refundPlayerTurnsWithClient(prisma, playerId, amount, now);
 }
 
+/** Holds the player like `spendPlayerTurnsTx`. */
 export async function refundPlayerTurnsTx(
   tx: Prisma.TransactionClient,
   playerId: string,
   amount: number,
   now: Date = new Date()
 ): Promise<RefundTurnsResult> {
+  await lockPlayers(tx, playerId);
   return refundPlayerTurnsWithClient(tx, playerId, amount, now);
 }

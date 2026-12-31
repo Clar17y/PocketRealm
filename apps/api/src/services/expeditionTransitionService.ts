@@ -1,10 +1,10 @@
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
-import { Prisma, prisma } from '@pocketrealm/database';
+import { Prisma, prisma, type GuildExpedition } from '@pocketrealm/database';
 import { logger } from '../logger';
 import {
   EXPEDITION_CONSTANTS, type ExpeditionRoomDefinition } from '@pocketrealm/shared';
 import { generateExpeditionRooms } from '@pocketrealm/game-engine';
-import { awardRoomTokens, awardCompletionBonus, distributeRoomLoot } from './expeditionLootService';
+import { awardRoomTokens, awardCompletionBonus, distributeRoomLoot, tryStep } from './expeditionLootService';
 import type { ExpeditionContributor } from './expeditionLootService';
 import { AppError } from '../middleware/errorHandler';
 import { addGuildLog } from './guildService';
@@ -24,15 +24,17 @@ import { roundTimerRegistry } from './roundTimerRegistry';
 
 type ExpeditionWithMembers = Prisma.GuildExpeditionGetPayload<{ include: { members: true } }>;
 
-/** Returns false if somebody else has just ended the expedition or the room. */
+/** The room and the attempt that a request has seen. It can't change anything once the expedition has moved on. */
+type SeenExpedition = Pick<GuildExpedition, 'id' | 'currentRoom' | 'wipeCount'>;
+
+/** Returns false if somebody else has just ended the expedition, the attempt or the room. */
 async function updateActiveExpedition(
   client: Prisma.TransactionClient,
-  expeditionId: string,
+  seen: SeenExpedition,
   data: Prisma.GuildExpeditionUpdateManyMutationInput,
-  where: Prisma.GuildExpeditionWhereInput = {},
 ): Promise<boolean> {
   const { count } = await client.guildExpedition.updateMany({
-    where: { ...where, id: expeditionId, status: 'in_progress' },
+    where: { id: seen.id, currentRoom: seen.currentRoom, wipeCount: seen.wipeCount, status: 'in_progress' },
     data,
   });
   return count > 0;
@@ -77,15 +79,19 @@ export async function startExpedition(
 
 /** Tokens, loot and guild XP for the room in which the expedition was when it was read. */
 async function rewardRoom(expedition: ExpeditionWithMembers): Promise<void> {
+  const expeditionId = expedition.id;
+
   // Clear combat snapshots for the completed room
-  await clearRoomSnapshots(expedition.id, expedition.currentRoom);
+  await clearRoomSnapshots(expeditionId, expedition.currentRoom);
 
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
   const currentRoomDef = rooms[expedition.currentRoom];
   const roomType = currentRoomDef?.roomType ?? 'trash';
 
   // Award per-room tokens to all members (flat, not contribution-weighted)
-  await awardRoomTokens(expedition.members, roomType, expedition.tier, expedition.id);
+  await tryStep('tokens', { expeditionId }, () => (
+    awardRoomTokens(expedition.members, roomType, expedition.tier, expeditionId)
+  ));
 
   // Distribute item loot weighted by contribution
   const contributors: ExpeditionContributor[] = expedition.members.map(m => ({
@@ -99,37 +105,36 @@ async function rewardRoom(expedition: ExpeditionWithMembers): Promise<void> {
   await distributeRoomLoot(contributors, roomType, expedition.tier, mobTemplateIds);
 
   // Award guild XP
-  await prisma.guild.update({
+  await tryStep('guild XP', { expeditionId }, () => prisma.guild.update({
     where: { id: expedition.guildId },
     data: { xp: { increment: EXPEDITION_CONSTANTS.GUILD_XP_PER_ROOM } },
-  });
+  }));
 }
 
 /**
  * Leaves the cleared room first and rewards it afterwards. An officer who forces a round at this moment finds no mob left
- * and comes here too, but then the expedition has left the room already and nobody is paid twice.
+ * and comes here too, but then the expedition has left the room already and nobody is paid twice. Returns false if this
+ * request was too late.
  */
-export async function handleRoomCleared(expeditionId: string, clearedRoom: number): Promise<void> {
+export async function handleRoomCleared(seen: SeenExpedition): Promise<boolean> {
+  const expeditionId = seen.id;
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     include: { members: true },
   });
-  if (!expedition) return;
+  if (!expedition) return false;
 
   // Check if last room
-  if (clearedRoom >= expedition.totalRooms - 1) {
-    await completeExpedition(expeditionId);
-    return;
-  }
+  if (seen.currentRoom >= expedition.totalRooms - 1) return completeExpedition(seen);
 
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
-  const nextRoom = clearedRoom + 1;
+  const nextRoom = seen.currentRoom + 1;
   const nextRoundAt = new Date(Date.now() + EXPEDITION_CONSTANTS.REST_DURATION_MS);
 
   const isFirst = await prisma.$transaction(async (tx) => {
     // Enter rest phase: advance room, reset room-level tracking + KO flags + threat
     const next = { currentRoom: nextRoom, roundNumber: 0, nextRoundAt };
-    if (!(await updateActiveExpedition(tx, expeditionId, next, { currentRoom: clearedRoom }))) return false;
+    if (!(await updateActiveExpedition(tx, seen, next))) return false;
 
     await tx.guildExpeditionMember.updateMany({
       where: { expeditionId },
@@ -167,17 +172,19 @@ export async function handleRoomCleared(expeditionId: string, clearedRoom: numbe
     });
     return true;
   });
-  if (!isFirst) return;
+  if (!isFirst) return false;
   roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
 
   await rewardRoom(expedition);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
 // Handle Wipe
 // ---------------------------------------------------------------------------
 
-export async function handleWipe(expeditionId: string): Promise<void> {
+export async function handleWipe(seen: SeenExpedition): Promise<void> {
+  const expeditionId = seen.id;
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     include: {
@@ -187,15 +194,15 @@ export async function handleWipe(expeditionId: string): Promise<void> {
   });
   if (!expedition) return;
 
-  // Clear combat snapshots for the current room
-  await clearRoomSnapshots(expeditionId, expedition.currentRoom);
+  // Clear combat snapshots for the lost room
+  await clearRoomSnapshots(expeditionId, seen.currentRoom);
 
-  const newWipeCount = (expedition.wipeCount ?? 0) + 1;
+  const newWipeCount = seen.wipeCount + 1;
   const newAttemptLogs = buildUpdatedAttemptLogs(expedition);
 
   if (newWipeCount >= EXPEDITION_CONSTANTS.MAX_ATTEMPTS) {
     // Auto-abandon: max attempts reached
-    const failed = await updateActiveExpedition(prisma, expeditionId, {
+    const failed = await updateActiveExpedition(prisma, seen, {
       wipeCount: newWipeCount,
       expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
       status: 'failed',
@@ -205,15 +212,15 @@ export async function handleWipe(expeditionId: string): Promise<void> {
     if (!failed) return;
     roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
-    await addGuildLog(
+    // Set per-player-per-tier cooldowns on max-attempt failure
+    await tryStep('cooldowns', { expeditionId }, () => setExpeditionCooldowns(expeditionId, expedition.tier));
+
+    await tryStep('guild log', { expeditionId }, () => addGuildLog(
       expedition.guildId,
       'expedition_failed',
       `Expedition failed after ${newWipeCount} attempts`,
       { expeditionId, wipeCount: newWipeCount },
-    );
-
-    // Set per-player-per-tier cooldowns on max-attempt failure
-    await setExpeditionCooldowns(expeditionId, expedition.tier);
+    ));
 
     // Notify expedition members of failure
     for (const member of expedition.members) {
@@ -247,7 +254,7 @@ export async function handleWipe(expeditionId: string): Promise<void> {
   const nextRoundAt = new Date(Date.now() + EXPEDITION_CONSTANTS.SIGNUP_WINDOW_MS);
 
   const recruiting = await prisma.$transaction(async (tx) => {
-    const reset = await updateActiveExpedition(tx, expeditionId, {
+    const reset = await updateActiveExpedition(tx, seen, {
       wipeCount: newWipeCount,
       expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
       status: 'recruiting',
@@ -275,8 +282,8 @@ export async function handleWipe(expeditionId: string): Promise<void> {
   await addGuildLog(
     expedition.guildId,
     'expedition_wipe',
-    `Expedition wipe in room ${expedition.currentRoom + 1} (attempt ${newWipeCount}/${EXPEDITION_CONSTANTS.MAX_ATTEMPTS})`,
-    { expeditionId, roomIndex: expedition.currentRoom, attempt: newWipeCount },
+    `Expedition wipe in room ${seen.currentRoom + 1} (attempt ${newWipeCount}/${EXPEDITION_CONSTANTS.MAX_ATTEMPTS})`,
+    { expeditionId, roomIndex: seen.currentRoom, attempt: newWipeCount },
   );
 }
 
@@ -284,24 +291,26 @@ export async function handleWipe(expeditionId: string): Promise<void> {
 // Complete Expedition
 // ---------------------------------------------------------------------------
 
-export async function completeExpedition(expeditionId: string): Promise<void> {
+/** Returns false if this request was too late. */
+export async function completeExpedition(seen: SeenExpedition): Promise<boolean> {
+  const expeditionId = seen.id;
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     include: { members: { include: { player: { select: { username: true } } } } },
   });
-  if (!expedition) return;
+  if (!expedition) return false;
 
   // Archive final successful attempt's logs alongside previous wipe attempts
   const finalAttemptLogs = buildUpdatedAttemptLogs(expedition, { outcome: 'completed' });
 
   // Set status completed
-  const completed = await updateActiveExpedition(prisma, expeditionId, {
+  const completed = await updateActiveExpedition(prisma, seen, {
     status: 'completed',
     completedAt: new Date(),
     nextRoundAt: null,
     expeditionAttemptLogs: JSON.parse(JSON.stringify(finalAttemptLogs)),
   });
-  if (!completed) return;
+  if (!completed) return false;
   roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
   logger.info({
@@ -309,28 +318,30 @@ export async function completeExpedition(expeditionId: string): Promise<void> {
     guildId: expedition.guildId,
   }, 'Expedition completed');
 
-  // Set per-player-per-tier cooldowns, before anything that could fail is paid
-  await setExpeditionCooldowns(expeditionId, expedition.tier);
+  // Set per-player-per-tier cooldowns
+  await tryStep('cooldowns', { expeditionId }, () => setExpeditionCooldowns(expeditionId, expedition.tier));
 
   await rewardRoom(expedition);
 
   // Award completion bonus tokens
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
   const roomTypes = rooms.map(r => r.roomType);
-  await awardCompletionBonus(expedition.members, expedition.tier, roomTypes, expeditionId);
+  await tryStep('completion bonus', { expeditionId }, () => (
+    awardCompletionBonus(expedition.members, expedition.tier, roomTypes, expeditionId)
+  ));
 
   // Award guild XP completion bonus
-  await prisma.guild.update({
+  await tryStep('guild XP bonus', { expeditionId }, () => prisma.guild.update({
     where: { id: expedition.guildId },
     data: { xp: { increment: EXPEDITION_CONSTANTS.GUILD_XP_COMPLETION_BONUS } },
-  });
+  }));
 
-  await addGuildLog(
+  await tryStep('guild log', { expeditionId }, () => addGuildLog(
     expedition.guildId,
     'expedition_completed',
     `Tier ${expedition.tier} expedition completed!`,
     { expeditionId },
-  );
+  ));
 
   // Notify expedition members
   for (const member of expedition.members) {
@@ -343,4 +354,5 @@ export async function completeExpedition(expeditionId: string): Promise<void> {
   }
 
   await cleanupExpeditionBots(expeditionId);
+  return true;
 }

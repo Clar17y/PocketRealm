@@ -140,4 +140,21 @@ describe('inventory stash routes', () => {
       data: { quantity: { decrement: 2 } },
     });
   });
+
+  it('destroys what a raid round has left of a stack', async () => {
+    vi.mocked(getOwnedItem).mockImplementation(async () => {
+      // Seen only after this request holds the player
+      const quantity = mockPrisma.$queryRaw.mock.calls.length > 0 ? 2 : 3;
+      return { id: itemId, quantity, template: { stackable: true } } as Awaited<ReturnType<typeof getOwnedItem>>;
+    });
+
+    const res = await request(buildApp())
+      .delete(`/api/v1/inventory/${itemId}?quantity=2`)
+      .set('Authorization', `Bearer ${authToken()}`);
+
+    expect(res.body.destroyed).toBe(true);
+    expect(getOwnedItem).toHaveBeenCalledExactlyOnceWith('player-1', itemId, { requireNotEquipped: true }, mockPrisma);
+    expect(mockPrisma.item.delete).toHaveBeenCalledWith({ where: { id: itemId } });
+    expect(mockPrisma.item.update).not.toHaveBeenCalled();
+  });
 });

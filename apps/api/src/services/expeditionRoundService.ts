@@ -17,7 +17,7 @@ import { lockPlayers } from '../utils/rowLocks';
 import { getIo } from '../socket';
 import { snapshotCombatData, getCombatSnapshot, type ExpeditionCombatSnapshot } from './expeditionCombatCache';
 import { getRoundInterval, getExpeditionFighter, cleanupExpeditionBots, loadExpeditionTheme } from './expeditionHelpers';
-import { addTokens, getRoomTokens } from './expeditionLootService';
+import { addTokens, getRoomTokens, tryStep } from './expeditionLootService';
 import { handleRoomCleared, handleWipe, startExpedition } from './expeditionTransitionService';
 import { getGameNumbers } from './gameNumbersService';
 import { roundTimerRegistry } from './roundTimerRegistry';
@@ -356,6 +356,12 @@ export async function resolveDueExpeditionStep(
     where: { id: expeditionId },
     select: { id: true, status: true, nextRoundAt: true },
   });
+  const nextRoundAt = expedition?.nextRoundAt;
+  if (nextRoundAt && nextRoundAt > new Date()) {
+    // Another server was faster, or an error came after the next step was scheduled. Nobody else would wait for it.
+    roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
+    return;
+  }
   if (!isExpeditionStepDue(expedition)) return;
 
   if (expedition.status === 'recruiting') {
@@ -389,15 +395,16 @@ export async function resolveExpeditionRound(
   const currentRoomDef = rooms[expedition.currentRoom];
   if (!currentRoomDef) return;
 
-  const aliveMembers = expedition.members.filter(m => !m.isKnockedOut && m.currentHp > 0);
-  if (aliveMembers.length === 0) {
-    await handleWipe(expeditionId);
+  // The mobs first, because the last mob and the last member can fall in the same round. Then the room is cleared.
+  const survivingMobs = currentRoomDef.mobs.filter(m => m.hp > 0);
+  if (survivingMobs.length === 0) {
+    await handleRoomCleared(expedition);
     return;
   }
 
-  const survivingMobs = currentRoomDef.mobs.filter(m => m.hp > 0);
-  if (survivingMobs.length === 0) {
-    await handleRoomCleared(expeditionId, expedition.currentRoom);
+  const aliveMembers = expedition.members.filter(m => !m.isKnockedOut && m.currentHp > 0);
+  if (aliveMembers.length === 0) {
+    await handleWipe(expedition);
     return;
   }
 
@@ -496,15 +503,18 @@ export async function resolveExpeditionRound(
     roundTimerRegistry.cancel('guildExpedition', expeditionId);
   }
 
-  if (expedition.themeId) {
+  const { themeId } = expedition;
+  if (themeId) {
     const participantIds = aliveMembers.map(m => m.playerId);
-    await recordExpeditionKills(expedition.themeId, participantIds, survivingMobs, result.mobsAfter);
+    await tryStep('kills', { expeditionId }, () => (
+      recordExpeditionKills(themeId, participantIds, survivingMobs, result.mobsAfter)
+    ));
   }
 
   if (result.roomCleared) {
-    await handleRoomCleared(expeditionId, expedition.currentRoom);
+    await handleRoomCleared(expedition);
   } else if (result.allPlayersDead) {
-    await handleWipe(expeditionId);
+    await handleWipe(expedition);
   }
 }
 
@@ -550,7 +560,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
 
   const aliveMembers = expedition.members.filter(m => !m.isKnockedOut && m.currentHp > 0);
   if (aliveMembers.length === 0) {
-    await handleWipe(expeditionId);
+    await handleWipe(expedition);
     return { outcome: 'wiped', roundsResolved: 0, roundLogs: [], tokensAwarded: 0 };
   }
 
@@ -673,25 +683,24 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   }
   roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
-  if (expedition.themeId) {
+  const { themeId } = expedition;
+  if (themeId) {
     const initialMobs = currentRoomDef.mobs.filter(m => m.hp > 0);
     const survivorIds = aliveMembers
       .filter(m => !isDeadByPlayer.get(m.playerId))
       .map(m => m.playerId);
-    await recordExpeditionKills(expedition.themeId, survivorIds, initialMobs, mobs);
+    await tryStep('kills', { expeditionId }, () => recordExpeditionKills(themeId, survivorIds, initialMobs, mobs));
   }
 
   let tokensAwarded = 0;
-  if (outcome === 'cleared') {
-    await handleRoomCleared(expeditionId, expedition.currentRoom);
-
+  if (outcome === 'wiped') {
+    await handleWipe(expedition);
+  } else if (await handleRoomCleared(expedition)) {
     const normalTokens = getRoomTokens(currentRoomDef.roomType, expedition.tier);
     const bonusTokens = Math.floor(normalTokens * EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT);
     tokensAwarded = normalTokens + bonusTokens;
 
     if (bonusTokens > 0) await addTokens(expedition.members.map(m => m.playerId), bonusTokens);
-  } else {
-    await handleWipe(expeditionId);
   }
 
   return { outcome, roundsResolved: roundNumber, roundLogs: allRoundLogs, tokensAwarded };

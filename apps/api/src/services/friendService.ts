@@ -7,7 +7,7 @@ import {
   type FriendEquipmentSlot,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { lockPlayers } from '../utils/rowLocks';
+import { lockAccounts } from '../utils/rowLocks';
 
 const EQUIPMENT_SLOTS = [
   'head', 'neck', 'chest', 'gloves', 'belt',
@@ -64,7 +64,7 @@ export async function sendFriendRequest(
 
   return prisma.$transaction(async (tx) => {
     // If both ask each other in the same moment, the second one sees the first request
-    await lockPlayers(tx, senderId, targetId);
+    await lockAccounts(tx, sender.accountId, target.accountId);
 
     // Check blocks in both directions
     const blocks = await tx.playerBlock.findMany({

@@ -14,7 +14,7 @@ import { getGameNumbers } from './gameNumbersService';
 import { assertNotOverEncumbered } from './inventoryService';
 import { getWeekStart, getLevelBracket } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
-import { lockPlayers } from '../utils/rowLocks';
+import { lockGuild, lockPlayers } from '../utils/rowLocks';
 import { invalidateZoneIdCache } from './zoneService';
 
 import type { GameNumbers, ShopItemData } from '@pocketrealm/shared';
@@ -447,6 +447,9 @@ async function applyContractReroll(tx: Prisma.TransactionClient, playerId: strin
   if (!membership) {
     throw new AppError(403, 'Must be guild leader or officer', 'INSUFFICIENT_GUILD_ROLE');
   }
+
+  // A member can complete the contract at the same moment, or another officer can pick the same new one
+  await lockGuild(tx, membership.guildId);
 
   // Find the target contract
   const contract = await tx.guildContract.findUnique({ where: { id: targetContractId } });

@@ -97,7 +97,10 @@ describe('blockService', () => {
       });
       expect(mockPrisma.friendship.updateMany).not.toHaveBeenCalled();
       // A friend request of the same moment waits
-      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [PLAYER_ID, TARGET_ID]);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(
+        expect.arrayContaining([expect.stringContaining('account_id = ANY(')]),
+        [PLAYER_ACCOUNT_ID, TARGET_ACCOUNT_ID],
+      );
       expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerBlock.upsert);
     });
   });
