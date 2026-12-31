@@ -295,6 +295,7 @@ export async function promoteMember(leaderId: string, targetId: string): Promise
   }
 
   await prisma.$transaction(async (tx) => {
+    await lockGuild(tx, leader.guildId);
     await changeRoleTx(tx, leader.guildId, targetId, 'member', 'officer');
     await addGuildLog(leader.guildId, 'member_promoted', `${target.player.username} promoted to officer`, undefined, tx);
   });
@@ -314,6 +315,7 @@ export async function demoteMember(leaderId: string, targetId: string): Promise<
   }
 
   await prisma.$transaction(async (tx) => {
+    await lockGuild(tx, leader.guildId);
     await changeRoleTx(tx, leader.guildId, targetId, 'officer', 'member');
     await addGuildLog(leader.guildId, 'member_demoted', `${target.player.username} demoted to member`, undefined, tx);
   });

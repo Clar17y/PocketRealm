@@ -73,7 +73,7 @@ export async function addStackableItem(
   inStash = false,
 ): Promise<{ itemId: string; quantity: number; created: boolean }> {
   return prisma.$transaction(async (tx) => {
-    // This is loot of a boss or a gift, and its owner can sell or store the same stack at this moment
+    // This is loot or a gift, and its owner can sell or store the same stack at this moment
     await lockPlayers(tx, playerId);
     return addStackableItemTx(tx, playerId, itemTemplateId, quantity, inStash);
   });

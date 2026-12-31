@@ -239,6 +239,8 @@ describe('setActiveTemplate', () => {
 
     await setActiveTemplate(PLAYER_ID, TEMPLATE_ID);
 
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([[PLAYER_ID]]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.combatTemplate.updateMany);
     expect(mockPrisma.combatTemplate.updateMany).toHaveBeenCalledWith({
       where: { playerId: PLAYER_ID },
       data: { isActive: false },

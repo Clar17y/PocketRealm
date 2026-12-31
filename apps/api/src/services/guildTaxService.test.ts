@@ -262,6 +262,15 @@ describe('spendWithTaxTx', () => {
     expect(spendPlayerTurnsTx).not.toHaveBeenCalled();
   });
 
+  it('holds the player also when it is free, because the caller changes their items next', async () => {
+    mockPrisma.turnBank.findUnique.mockResolvedValue({ currentTurns: 5000, regenProgress: 0, lastRegenAt: new Date() });
+
+    await spendWithTaxTx(prisma, 'p1', 0);
+
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.turnBank.findUnique);
+  });
+
   it('short-circuits when baseCost is negative', async () => {
     mockPrisma.turnBank.findUnique.mockResolvedValue({
       playerId: 'p1', currentTurns: 3000,

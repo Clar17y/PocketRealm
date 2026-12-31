@@ -72,6 +72,10 @@ describe('repairAllEquipped', () => {
 
     const result = await repairAllEquipped(mockPrisma as any, 'p1', () => 0.5);
 
+    // An attack on the player at this moment wears off the same gear, so it is read under the lock
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerEquipment.findMany);
+
     // Tier 1 common, not broken → 50
     expect(result.repaired).toBe(true);
     expect(result.totalTurnCost).toBe(50);

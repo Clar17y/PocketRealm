@@ -1,5 +1,5 @@
 import { BASE_ACTION_DEFINITIONS, ALWAYS_AVAILABLE_ACTION_IDS } from '@pocketrealm/shared/constants/combatActionDefinitions';
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   ENCOUNTER_SITE_CONSTANTS,
   makeEncounterMobId,
@@ -432,9 +432,28 @@ export async function advanceToFirstAliveRoom(
   return null;
 }
 
+const siteUnavailable = () => new AppError(409, 'Encounter site is no longer available', 'ENCOUNTER_SITE_UNAVAILABLE');
+
 /**
- * Handle the case where all remaining rooms have decayed: grant chest
- * rewards, delete the encounter site, and clear the player lockout.
+ * The site at the moment when a fight in this room is saved. The player is held from here on, because the same room can
+ * end on another server at the same time. Then only the first fight counts, and the second one costs nothing.
+ */
+export async function lockFoughtRoom(tx: Prisma.TransactionClient, playerId: string, siteId: string, room: number) {
+  await lockPlayers(tx, playerId);
+  const site = await tx.encounterSite.findFirst({
+    where: { id: siteId, playerId },
+    select: {
+      mobFamilyId: true, zoneId: true, discoveredAt: true, mobs: true,
+      currentRoom: true, totalRooms: true, roomStrategy: true,
+    },
+  });
+  if (site?.currentRoom !== room) throw siteUnavailable();
+  return site;
+}
+
+/**
+ * Handle the case where all remaining rooms have decayed: delete the encounter
+ * site, grant chest rewards, and clear the player lockout.
  */
 export async function handleDecayedSiteClearance(
   playerId: string,
@@ -448,6 +467,8 @@ export async function handleDecayedSiteClearance(
   const defeatedPromotedRoleCounts = countDefeatedPromotedEncounterRoles(parseEncounterSiteMobs(site.mobs));
   const completionRewards = await prisma.$transaction(async (tx) => {
     await lockPlayers(tx, playerId);
+    const { count } = await tx.encounterSite.deleteMany({ where: { id: siteId, playerId } });
+    if (count === 0) throw siteUnavailable();
     const rewards = await grantEncounterSiteChestRewardsTx(tx, {
       playerId,
       mobFamilyId: site.mobFamilyId,
@@ -457,7 +478,6 @@ export async function handleDecayedSiteClearance(
       defeatedPromotedRoleCounts,
       availableSlots,
     });
-    await tx.encounterSite.deleteMany({ where: { id: siteId, playerId } });
     await tx.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } });
     return rewards;
   });

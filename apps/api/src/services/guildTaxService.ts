@@ -2,6 +2,7 @@ import { Prisma, prisma } from '@pocketrealm/database';
 import { PREMIUM_CONSTANTS, TURN_CONSTANTS, type TaxInfo } from '@pocketrealm/shared';
 import { calculateCurrentTurns, calculateTimeToCapMs, calculateTurnProgress } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { calculateTreasuryCap } from './guildService';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 import { spendPlayerTurnsTx, type SpendTurnsResult } from './turnBankService';
@@ -57,6 +58,7 @@ export function taxInfoFromResult(result: TaxResult): TaxInfo | null {
  * Inflate a fixed turn cost by the guild tax rate, spend the inflated amount,
  * and route the tax to the guild treasury — all in one atomic step.
  * Use for fixed-cost routes (crafting, forge, salvage, travel).
+ * The player is held afterwards, also when it is free.
  */
 export async function spendWithTaxTx(
   tx: Prisma.TransactionClient,
@@ -64,6 +66,7 @@ export async function spendWithTaxTx(
   baseCost: number,
 ): Promise<{ turnSpend: SpendTurnsResult; taxResult: TaxResult }> {
   if (baseCost <= 0) {
+    await lockPlayers(tx, playerId);
     const now = new Date();
     const [bank, hasActivePremiumEntitlement] = await Promise.all([
       tx.turnBank.findUnique({ where: { playerId } }),

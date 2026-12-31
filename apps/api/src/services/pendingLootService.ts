@@ -5,6 +5,7 @@ import { AppError } from '../middleware/errorHandler';
 import { redis } from '../redis';
 import { getInventoryState } from './inventoryService';
 import { pendingLootArraySchema, safeParseRedisJson } from '../utils/jsonColumnSchemas';
+import { lockPlayers } from '../utils/rowLocks';
 
 export interface PendingLootItem {
   templateId: string;
@@ -86,6 +87,7 @@ export async function claimPendingLoot(
 
   try {
     const claimedItemIds = await prisma.$transaction(async (tx) => {
+      await lockPlayers(tx, playerId);
       const ids: string[] = [];
       for (const idx of uniqueIndices) {
         if (idx < 0 || idx >= items.length) continue;

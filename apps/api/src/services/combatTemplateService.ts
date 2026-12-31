@@ -120,6 +120,7 @@ export async function setActiveTemplate(playerId: string, templateId: string): P
   if (!template) throw new AppError(404, 'Template not found', 'NOT_FOUND');
 
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await lockPlayers(tx, playerId);
     await tx.combatTemplate.updateMany({
       where: { playerId },
       data: { isActive: false },

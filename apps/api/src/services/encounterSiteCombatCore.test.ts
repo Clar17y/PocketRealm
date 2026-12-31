@@ -125,24 +125,40 @@ function makeRoundLog(overrides: Partial<ExpeditionRoundLog['phases']> = {}): Ex
 }
 
 describe('handleDecayedSiteClearance', () => {
-  it('holds the player before it puts the rewards into their backpack', async () => {
-    const { prisma } = databaseMocks;
-    const rewards = { overflow: [] };
+  const { prisma } = databaseMocks;
+  const rewards = { overflow: [] };
+
+  beforeEach(() => {
     prisma.$transaction.mockImplementation(async (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma));
     rewardMocks.getInventoryState.mockResolvedValue({ availableSlots: 5 });
     rewardMocks.grantEncounterSiteChestRewardsTx.mockResolvedValue(rewards);
+  });
 
-    const result = await handleDecayedSiteClearance('p1', 'site-1', {
+  function clearSite() {
+    return handleDecayedSiteClearance('p1', 'site-1', {
       mobFamilyId: 'spiders',
       zoneId: 'zone-1',
       totalRooms: 2,
       roomStrategy: [],
       mobs: { mobs: [makeEncounterSlot(0, 'trash')] },
     });
+  }
 
-    expect(result).toEqual({ completionRewards: rewards, pendingLootSessionId: null });
+  it('holds the player before it puts the rewards into their backpack', async () => {
+    prisma.encounterSite.deleteMany.mockResolvedValue({ count: 1 });
+
+    expect(await clearSite()).toEqual({ completionRewards: rewards, pendingLootSessionId: null });
     expect(prisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
-    expect(prisma.$queryRaw).toHaveBeenCalledBefore(rewardMocks.grantEncounterSiteChestRewardsTx);
+    expect(prisma.$queryRaw).toHaveBeenCalledBefore(prisma.encounterSite.deleteMany);
+    expect(prisma.encounterSite.deleteMany).toHaveBeenCalledBefore(rewardMocks.grantEncounterSiteChestRewardsTx);
+  });
+
+  it('gives no second chest for a site that is already gone', async () => {
+    prisma.encounterSite.deleteMany.mockResolvedValue({ count: 0 });
+
+    await expect(clearSite()).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
+    expect(rewardMocks.grantEncounterSiteChestRewardsTx).not.toHaveBeenCalled();
+    expect(prisma.player.update).not.toHaveBeenCalled();
   });
 });
 

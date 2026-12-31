@@ -32,7 +32,7 @@ import { mockPrisma } from '../../__test__/setup';
 import { grantPremiumDays } from '../premiumService';
 import { buildStateUpdates } from '../stateUpdateHelpers';
 import { adminAuditTx } from './adminAuditService';
-import { grantAdminPremium, setAdminPlayerLevel } from './playerAdminService';
+import { grantAdminPremium, setAdminPlayerLevel, setAdminSkillLevels } from './playerAdminService';
 
 describe('playerAdminService', () => {
   beforeEach(() => {
@@ -61,6 +61,20 @@ describe('playerAdminService', () => {
         characterProgression: { characterLevel: 10, characterXp: 1000, attributePoints: 5 },
       },
     });
+  });
+
+  it('sets several skills while it holds the player', async () => {
+    await setAdminSkillLevels('admin-1', ['melee', 'mining'], 10);
+
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['admin-1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerSkill.upsert);
+    for (const skillType of ['melee', 'mining']) {
+      expect(mockPrisma.playerSkill.upsert).toHaveBeenCalledWith({
+        where: { playerId_skillType: { playerId: 'admin-1', skillType } },
+        update: { level: 10, xp: BigInt(1000) },
+        create: { playerId: 'admin-1', skillType, level: 10, xp: BigInt(1000) },
+      });
+    }
   });
 
   it('grants premium days in a transaction and writes the audit payload', async () => {

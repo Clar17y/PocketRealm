@@ -95,6 +95,8 @@ describe('claimPendingLoot', () => {
     await claimPendingLoot('p1', 'session-1', [0, 1]);
 
     expect(mockRedis.getdel).toHaveBeenCalledWith('pending_loot:p1:session-1');
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.item.create);
     expect(mockPrisma.item.create).toHaveBeenCalledTimes(2);
     expect(mockPrisma.item.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

@@ -8,6 +8,7 @@ import { normalizePlayerAttributes } from '../attributesService';
 import { grantPremiumDays, listPremiumPurchases } from '../premiumService';
 import { buildStateUpdates } from '../stateUpdateHelpers';
 import { refundPlayerTurns } from '../turnBankService';
+import { lockPlayers } from '../../utils/rowLocks';
 import { adminAudit, adminAuditTx } from './adminAuditService';
 
 type AdminSkillType = typeof ALL_SKILLS[number];
@@ -110,15 +111,16 @@ export async function setAdminSkillLevel(playerId: string, skillType: AdminSkill
 export async function setAdminSkillLevels(playerId: string, skillTypes: AdminSkillType[], level: number) {
   const xp = xpForLevel(level);
 
-  await prisma.$transaction(
-    skillTypes.map((skillType) =>
-      prisma.playerSkill.upsert({
+  await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+    for (const skillType of skillTypes) {
+      await tx.playerSkill.upsert({
         where: { playerId_skillType: { playerId, skillType } },
         update: { level, xp: BigInt(xp) },
         create: { playerId, skillType, level, xp: BigInt(xp) },
-      }),
-    ),
-  );
+      });
+    }
+  });
 
   await adminAudit(playerId, 'set_skill_levels', { skillTypes, level });
   const stateUpdates = await buildStateUpdates(playerId, ['skills', 'resources']);

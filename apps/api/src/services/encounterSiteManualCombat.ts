@@ -41,6 +41,7 @@ import {
   toInitialMobSnapshot,
   advanceToFirstAliveRoom,
   handleDecayedSiteClearance,
+  lockFoughtRoom,
   loadRoomMobsAsRaidState,
   handleEncounterDefeat,
   computeDefeatedMobXp,
@@ -519,18 +520,7 @@ export async function resolveManualEncounterRound(
   const { availableSlots: chestAvailableSlots } = await getInventoryState(playerId);
 
   const txResult = await prisma.$transaction(async (tx) => {
-    const freshSite = await tx.encounterSite.findFirst({
-      where: { id: siteId, playerId },
-      select: {
-        id: true, playerId: true, mobFamilyId: true, size: true,
-        zoneId: true,
-        discoveredAt: true, mobs: true, currentRoom: true, totalRooms: true,
-        roomStrategy: true,
-      },
-    });
-    if (!freshSite) {
-      throw new AppError(409, 'Encounter site is no longer available', 'ENCOUNTER_SITE_UNAVAILABLE');
-    }
+    const freshSite = await lockFoughtRoom(tx, playerId, siteId, state.currentRoom);
 
     const freshDecayed = applyEncounterSiteDecayInMemory(
       parseEncounterSiteMobs(freshSite.mobs),
@@ -561,7 +551,7 @@ export async function resolveManualEncounterRound(
 
     const overallCounts = countEncounterSiteState(mobs);
     let siteCleared = false;
-    let newCurrentRoom = freshSite.currentRoom ?? state.currentRoom;
+    let newCurrentRoom = state.currentRoom;
     let completionRewards: Awaited<ReturnType<typeof grantEncounterSiteChestRewardsTx>> | null = null;
 
     if (roomResolvedWithNewKills) {

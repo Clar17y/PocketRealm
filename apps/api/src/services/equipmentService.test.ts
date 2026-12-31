@@ -235,8 +235,11 @@ describe('equipItem', () => {
       template: { itemType: 'armor', slot: 'chest', requiredLevel: 5 },
     });
     mockPrisma.player.findUnique.mockResolvedValue({ characterLevel: 10 });
+    mockPrisma.$queryRaw.mockResolvedValueOnce([{ attributes: {} }]);
 
     await equipItem('p1', 'item-1', 'chest');
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), 'p1');
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerEquipment.updateMany);
     expect(mockPrisma.playerEquipment.upsert).toHaveBeenCalled();
   });
 

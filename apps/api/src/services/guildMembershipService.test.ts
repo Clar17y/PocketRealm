@@ -779,6 +779,9 @@ describe('promoteMember', () => {
 
     await promoteMember('leader1', 'p2');
 
+    // The guild first, in the order of a guild that is disbanded
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['g1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guildMember.updateMany);
     expect(mockPrisma.guildMember.updateMany).toHaveBeenCalledWith({
       where: { guildId: 'g1', playerId: 'p2', role: 'member' },
       data: { role: 'officer' },
@@ -836,6 +839,8 @@ describe('demoteMember', () => {
 
     await demoteMember('leader1', 'p2');
 
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['g1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guildMember.updateMany);
     expect(mockPrisma.guildMember.updateMany).toHaveBeenCalledWith({
       where: { guildId: 'g1', playerId: 'p2', role: 'officer' },
       data: { role: 'member' },

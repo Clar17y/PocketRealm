@@ -15,6 +15,7 @@ import { initThreatTable } from '@pocketrealm/game-engine';
 
 const databaseMocks = vi.hoisted(() => {
   const tx = {
+    $queryRaw: vi.fn(),
     encounterSite: {
       findFirst: vi.fn(),
       update: vi.fn(),
@@ -387,6 +388,35 @@ function mockAutoEncounterSite(
     encounterWeight: 1,
     spellPattern: [],
   }]);
+}
+
+/** The same room ends on another server, while the fight here waits for the player. */
+function finishRoomElsewhere(roomMobs: EncounterMobSlot[]) {
+  const site = {
+    mobFamilyId: 'family-1',
+    zoneId: 'zone-1',
+    discoveredAt: new Date(),
+    totalRooms: 2,
+    roomStrategy: [],
+  };
+  databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({ ...site, currentRoom: 1, mobs: roomMobs });
+  databaseMocks.tx.$queryRaw.mockImplementation(async () => {
+    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
+      ...site,
+      currentRoom: 2,
+      mobs: [...roomMobs.map(mob => ({ ...mob, status: 'defeated' })), makeEncounterSlot(9, { room: 2 })],
+    });
+    return [];
+  });
+}
+
+async function expectNothingPaid(fight: Promise<unknown>) {
+  await expect(fight).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
+  expect(serviceMocks.spendPlayerTurnsTx).not.toHaveBeenCalled();
+  expect(serviceMocks.grantEncounterSiteChestRewardsTx).not.toHaveBeenCalled();
+  expect(serviceMocks.setAllResources).not.toHaveBeenCalled();
+  expect(combatOrchestrationMocks.splitAndGrantXp).not.toHaveBeenCalled();
+  expect(progressMocks.trackProgress).not.toHaveBeenCalled();
 }
 
 function makeManualEncounterState(overrides: {
@@ -1049,6 +1079,14 @@ describe('autoResolveEncounterRoom', () => {
     expect(result.questProgress).toEqual([]);
   });
 
+  it('costs and pays nothing when the room ends on another server first', async () => {
+    const roomMobs = [makeEncounterSlot(1)];
+    mockAutoEncounterSite('test-player', 'site-1', roomMobs);
+    finishRoomElsewhere(roomMobs);
+
+    await expectNothingPaid(autoResolveEncounterRoom('test-player', 'site-1', 'Tester'));
+  });
+
   it('does not track quest progress when auto-resolve ends in player defeat', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';
@@ -1285,7 +1323,7 @@ describe('resolveManualEncounterRound', () => {
     ]);
   });
 
-  it('does not track quest progress for a stale manual room finalization with no newly defeated DB mobs', async () => {
+  it('costs and pays nothing when the room ends on another server first', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';
     const mobId = makeEncounterMobId(1);
@@ -1325,32 +1363,15 @@ describe('resolveManualEncounterRound', () => {
         }),
       ],
     });
-    const siteMobs = [
-      makeEncounterSlot(1, { prefix: 'savage', status: 'defeated' }),
-      makeEncounterSlot(2, { room: 2 }),
-    ];
 
     redisMock.get.mockResolvedValue(JSON.stringify(state));
     combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
       playerTemplate: template,
       actionDefinitions,
     });
-    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
-      id: siteId,
-      playerId,
-      mobFamilyId: 'family-1',
-      size: 'small',
-      discoveredAt: new Date(),
-      mobs: siteMobs,
-      currentRoom: 2,
-      totalRooms: 2,
-      roomStrategy: [{ room: 1, mode: 'manual', bonusEligible: false }],
-    });
+    finishRoomElsewhere(roomMobSlots);
 
-    const result = await resolveManualEncounterRound(playerId, siteId, {});
-
-    expect(progressMocks.trackProgress).not.toHaveBeenCalled();
-    expect(result.questProgress).toEqual([]);
+    await expectNothingPaid(resolveManualEncounterRound(playerId, siteId, {}));
   });
 
   it('does not track quest progress while a manual room is still ongoing', async () => {

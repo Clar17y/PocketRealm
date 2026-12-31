@@ -11,6 +11,7 @@ import { getPlayerGuildModifiers } from '../services/guildUpgradeService';
 import { repairAllEquipped, repairTurnCost, repairItemDurability } from '../services/repairService';
 import { invalidateEquipmentCache } from '../services/equipmentService';
 import { asyncHandler } from '../utils/asyncHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { destroyItem } from '../services/ownedItemService';
 import { sellItem, sellBulk } from '../services/sellService';
 import { depositItem, depositBatch, withdrawItem, withdrawBatch, listStash } from '../services/stashService';
@@ -136,6 +137,8 @@ inventoryRouter.post('/repair', asyncHandler(async (req, res) => {
   const body = repairSchema.parse(req.body);
   const guildMods = await getPlayerGuildModifiers(playerId);
   const result = await prisma.$transaction(async (tx) => {
+    // Somebody can attack the player at this moment, and then the fight wears off the same piece
+    await lockPlayers(tx, playerId);
     const item = await tx.item.findUnique({
       where: { id: body.itemId },
       include: { template: true },

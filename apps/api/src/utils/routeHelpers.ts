@@ -10,6 +10,7 @@ import { incrementStats, type StatsIncrements } from '../services/statsService.j
 import { checkAchievements, emitAchievementNotifications } from '../services/achievementService.js';
 import { respawnToHomeTown } from '../services/zoneDiscoveryService.js';
 import type { GrantXpResult } from '../services/xpService.js';
+import { lockPlayers } from './rowLocks.js';
 
 // ── Zone presence gate ──────────────────────────────────────────────
 
@@ -215,21 +216,24 @@ export async function calculateFleeWithGold(
   playerId: string,
   params: FleeWithGoldParams,
 ): Promise<ReturnType<typeof calculateFleeResult>> {
-  const player = await prisma.player.findUnique({
-    where: { id: playerId },
-    select: { gold: true },
-  });
-  const fleeResult = calculateFleeResult({
-    ...params,
-    currentGold: player?.gold ?? 0,
-  });
-  if (fleeResult.goldLost > 0) {
-    await prisma.player.update({
+  return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+    const player = await tx.player.findUnique({
       where: { id: playerId },
-      data: { gold: { decrement: fleeResult.goldLost } },
+      select: { gold: true },
     });
-  }
-  return fleeResult;
+    const fleeResult = calculateFleeResult({
+      ...params,
+      currentGold: player?.gold ?? 0,
+    });
+    if (fleeResult.goldLost > 0) {
+      await tx.player.update({
+        where: { id: playerId },
+        data: { gold: { decrement: fleeResult.goldLost } },
+      });
+    }
+    return fleeResult;
+  });
 }
 
 // ── Combat defeat handling ───────────────────────────────────────────
