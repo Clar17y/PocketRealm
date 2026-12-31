@@ -62,6 +62,7 @@ Change one with SQL. Every server on the database uses it within ten seconds. Th
 UPDATE game_numbers SET value = 0.03 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN';
 ```
 
+- **Before raising a cost:** keep a revenge at or below a challenge, because the Arena's button shows and checks the cost of a challenge for both. A room that a player fights by hand is paid at its end. Without enough turns the win is lost, and nothing warns the player at the start.
 - **In the API:** call `getGameNumbers()` (`services/gameNumbersService.ts`) once per action, before the action changes anything. Worker threads read the table for themselves, so `GET /game-numbers` can show a new value a few seconds before every journey uses it.
 - **In the website:** use `useGameNumbers()`, or `<GameNumber>` on wiki pages.
 - **To add one:** add it to `GAME_NUMBER_RULES` in `packages/shared/src/constants/gameNumbers.ts`, add its row in a migration, and replace every use of the constant. Other servers on the same database need the same key and limits before its value changes.

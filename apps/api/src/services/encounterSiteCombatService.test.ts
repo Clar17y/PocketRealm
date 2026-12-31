@@ -1166,6 +1166,50 @@ describe('resolveManualEncounterRound', () => {
     expect(databaseMocks.prisma.player.update).not.toHaveBeenCalled();
   });
 
+  it('charges the price that the room had at its start', async () => {
+    const state = makeManualEncounterState({
+      mobs: [
+        makeMob({
+          id: makeEncounterMobId(1),
+          hp: 5,
+          activeEffects: [{
+            name: 'Arcane Burn',
+            stat: 'attack',
+            modifier: 0,
+            roundsRemaining: 1,
+            damagePerRound: 10,
+            dotDamageType: 'magic',
+            sourceScalingStat: 'magic',
+          }],
+        }),
+      ],
+    });
+    // Another price than the 70 turns of now
+    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, turnCostCharged: 130 }));
+    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+      playerTemplate: state.participant.template,
+      actionDefinitions: state.participant.actionDefinitions,
+    });
+    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
+      id: state.siteId,
+      playerId: state.playerId,
+      mobFamilyId: 'family-1',
+      size: 'small',
+      discoveredAt: new Date(),
+      mobs: state.roomMobSlots,
+      currentRoom: 1,
+      totalRooms: 1,
+      roomStrategy: [],
+    });
+
+    await resolveManualEncounterRound(state.playerId, state.siteId, {});
+
+    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, state.playerId, 130);
+    expect(databaseMocks.tx.activityLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ turnsSpent: 130 }),
+    });
+  });
+
   it('tracks quest progress for the mob killed when clearing a manual room', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';

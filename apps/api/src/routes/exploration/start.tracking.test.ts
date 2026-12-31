@@ -255,6 +255,7 @@ import { getCachedResourceNodesByZone, getCachedZoneMobFamilies } from '../../se
 import { buildTrackableMobFamiliesByZone } from '../../services/explorationTrackingService';
 import { processExplorationOutcomes, type ExplorationOutcomeContext } from '../../services/explorationOutcomeService';
 import { getGameNumbers } from '../../services/gameNumbersService';
+import { spendPlayerTurnsTx } from '../../services/turnBankService';
 import { simulateExploration } from '@pocketrealm/game-engine';
 import {
   EXPLORATION_TRACKING_CONSTANTS,
@@ -581,6 +582,19 @@ describe('POST /exploration/start tracking contract', () => {
       }),
     );
     expect(mockSimulateExploration).not.toHaveBeenCalled();
+  });
+
+  it('reads the shared numbers before it takes the turns', async () => {
+    const next = vi.fn();
+
+    await findHandler('post', '/start')({
+      player: { playerId: 'p1', username: 'TestPlayer' },
+      body: { zoneId: ZONE_ID, turns: 500, tier: 1 },
+    }, mockRes(), next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(vi.mocked(getGameNumbers).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(spendPlayerTurnsTx).mock.invocationCallOrder[0]!);
   });
 
   it('passes prospecting rate options and skill context to outcome processing', async () => {
