@@ -286,9 +286,9 @@ Follow this every deploy that ships a Prisma schema change.
 
 1. **Confirm the migration on staging.** Run `npx prisma migrate deploy` against staging's `DIRECT_DATABASE_URL`. Verify the migration shows `Applied` and no follow-up statements are pending.
 2. **Smoke-test staging** (see [Smoke Tests](#smoke-tests) below).
-3. **Backup sanity check.** Confirm Neon has a snapshot from within the last 24 h, and create another one right before a destructive migration (see [Backup Verification & Restore](#backup-verification--restore)).
+3. **Backup sanity check.** Confirm Neon has a snapshot from within the last 24 h (see [Backup Verification & Restore](#backup-verification--restore)).
 4. **Announce** in the deploys Discord channel: version, PR link, migration name(s), expected downtime (usually none — migrations are online unless they take locks).
-5. **Check for destructive operations.** Inspect the new migration SQL under `packages/database/prisma/migrations/<timestamp>_*/migration.sql`. If it contains `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, or a `NOT NULL` add without default — escalate to a maintenance window and verify rollback plan below.
+5. **Check for destructive operations.** Inspect the new migration SQL under `packages/database/prisma/migrations/<timestamp>_*/migration.sql`. If it contains `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, or a `NOT NULL` add without default — escalate to a maintenance window, create a snapshot by hand right before the deploy, and verify rollback plan below.
 6. **Check the other backends.** [Rattle and Blood](#other-backends-render) use the same tables, and a merge here doesn't deploy them. Make sure that both work with the new schema.
 
 ### Deploy
@@ -305,9 +305,9 @@ Rollbacks depend on migration type:
 - **Additive migration** (new table, new nullable column, new index): roll forward. Redeploy the previous commit; the added objects stay, unused, until a future cleanup migration.
 - **Destructive migration** (dropped column/table, type change): cannot be auto-reverted by Prisma.
   1. Stop everything that writes: suspend the API and the [other backends](#other-backends-render) at Render. "Maintenance mode" only stops the traffic, and their timers would go on writing.
-  2. Restore the database to the moment just before the migration, or to the snapshot from pre-deploy step 3 if that was more than 24 hours ago — see [Backup Verification & Restore](#backup-verification--restore). **Everything written after that moment is lost** — communicate this.
+  2. Restore the database to the moment just before the migration, or to the snapshot from pre-deploy step 5 if instant restore can't go back there — see [Backup Verification & Restore](#backup-verification--restore). **Everything written after that moment is lost** — communicate this.
   3. Revert the PR on `main`. If another backend was changed for this migration too, revert that in its own repository.
-  4. Resume the services. Check at Render that each of them runs the latest commit of its branch, or else click **Manual Deploy** → **Deploy latest commit**.
+  4. Resume the services. Check at Render that the API runs the commit of the revert, or else deploy it with **Manual Deploy**. Do the same for another backend only if its code was reverted too. The others may have newer commits that shouldn't go live yet.
 - **Code-only regression** (no migration): revert the PR on `main` and let Render/Vercel rebuild. No DB action needed.
 
 Never hand-edit `_prisma_migrations` unless you are recovering from a failed partial migration and have a Neon restore point ready.
@@ -349,13 +349,13 @@ Do this weekly (add to team calendar) and before every destructive migration:
 A restore replaces the data of the branch `production` in place. The address of the database stays the same, so nothing has to change at Render or Vercel.
 
 1. **Stop everything that writes:** suspend the API and the [other backends](#other-backends-render) at Render. Whatever they write after the restore point is lost, and their timers write even without players.
-2. **Pick the moment** on the **Backup & Restore** page of `production`: a time just before the incident, or a snapshot if that is more than 24 hours ago.
+2. **Pick the moment** on the **Backup & Restore** page of `production`: a time just before the incident, or a snapshot if instant restore can't go back that far.
 3. **Preview the data** and check 2–3 records that existed before the incident. For a time, **Preview data** is part of the restore dialog. For a snapshot, choose **Multi-step restore**, which first makes a branch of its own to look at.
 4. **Restore**, or for a snapshot **Migrate connections and settings** on the new branch. Neon keeps the state from before as another branch, `production_old_<time>` or `production (old)`. Delete it when nobody needs it any more, because it costs storage.
 
-   After a restore from a snapshot, instant restore doesn't work on `production` any more, and the older snapshots stay with `production (old)`. So click **Create snapshot** right away, and look whether the daily schedule is still on.
+   After a restore from a snapshot, instant restore doesn't work on `production` any more, and the older snapshots stay with `production (old)`. So keep that branch while you may need them, click **Create snapshot** right away, and look whether the daily schedule is still on.
 
-5. **Add the missing migrations** if the restore point is older than one that stays on `main`: run `npm run db:migrate:deploy` with production's `DATABASE_URL` and `DIRECT_DATABASE_URL`. In a [rollback](#rollback-plan) revert the code first, so that the reverted migration doesn't come back.
+5. **Add the missing migrations** if the restore point is older than one that stays on `main`: run `npm run db:migrate:deploy` from the newest `main`, with production's `DATABASE_URL` and `DIRECT_DATABASE_URL`. In a [rollback](#rollback-plan) revert the code first, so that the reverted migration doesn't come back.
 6. **Tell the API to read the static rows again.** Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
 
    ```sql
@@ -364,7 +364,7 @@ A restore replaces the data of the branch `production` in place. The address of 
    ```
 
 7. **Resume the services.**
-8. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)). If the restore went back past a Monday 00:00 UTC, also check the weekly crowns: Redis remembers that the API has already given them, so it doesn't do it again.
+8. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)). If the restore went back past a Monday 00:00 UTC, or the services stood still at that time, also check the weekly crowns. The API doesn't give them later by itself.
 9. **Announce** restore complete in Discord with the lost-data window.
 
 ### Disaster-recovery drill
