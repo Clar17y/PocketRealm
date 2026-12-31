@@ -5,7 +5,6 @@ import {
   validateExplorationTurns,
 } from '@pocketrealm/game-engine';
 import {
-  EXPLORATION_CONSTANTS,
   PREMIUM_CONSTANTS,
   getUnlockedTiers,
   getHighestUnlockedTier,
@@ -40,6 +39,7 @@ import { getMainHandAttackSkill, getSkillLevel } from '../../services/combatStat
 import { checkActivityLockout } from '../../services/expeditionLockoutService';
 import { buildStateUpdates, mergeLootIntoStateUpdates } from '../../services/stateUpdateHelpers';
 import { getHasActivePremiumEntitlement } from '../../services/premiumEntitlement';
+import { getGameNumbers } from '../../services/gameNumbersService';
 import {
   getCachedMobTemplatesByZone,
   getCachedResourceNodesByZone,
@@ -224,6 +224,7 @@ export async function startExploration(input: AuthenticatedRouteServiceRequest):
     // Tutorial detection
     // Tutorial explore step: force 100 turns and a single guaranteed ambush
     const turnsToSpend = isTutorialExplore ? 100 : body.turns;
+    const gameNumbers = await getGameNumbers();
 
     // Spend turns and apply guild tax atomically
     const { turnSpend, taxResult } = await prisma.$transaction(async (tx) => {
@@ -250,9 +251,6 @@ export async function startExploration(input: AuthenticatedRouteServiceRequest):
     }
 
     const hasChampion = await getHasActivePremiumEntitlement(prisma, playerId);
-    const hiddenCacheChance = hasChampion
-      ? EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE * PREMIUM_CONSTANTS.BONUS_MULTIPLIER
-      : null;
 
     const explorationRateOptions = {
       spawnRateMultiplier,
@@ -262,12 +260,12 @@ export async function startExploration(input: AuthenticatedRouteServiceRequest):
       resourceNodeRateMultiplier: prospectingResourceNodeId
         ? RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER
         : 1,
-      hiddenCacheChanceOverride: hiddenCacheChance,
+      hiddenCacheRateMultiplier: hasChampion ? PREMIUM_CONSTANTS.BONUS_MULTIPLIER : 1,
     };
 
     const outcomes = isTutorialExplore
       ? [{ turnOccurred: 50, type: 'ambush' as const }]
-      : simulateExploration(effectiveTurns, effectiveExitChance, explorationRateOptions);
+      : simulateExploration(effectiveTurns, gameNumbers, effectiveExitChance, explorationRateOptions);
 
     // --- Process all outcome events ---
     const outcomeResult = await processExplorationOutcomes(

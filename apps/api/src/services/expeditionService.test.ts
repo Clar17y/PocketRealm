@@ -388,7 +388,11 @@ describe('expeditionService', () => {
   // =========================================================================
 
   describe('signUpForExpedition', () => {
-    it('creates member record and deducts turns', async () => {
+    it('creates member record and deducts the shared cost', async () => {
+      vi.mocked(getGameNumbers).mockResolvedValueOnce({
+        ...ORIGINAL_GAME_NUMBERS,
+        'EXPEDITION_CONSTANTS.SIGNUP_TURN_COST': 350,
+      });
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow(),
       );
@@ -409,6 +413,7 @@ describe('expeditionService', () => {
 
       expect(result.playerId).toBe(PLAYER_ID);
       expect(result.username).toBe('TestPlayer');
+      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), PLAYER_ID, 350);
       expect(mockPrisma.guildExpeditionMember.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({

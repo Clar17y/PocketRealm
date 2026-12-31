@@ -12,7 +12,6 @@ import {
   selectTierWithBleedthrough,
 } from '@pocketrealm/game-engine';
 import {
-  COMBAT_CONSTANTS,
   DURABILITY_CONSTANTS,
   ZONE_EXPLORATION_CONSTANTS,
   type LootDrop,
@@ -51,6 +50,7 @@ import {
 import { deductConsumedPotions } from '../../services/potionService';
 import type { AttackSkill } from '../../services/combatStatsService';
 import { getExplorationPercent } from '../../services/zoneExplorationService';
+import { getGameNumbers } from '../../services/gameNumbersService';
 import { incrementStats } from '../../services/statsService';
 import { mapTemplateCombatLog } from '../../services/combatLogMapper';
 import { serializeXpGrant, toMobTemplate, assertCanAct, assertInZone, trackAchievements, handleCombatDefeat, buildPveCombatOptions } from '../../utils/routeHelpers.js';
@@ -89,6 +89,7 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
       }
 
       const explorationProgress = await getExplorationPercent(playerId, zoneId);
+      const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCost } = await getGameNumbers();
 
       let mob: PrismaMobTemplate | null = null;
 
@@ -206,7 +207,7 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
       const combatResult = runTemplateCombat(playerCombatant, mobCombatant, combatOptions);
 
       const zoneTxResult = await prisma.$transaction(async (tx) => {
-        const spent = await spendPlayerTurnsTx(tx, playerId, COMBAT_CONSTANTS.ENCOUNTER_TURN_COST);
+        const spent = await spendPlayerTurnsTx(tx, playerId, turnCost);
         const potionDeductResult = await deductConsumedPotions(playerId, combatResult.potionsConsumed, tx);
         return { turnSpend: spent, potionDeductResult };
       });
@@ -309,9 +310,7 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
       }
 
       // Achievement tracking
-      if (COMBAT_CONSTANTS.ENCOUNTER_TURN_COST > 0) {
-        await incrementStats(playerId, { totalTurnsSpent: COMBAT_CONSTANTS.ENCOUNTER_TURN_COST });
-      }
+      await incrementStats(playerId, { totalTurnsSpent: turnCost });
 
       if (combatResult.outcome === 'victory') {
         const familyIds: string[] = [];
@@ -334,7 +333,7 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
       const combatLog = await createActivityLog({
         playerId,
         activityType: 'combat',
-        turnsSpent: COMBAT_CONSTANTS.ENCOUNTER_TURN_COST,
+        turnsSpent: turnCost,
         result: {
           zoneId,
           zoneName: zone.name,

@@ -93,7 +93,7 @@ export default function ExpeditionsPage() {
         </tbody>
       </table>
       <p>
-        Signup costs <Const>{EXPEDITION_CONSTANTS.SIGNUP_TURN_COST}</Const>{' '}
+        Signup costs <Const><GameNumber name="EXPEDITION_CONSTANTS.SIGNUP_TURN_COST" /></Const>{' '}
         turns per player. The signup window lasts{' '}
         {EXPEDITION_CONSTANTS.SIGNUP_WINDOW_MS / 60_000} minutes.
       </p>
@@ -345,7 +345,7 @@ export default function ExpeditionsPage() {
         rows={[
           {
             name: 'SIGNUP_TURN_COST',
-            value: EXPEDITION_CONSTANTS.SIGNUP_TURN_COST,
+            value: <GameNumber name="EXPEDITION_CONSTANTS.SIGNUP_TURN_COST" />,
             description: 'Turns spent per player to join',
           },
           {

@@ -41,20 +41,24 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 ### Actions That Cost Turns
 | Action | Cost Source |
 |--------|------------|
-| Combat | `COMBAT_CONSTANTS.ENCOUNTER_TURN_COST` per mob |
+| Combat | `COMBAT_CONSTANTS.ENCOUNTER_TURN_COST` per mob\* |
 | Full clear (pre-charged) | All remaining rooms' mob costs upfront |
 | HP Rest | Player-chosen amount (slider) |
 | Recovery exit | `recoveryCost` (set at knockout) |
 | Exploration | Player-chosen amount (slider, 10–10,000) |
-| Gathering/Mining | Resource-specific constant |
+| Gathering/Mining | `GATHERING_CONSTANTS.BASE_TURN_COST` per action\* |
 | Crafting | `CRAFTING_CONSTANTS.TURN_COST` |
-| PvP Scout | `PVP_CONSTANTS.SCOUT_TURN_COST` |
-| Boss Signup | `BOSS_ENCOUNTER_CONSTANTS.SIGNUP_TURN_COST` |
+| PvP Scout | `PVP_CONSTANTS.SCOUT_TURN_COST`\* |
+| PvP Challenge | `PVP_CONSTANTS.CHALLENGE_TURN_COST`, for a revenge `PVP_CONSTANTS.REVENGE_TURN_COST`\* |
+| Spar | `SPAR_CONSTANTS.TURN_COST`\* |
+| Boss Signup | `WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST` per round\* |
 | Training | `TRAINING_CONSTANTS.TURN_COST` |
 | Stamina/Mana Rest | Variable by amount restored |
 | Zone Travel | `ZONE_CONSTANTS.TRAVEL_COST` * terrain multiplier |
-| Expedition Signup | `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` per player |
+| Expedition Signup | `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` per player\* |
 | Expedition KO Recovery | 500 turns (between rooms) |
+
+\* Read from the `game_numbers` table for each action, see [Numbers that change without a deploy](reference/game-constants.md#numbers-that-change-without-a-deploy). A room that a player fights by hand keeps the cost per mob from its start.
 
 ## Combat Flow & Cascading Effects
 
@@ -318,7 +322,7 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 
 ### Lifecycle
 - Officers/leaders launch expedition (tier 1–3), deducts treasury cost
-- 10-minute signup window; guild members spend 300 turns to join
+- 10-minute signup window; guild members spend `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` turns to join
 - Level requirements: tier 1 = 15, tier 2 = 16, tier 3 = 23 unless the `game_numbers` table says otherwise, checked at signup; min players: 5/5/5
 - Officers can force-start early
 - Room-by-room dungeon: 5/6/8 rooms by tier; types: `trash`, `elite`, `mini_boss`, `event`, `final_boss`

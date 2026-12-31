@@ -179,6 +179,7 @@ vi.mock('../../services/combatOrchestrationService', () => ({
 vi.mock('../../services/buffService', () => ({
   getCombatBuffsWithUses: vi.fn().mockResolvedValue({ buffs: { damageBoost: 0, defenceBoost: 0, durabilityShield: 0 }, uses: { damage: 0, defence: 0, durability: 0 } }),
 }));
+vi.mock('../../services/gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 vi.mock('@pocketrealm/game-engine', () => ({
   getScaledZoneExitChance: vi.fn(() => 0.01),
   simulateExploration: vi.fn(() => []),
@@ -253,8 +254,15 @@ import {
 import { getCachedResourceNodesByZone, getCachedZoneMobFamilies } from '../../services/staticDataCacheService';
 import { buildTrackableMobFamiliesByZone } from '../../services/explorationTrackingService';
 import { processExplorationOutcomes, type ExplorationOutcomeContext } from '../../services/explorationOutcomeService';
+import { getGameNumbers } from '../../services/gameNumbersService';
+import { spendPlayerTurnsTx } from '../../services/turnBankService';
 import { simulateExploration } from '@pocketrealm/game-engine';
-import { EXPLORATION_TRACKING_CONSTANTS, RESOURCE_PROSPECTING_CONSTANTS, TUTORIAL_STEP_EXPLORE } from '@pocketrealm/shared';
+import {
+  EXPLORATION_TRACKING_CONSTANTS,
+  ORIGINAL_GAME_NUMBERS,
+  RESOURCE_PROSPECTING_CONSTANTS,
+  TUTORIAL_STEP_EXPLORE,
+} from '@pocketrealm/shared';
 import { addExplorationTurns, getExplorationPercent } from '../../services/zoneExplorationService';
 import { getUndiscoveredNeighborZones } from '../../services/zoneDiscoveryService';
 import { getSkillLevel } from '../../services/combatStatsService';
@@ -423,9 +431,12 @@ async function loadRealProcessExplorationOutcomes() {
   return module.processExplorationOutcomes;
 }
 
+const NUMBERS = { ...ORIGINAL_GAME_NUMBERS, 'EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE': 0.004 };
+
 describe('POST /exploration/start tracking contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getGameNumbers).mockResolvedValue(NUMBERS);
     mockBuildTrackableMobFamiliesByZone.mockResolvedValue(new Map());
     mockBuildEncounterSiteMobs.mockImplementation((family: { id: string }) => ([
       {
@@ -573,6 +584,19 @@ describe('POST /exploration/start tracking contract', () => {
     expect(mockSimulateExploration).not.toHaveBeenCalled();
   });
 
+  it('reads the shared numbers before it takes the turns', async () => {
+    const next = vi.fn();
+
+    await findHandler('post', '/start')({
+      player: { playerId: 'p1', username: 'TestPlayer' },
+      body: { zoneId: ZONE_ID, turns: 500, tier: 1 },
+    }, mockRes(), next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(vi.mocked(getGameNumbers).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(spendPlayerTurnsTx).mock.invocationCallOrder[0]!);
+  });
+
   it('passes prospecting rate options and skill context to outcome processing', async () => {
     mockGetCachedResourceNodesByZone.mockResolvedValue([
       {
@@ -605,16 +629,12 @@ describe('POST /exploration/start tracking contract', () => {
 
     expect(next).not.toHaveBeenCalled();
     expect(mockGetSkillLevel).toHaveBeenCalledWith('p1', 'mining');
-    expect(mockSimulateExploration).toHaveBeenCalledWith(
-      500,
-      null,
-      {
-        spawnRateMultiplier: 1,
-        encounterSiteRateMultiplier: RESOURCE_PROSPECTING_CONSTANTS.ENCOUNTER_SITE_RATE_MULTIPLIER,
-        resourceNodeRateMultiplier: RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER,
-        hiddenCacheChanceOverride: null,
-      },
-    );
+    expect(mockSimulateExploration).toHaveBeenCalledWith(500, NUMBERS, null, {
+      spawnRateMultiplier: 1,
+      encounterSiteRateMultiplier: RESOURCE_PROSPECTING_CONSTANTS.ENCOUNTER_SITE_RATE_MULTIPLIER,
+      resourceNodeRateMultiplier: RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER,
+      hiddenCacheRateMultiplier: 1,
+    });
     expect(mockProcessExplorationOutcomes).toHaveBeenCalledWith(
       expect.objectContaining({
         trackingFamilyId: null,
@@ -672,16 +692,12 @@ describe('POST /exploration/start tracking contract', () => {
     const handler = findHandler('post', '/start');
     await handler(req, res, next);
 
-    expect(mockSimulateExploration).toHaveBeenCalledWith(
-      500,
-      null,
-      {
-        spawnRateMultiplier: EXPLORATION_TRACKING_CONSTANTS.RESULT_RATE_MULTIPLIER,
-        encounterSiteRateMultiplier: 1,
-        resourceNodeRateMultiplier: 1,
-        hiddenCacheChanceOverride: null,
-      },
-    );
+    expect(mockSimulateExploration).toHaveBeenCalledWith(500, NUMBERS, null, {
+      spawnRateMultiplier: EXPLORATION_TRACKING_CONSTANTS.RESULT_RATE_MULTIPLIER,
+      encounterSiteRateMultiplier: 1,
+      resourceNodeRateMultiplier: 1,
+      hiddenCacheRateMultiplier: 1,
+    });
     expect(mockProcessExplorationOutcomes).toHaveBeenCalledWith(
       expect.objectContaining({ trackingFamilyId }),
       expect.any(Array),
@@ -988,16 +1004,12 @@ describe('POST /exploration/start tracking contract', () => {
     await handler(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
-    expect(mockSimulateExploration).toHaveBeenCalledWith(
-      500,
-      null,
-      {
-        spawnRateMultiplier: 1,
-        encounterSiteRateMultiplier: 1,
-        resourceNodeRateMultiplier: 1,
-        hiddenCacheChanceOverride: null,
-      },
-    );
+    expect(mockSimulateExploration).toHaveBeenCalledWith(500, NUMBERS, null, {
+      spawnRateMultiplier: 1,
+      encounterSiteRateMultiplier: 1,
+      resourceNodeRateMultiplier: 1,
+      hiddenCacheRateMultiplier: 1,
+    });
     expect(mockProcessExplorationOutcomes).toHaveBeenCalledWith(
       expect.objectContaining({
         trackingFamilyId: null,

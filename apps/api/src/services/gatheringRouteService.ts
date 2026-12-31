@@ -16,6 +16,7 @@ import { applyGuildTaxTx, getPlayerTaxRateTx, calculateInflatedCost, calculateEf
 import { getPlayerGuildModifiers } from '../services/guildUpgradeService';
 import { getBuffValue, consumeBuffStandalone } from '../services/buffService';
 import { getHasActivePremiumEntitlement } from '../services/premiumEntitlement';
+import { getGameNumbers } from '../services/gameNumbersService';
 import { trackProgress } from '../services/progressService';
 import { checkActivityLockout } from '../services/expeditionLockoutService';
 import { buildGatheringResultDetails } from './gatheringResult';
@@ -272,8 +273,9 @@ export async function mineResourceNode(input: AuthenticatedRouteServiceRequest):
     throw new AppError(400, 'Insufficient level to gather this resource', 'INSUFFICIENT_LEVEL');
   }
 
-  if (body.turns < GATHERING_CONSTANTS.BASE_TURN_COST) {
-    throw new AppError(400, `Minimum is ${GATHERING_CONSTANTS.BASE_TURN_COST} turns`, 'INVALID_TURNS');
+  const { 'GATHERING_CONSTANTS.BASE_TURN_COST': baseTurnCost } = await getGameNumbers();
+  if (body.turns < baseTurnCost) {
+    throw new AppError(400, `Minimum is ${baseTurnCost} turns`, 'INVALID_TURNS');
   }
 
   const resourceTemplateId = await getResourceTemplateId(template.resourceType);
@@ -322,7 +324,7 @@ export async function mineResourceNode(input: AuthenticatedRouteServiceRequest):
   // yield_down → increase turn cost (so players still collect the full amount)
   // yield_up  → bonus yield (applied after raw yield calculation)
   const eventMultiplier = zoneModifiers.resourceYieldMultiplier;
-  const turnCostPerAction = computeEventTurnCost(eventMultiplier);
+  const turnCostPerAction = computeEventTurnCost(baseTurnCost, eventMultiplier);
 
   const { turnSpend, taxResult, actions, totalYield, rawTotalYield, unclampedRawYield, newCapacity, nodeDepleted, stack } = await prisma.$transaction(async (tx) => {
     // Validate player is actually in the node's zone inside the transaction to prevent TOCTOU race

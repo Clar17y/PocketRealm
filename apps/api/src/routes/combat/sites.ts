@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@pocketrealm/database';
 import {
-  COMBAT_CONSTANTS,
   formatEncounterMobDisplayName,
   type EncounterMobRole,
 } from '@pocketrealm/shared';
@@ -23,6 +22,7 @@ import {
   countEncounterSiteState,
   parseEncounterSiteMobs,
 } from '../../services/combat/helpers';
+import { getGameNumbers } from '../../services/gameNumbersService';
 import { buildEncounterSiteMobPreview } from '../../services/encounterSiteMobRoleService';
 import {
   autoResolveEncounterRoom,
@@ -88,6 +88,7 @@ export function registerSiteRoutes(router: Router): void {
         throw new AppError(400, 'Invalid encounter site query parameters', 'INVALID_QUERY');
       }
       const query = parsedQuery.data;
+      const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCostPerMob } = await getGameNumbers();
       const now = new Date();
 
       const [filterSiteRows, sites] = await Promise.all([
@@ -309,7 +310,7 @@ export function registerSiteRoutes(router: Router): void {
               return buildEncounterSiteMobPreview(m, template, modifiers?.mobHpMultiplier ?? 1);
             }),
             eventModifiers: modifiers?.badges ?? [],
-            totalTurnCost: site.aliveMobs * COMBAT_CONSTANTS.ENCOUNTER_TURN_COST,
+            totalTurnCost: site.aliveMobs * turnCostPerMob,
           };
         }),
         pagination: buildPagination(query.page, query.pageSize, total),

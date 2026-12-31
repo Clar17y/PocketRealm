@@ -2,11 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { ModalOverlay } from '../common/ModalOverlay';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { RARITY_COLORS, type Rarity } from '@/lib/rarity';
 import { getFriendProfile, unfriend, blockPlayer } from '@/lib/api';
-import { SPAR_CONSTANTS } from '@pocketrealm/shared';
 import type { FriendProfile, FriendEquipmentSlot } from '@pocketrealm/shared';
 
 interface FriendProfileModalProps {
@@ -64,6 +64,7 @@ export function FriendProfileModal({
   const [error, setError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<'unfriend' | 'block' | null>(null);
   const action = useAsyncAction();
+  const { 'SPAR_CONSTANTS.TURN_COST': sparCost } = useGameNumbers();
 
   useEffect(() => {
     let cancelled = false;
@@ -191,7 +192,7 @@ export function FriendProfileModal({
                 className="w-full bg-[var(--rpg-gold)] hover:bg-[#e4b85b] text-[var(--rpg-background)] rounded-lg font-semibold py-2 text-sm transition-all"
                 onClick={() => onSpar(friendshipId)}
               >
-                Spar ({SPAR_CONSTANTS.TURN_COST} turns)
+                Spar ({sparCost} turns)
               </button>
               <button
                 className="w-full bg-[var(--rpg-blue-light,#5aaad4)] hover:bg-[#4899c3] text-[var(--rpg-background)] rounded-lg font-semibold py-2 text-sm transition-all"

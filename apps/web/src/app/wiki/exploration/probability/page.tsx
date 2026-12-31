@@ -5,10 +5,10 @@ import {
   PREMIUM_CONSTANTS,
   WORLD_EVENT_CONSTANTS,
 } from '@pocketrealm/shared';
-import { cumulativeProbability } from '@pocketrealm/game-engine';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { DiscoveryTable } from '@/components/wiki/DiscoveryTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
 import { formatPercent } from '@/lib/format';
 
@@ -19,26 +19,6 @@ export const metadata: Metadata = {
   description:
     'Cumulative exploration probability formula, per-turn rates, tracking modifiers, world event discovery, travel ambushes, and Champion hidden cache bonuses.',
 };
-
-const turnCounts = [
-  EXPLORATION_CONSTANTS.MIN_EXPLORATION_TURNS,
-  250,
-  500,
-  1000,
-  EXPLORATION_CONSTANTS.MAX_EXPLORATION_TURNS,
-];
-
-const rates = [
-  { label: 'Ambush', rate: EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN },
-  { label: 'Encounter Site', rate: EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN },
-  { label: 'Resource Node', rate: EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE },
-  { label: 'Hidden Cache', rate: EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE },
-  { label: 'World Event', rate: WORLD_EVENT_CONSTANTS.EVENT_DISCOVERY_CHANCE_PER_TURN },
-];
-
-function pct(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
-}
 
 export default function ProbabilityPage() {
   return (
@@ -62,10 +42,10 @@ export default function ProbabilityPage() {
       <h2>Per-Turn Rates</h2>
       <ConstantsTable
         rows={[
-          { name: 'AMBUSH_CHANCE_PER_TURN', value: formatPercent(EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN), description: 'Chance of an ambush encounter each turn' },
-          { name: 'ENCOUNTER_SITE_CHANCE_PER_TURN', value: formatPercent(EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN), description: 'Chance of discovering an encounter site each turn' },
-          { name: 'RESOURCE_NODE_CHANCE', value: formatPercent(EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE), description: 'Chance of discovering a resource node each turn' },
-          { name: 'HIDDEN_CACHE_CHANCE', value: formatPercent(EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE), description: 'Chance of finding a hidden cache each turn' },
+          { name: 'AMBUSH_CHANCE_PER_TURN', value: <GameNumber name="EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN" percent />, description: 'Chance of an ambush encounter each turn' },
+          { name: 'ENCOUNTER_SITE_CHANCE_PER_TURN', value: <GameNumber name="EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN" percent />, description: 'Chance of discovering an encounter site each turn' },
+          { name: 'RESOURCE_NODE_CHANCE', value: <GameNumber name="EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE" percent />, description: 'Chance of discovering a resource node each turn' },
+          { name: 'HIDDEN_CACHE_CHANCE', value: <GameNumber name="EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE" percent />, description: 'Chance of finding a hidden cache each turn' },
           { name: 'EVENT_DISCOVERY_CHANCE_PER_TURN', value: formatPercent(WORLD_EVENT_CONSTANTS.EVENT_DISCOVERY_CHANCE_PER_TURN), description: 'Chance of discovering an eligible world event each turn' },
           { name: 'TRAVEL_AMBUSH_CHANCE_PER_TURN', value: <GameNumber name="EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN" percent />, description: 'Chance of a travel ambush each travel turn' },
           { name: 'RESULT_RATE_MULTIPLIER', value: `${EXPLORATION_TRACKING_CONSTANTS.RESULT_RATE_MULTIPLIER}x`, description: 'Tracking multiplier applied to ambush and encounter-site rates' },
@@ -136,26 +116,7 @@ export default function ProbabilityPage() {
         legal exploration turn investments. Values computed from{' '}
         <code>cumulativeProbability()</code>.
       </p>
-      <table className="wiki-table">
-        <thead>
-          <tr>
-            <th>Turns</th>
-            {rates.map((r) => (
-              <th key={r.label}>{r.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {turnCounts.map((n) => (
-            <tr key={n}>
-              <td>{n.toLocaleString()}</td>
-              {rates.map((r) => (
-                <td key={r.label}>{pct(cumulativeProbability(r.rate, n))}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DiscoveryTable />
 
       <h2>Expected Discoveries</h2>
       <p>
@@ -166,9 +127,9 @@ export default function ProbabilityPage() {
       </FormulaBlock>
       <p>
         For example, spending 1,000 turns yields an expected{' '}
-        <strong>{(1000 * EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN).toFixed(1)}</strong>{' '}
+        <strong><GameNumber name="EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN" times={1000} /></strong>{' '}
         ambushes and{' '}
-        <strong>{(1000 * EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN).toFixed(1)}</strong>{' '}
+        <strong><GameNumber name="EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN" times={1000} /></strong>{' '}
         encounter sites.
       </p>
     </WikiSection>

@@ -9,6 +9,8 @@ vi.mock('./friendMailService', () => ({
   sendSystemMail: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
+
 vi.mock('./turnBankService', () => ({
   spendPlayerTurnsTx: vi.fn().mockResolvedValue({ currentTurns: 800 }),
 }));
@@ -22,7 +24,8 @@ import { isBlocked } from './blockService';
 import { getHpState } from './hpService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { sendSystemMail } from './friendMailService';
-import { SPAR_CONSTANTS } from '@pocketrealm/shared';
+import { getGameNumbers } from './gameNumbersService';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 
 const ATTACKER_ID = 'attacker';
@@ -121,15 +124,13 @@ describe('sparService', () => {
   });
 
   describe('spendSparTurns', () => {
-    it('calls spendPlayerTurnsTx with SPAR_CONSTANTS.TURN_COST', async () => {
+    it('spends the shared cost', async () => {
+      vi.mocked(getGameNumbers).mockResolvedValue({ ...ORIGINAL_GAME_NUMBERS, 'SPAR_CONSTANTS.TURN_COST': 120 });
+
       await spendSparTurns(ATTACKER_ID);
 
       expect(mockPrisma.$transaction).toHaveBeenCalled();
-      expect(vi.mocked(spendPlayerTurnsTx)).toHaveBeenCalledWith(
-        mockPrisma,
-        ATTACKER_ID,
-        SPAR_CONSTANTS.TURN_COST,
-      );
+      expect(vi.mocked(spendPlayerTurnsTx)).toHaveBeenCalledWith(mockPrisma, ATTACKER_ID, 120);
     });
   });
 

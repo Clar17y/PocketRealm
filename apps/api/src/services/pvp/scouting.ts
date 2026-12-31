@@ -3,10 +3,10 @@ import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatAct
 import { prisma } from '@pocketrealm/database';
 import {
   calculateMaxMana, calculateMaxStamina, } from '@pocketrealm/game-engine';
-import {
-  PVP_CONSTANTS, type ActionDefinition } from '@pocketrealm/shared';
+import type { ActionDefinition } from '@pocketrealm/shared';
 import { AppError } from '../../middleware/errorHandler';
 import { getEquipmentStats } from '../equipmentService';
+import { getGameNumbers } from '../gameNumbersService';
 import { getHpState } from '../hpService';
 import { getSkillPoints } from '../skillPointService';
 import { getActiveTemplate } from '../combatTemplateService';
@@ -117,8 +117,9 @@ export async function scoutOpponent(attackerId: string, targetId: string) {
     throw new AppError(404, 'Target player not found', 'NOT_FOUND');
   }
 
+  const { 'PVP_CONSTANTS.SCOUT_TURN_COST': turnCost } = await getGameNumbers();
   await prisma.$transaction(async (tx) => {
-    await spendPlayerTurnsTx(tx, attackerId, PVP_CONSTANTS.SCOUT_TURN_COST);
+    await spendPlayerTurnsTx(tx, attackerId, turnCost);
   });
 
   const [targetEquipment, [targetPower, myPower], targetTemplate, targetSkills, skillPoints] = await Promise.all([

@@ -1,12 +1,17 @@
 import React from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { BossEncounterPanel } from './BossEncounterPanel';
 import { getActiveTemplate, getBossEncounter, getTemplates } from '@/lib/api';
 
 const { startLoadMock, endLoadMock } = vi.hoisted(() => ({
   startLoadMock: vi.fn(),
   endLoadMock: vi.fn(),
+}));
+
+vi.mock('@/hooks/useGameNumbers', () => ({
+  useGameNumbers: () => ({ ...ORIGINAL_GAME_NUMBERS, 'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': 220 }),
 }));
 
 vi.mock('@/hooks/useSilentRefresh', () => ({
@@ -82,6 +87,14 @@ describe('BossEncounterPanel', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it('shows the sign-up cost that the server uses now', async () => {
+    vi.mocked(getBossEncounter).mockResolvedValue(bossEncounterResponse(900));
+
+    render(<BossEncounterPanel {...bossPanelProps()} />);
+
+    expect(await screen.findByText('Sign Up (220 turns)')).toBeTruthy();
   });
 
   it('refetches boss encounter details when the parent refresh signal changes', async () => {

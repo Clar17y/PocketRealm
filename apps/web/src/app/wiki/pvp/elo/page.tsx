@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { EloExamples } from '@/components/wiki/EloExamples';
+import { GameNumber } from '@/components/wiki/GameNumber';
 import { PVP_CONSTANTS } from '@pocketrealm/shared';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
@@ -15,39 +17,6 @@ export const metadata: Metadata = {
 const pvpRelated = [
   { label: 'PvP Combat', href: '/wiki/pvp/combat' },
   { label: 'Hit Chance', href: '/wiki/combat/hit-chance' },
-];
-
-type MatchResult = 'win' | 'loss' | 'draw';
-
-function eloExample(ratingA: number, ratingB: number, result: MatchResult) {
-  const expectedA = 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400));
-  const scoreA = result === 'win' ? 1 : result === 'draw' ? 0.5 : 0;
-  const delta = Math.round(PVP_CONSTANTS.K_FACTOR * (scoreA - expectedA));
-  return { ratingA, ratingB, result, expectedA, delta, newRating: Math.max(0, ratingA + delta) };
-}
-
-function formatResult(result: MatchResult): string {
-  if (result === 'win') return 'A wins';
-  if (result === 'draw') return 'Draw';
-  return 'A loses';
-}
-
-function deltaClassName(delta: number): string | undefined {
-  if (delta > 0) return 'text-green-400';
-  if (delta < 0) return 'text-red-400';
-  return undefined;
-}
-
-const examples = [
-  eloExample(1000, 1000, 'win'),
-  eloExample(1000, 1000, 'draw'),
-  eloExample(1000, 1000, 'loss'),
-  eloExample(1200, 800, 'win'),
-  eloExample(1200, 800, 'loss'),
-  eloExample(800, 1200, 'win'),
-  eloExample(800, 1200, 'loss'),
-  eloExample(1500, 1000, 'win'),
-  eloExample(1500, 1000, 'loss'),
 ];
 
 export default function EloPage() {
@@ -89,7 +58,7 @@ export default function EloPage() {
       </p>
       <FormulaBlock>
         <Out>deltaA</Out> <Op>=</Op> <Op>round(</Op>
-        <Const>{PVP_CONSTANTS.K_FACTOR}</Const> <Op>&times;</Op> <Op>(</Op>
+        <Const><GameNumber name="PVP_CONSTANTS.K_FACTOR" /></Const> <Op>&times;</Op> <Op>(</Op>
         <Var>scoreA</Var> <Op>-</Op> <Var>expectedA</Var><Op>))</Op>
         <Comment> {'//'} scoreA = 1 win, 0.5 draw, 0 loss</Comment>
       </FormulaBlock>
@@ -99,49 +68,12 @@ export default function EloPage() {
         <Comment> {'//'} rating floor at 0</Comment>
       </FormulaBlock>
       <p>
-        The K-factor of <Const>{PVP_CONSTANTS.K_FACTOR}</Const> controls how
+        The K-factor of <Const><GameNumber name="PVP_CONSTANTS.K_FACTOR" /></Const> controls how
         much each match matters. A higher K-factor means faster rating swings.
       </p>
 
       <h2>Example Calculations</h2>
-      <table className="wiki-table">
-        <thead>
-          <tr>
-            <th>Player A</th>
-            <th>Player B</th>
-            <th>Result</th>
-            <th>Expected</th>
-            <th>Delta</th>
-            <th>New Rating</th>
-          </tr>
-        </thead>
-        <tbody>
-          {examples.map((ex, i) => (
-            <tr key={i}>
-              <td>{ex.ratingA}</td>
-              <td>{ex.ratingB}</td>
-              <td>{formatResult(ex.result)}</td>
-              <td>{(ex.expectedA * 100).toFixed(1)}%</td>
-              <td className={deltaClassName(ex.delta)}>
-                {ex.delta > 0 ? '+' : ''}{ex.delta}
-              </td>
-              <td>{ex.newRating}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p>
-        Key insight: beating a 1200-rated player from 800 rating grants{' '}
-        <strong>
-          +{examples.find((e) => e.ratingA === 800 && e.delta > 0)?.delta}
-        </strong>{' '}
-        points (an upset), while beating an 800-rated player from 1200 rating
-        only grants{' '}
-        <strong>
-          +{examples.find((e) => e.ratingA === 1200 && e.delta > 0)?.delta}
-        </strong>{' '}
-        points (expected win).
-      </p>
+      <EloExamples />
 
       <h2>Matchmaking Bracket</h2>
       <p>
@@ -162,7 +94,7 @@ export default function EloPage() {
           },
           {
             name: 'K_FACTOR',
-            value: PVP_CONSTANTS.K_FACTOR,
+            value: <GameNumber name="PVP_CONSTANTS.K_FACTOR" />,
             description: 'Maximum rating change per match',
           },
           {

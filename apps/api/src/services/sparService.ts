@@ -1,10 +1,10 @@
 import { prisma } from '@pocketrealm/database';
 import { runTemplateCombat } from '@pocketrealm/game-engine';
-import { SPAR_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
 import { isBlocked } from './blockService';
 import { mapTemplateCombatLog } from './combatLogMapper';
+import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { buildPvpCombatant } from './pvpCombatantBuilder';
 import { spendPlayerTurnsTx } from './turnBankService';
@@ -50,8 +50,9 @@ export async function validateSpar(
 }
 
 export async function spendSparTurns(attackerId: string): Promise<void> {
+  const { 'SPAR_CONSTANTS.TURN_COST': turnCost } = await getGameNumbers();
   await prisma.$transaction(async (tx) => {
-    await spendPlayerTurnsTx(tx, attackerId, SPAR_CONSTANTS.TURN_COST);
+    await spendPlayerTurnsTx(tx, attackerId, turnCost);
   });
 }
 

@@ -79,7 +79,7 @@ pvpRouter.get('/rating', asyncHandler(async (req, res) => {
 
 /**
  * POST /api/v1/pvp/scout
- * Scout an opponent for 100 turns.
+ * Scout an opponent. Costs PVP_CONSTANTS.SCOUT_TURN_COST turns.
  */
 pvpRouter.post('/scout', requireActiveSeason, asyncHandler(async (req, res) => {
   const playerId = req.player!.playerId;
@@ -101,7 +101,7 @@ pvpRouter.post('/scout', requireActiveSeason, asyncHandler(async (req, res) => {
 
 /**
  * POST /api/v1/pvp/challenge
- * Challenge an opponent. Costs 500 turns (or 250 for revenge).
+ * Challenge an opponent. Costs PVP_CONSTANTS.CHALLENGE_TURN_COST turns (or REVENGE_TURN_COST for revenge).
  */
 pvpRouter.post('/challenge', requireActiveSeason, asyncHandler(async (req, res) => {
   const playerId = req.player!.playerId;

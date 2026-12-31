@@ -1,5 +1,4 @@
 import type { ActiveZoneModifiers, MobTemplate } from '@pocketrealm/shared';
-import { GATHERING_CONSTANTS } from '@pocketrealm/shared';
 
 /**
  * Apply active zone mob modifiers to a mob template (damage/hp multipliers).
@@ -46,8 +45,6 @@ export function computeResourceYieldMultiplier(
  * Turn cost per gathering action adjusted for yield_down events.
  * yield_down increases turn cost (inverse of multiplier); yield_up leaves cost unchanged.
  */
-export function computeEventTurnCost(yieldMultiplier: number): number {
-  return yieldMultiplier < 1
-    ? Math.ceil(GATHERING_CONSTANTS.BASE_TURN_COST / yieldMultiplier)
-    : GATHERING_CONSTANTS.BASE_TURN_COST;
+export function computeEventTurnCost(baseTurnCost: number, yieldMultiplier: number): number {
+  return yieldMultiplier < 1 ? Math.ceil(baseTurnCost / yieldMultiplier) : baseTurnCost;
 }

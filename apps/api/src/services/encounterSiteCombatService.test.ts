@@ -10,7 +10,7 @@ import type {
   PlayerAttackEntry,
   EncounterMobSlot,
 } from '@pocketrealm/shared';
-import { makeEncounterMobId } from '@pocketrealm/shared';
+import { makeEncounterMobId, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { initThreatTable } from '@pocketrealm/game-engine';
 
 const databaseMocks = vi.hoisted(() => {
@@ -90,6 +90,7 @@ const routeHelperMocks = vi.hoisted(() => ({
 }));
 
 const serviceMocks = vi.hoisted(() => ({
+  getGameNumbers: vi.fn(),
   spendPlayerTurnsTx: vi.fn(),
   setAllResources: vi.fn(),
   getHpState: vi.fn(),
@@ -120,6 +121,7 @@ vi.mock('../middleware/errorHandler', () => ({
 vi.mock('./combatOrchestrationService', () => combatOrchestrationMocks);
 vi.mock('./progressService', () => progressMocks);
 vi.mock('../utils/routeHelpers', () => guardMocks);
+vi.mock('./gameNumbersService', () => ({ getGameNumbers: serviceMocks.getGameNumbers }));
 vi.mock('./turnBankService', () => ({ spendPlayerTurnsTx: serviceMocks.spendPlayerTurnsTx }));
 vi.mock('./hpService', () => ({ getHpState: serviceMocks.getHpState }));
 vi.mock('./resourceService', () => ({ setAllResources: serviceMocks.setAllResources }));
@@ -180,6 +182,7 @@ beforeEach(() => {
   worldEventMocks.getActiveEventsForZone.mockResolvedValue([]);
   worldEventMocks.getActiveWorldWideEvents.mockResolvedValue([]);
   worldEventMocks.computeZoneModifiers.mockReturnValue({ mobHpMultiplier: 1, mobDamageMultiplier: 1 });
+  serviceMocks.getGameNumbers.mockResolvedValue({ ...ORIGINAL_GAME_NUMBERS, 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': 70 });
   serviceMocks.spendPlayerTurnsTx.mockResolvedValue({ spent: 1 });
   serviceMocks.setAllResources.mockResolvedValue(undefined);
   serviceMocks.getInventoryState.mockResolvedValue({ availableSlots: 10 });
@@ -978,7 +981,26 @@ describe('trackEncounterSiteKillProgress', () => {
   });
 });
 
+/** The numbers are read before the action changes anything. */
+function expectNumbersBeforeDecay() {
+  expect(serviceMocks.getGameNumbers).toHaveBeenCalledTimes(1);
+  expect(serviceMocks.getGameNumbers.mock.invocationCallOrder[0])
+    .toBeLessThan(routeHelperMocks.applyEncounterSiteDecayAndPersist.mock.invocationCallOrder[0]!);
+}
+
 describe('autoResolveEncounterRoom', () => {
+  it('charges the shared price for each monster in the room', async () => {
+    mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1), makeEncounterSlot(2)]);
+
+    await autoResolveEncounterRoom('test-player', 'site-1', 'Tester');
+
+    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, 'test-player', 140);
+    expect(databaseMocks.tx.activityLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ turnsSpent: 140 }),
+    });
+    expectNumbersBeforeDecay();
+  });
+
   it('tracks quest progress for newly defeated mobs when auto-clearing a room', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';
@@ -1096,6 +1118,16 @@ describe('autoResolveEncounterRoom', () => {
 });
 
 describe('startManualEncounterRoom', () => {
+  it('keeps the shared price for each monster in the session', async () => {
+    mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1), makeEncounterSlot(2)]);
+
+    await startManualEncounterRoom('test-player', 'site-1', 'Tester');
+
+    expect(redisMock.set).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ turnCostCharged: 140 });
+    expectNumbersBeforeDecay();
+  });
+
   it('fails when Redis cannot persist the manual combat session', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';
@@ -1132,6 +1164,50 @@ describe('resolveManualEncounterRound', () => {
     expect((thrown as Error).message).toBe('Combat session storage is unavailable. Try again shortly.');
     expect(isManualCombatSessionPersistenceError(thrown)).toBe(false);
     expect(databaseMocks.prisma.player.update).not.toHaveBeenCalled();
+  });
+
+  it('charges the price that the room had at its start', async () => {
+    const state = makeManualEncounterState({
+      mobs: [
+        makeMob({
+          id: makeEncounterMobId(1),
+          hp: 5,
+          activeEffects: [{
+            name: 'Arcane Burn',
+            stat: 'attack',
+            modifier: 0,
+            roundsRemaining: 1,
+            damagePerRound: 10,
+            dotDamageType: 'magic',
+            sourceScalingStat: 'magic',
+          }],
+        }),
+      ],
+    });
+    // Another price than the 70 turns of now
+    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, turnCostCharged: 130 }));
+    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+      playerTemplate: state.participant.template,
+      actionDefinitions: state.participant.actionDefinitions,
+    });
+    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
+      id: state.siteId,
+      playerId: state.playerId,
+      mobFamilyId: 'family-1',
+      size: 'small',
+      discoveredAt: new Date(),
+      mobs: state.roomMobSlots,
+      currentRoom: 1,
+      totalRooms: 1,
+      roomStrategy: [],
+    });
+
+    await resolveManualEncounterRound(state.playerId, state.siteId, {});
+
+    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, state.playerId, 130);
+    expect(databaseMocks.tx.activityLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ turnsSpent: 130 }),
+    });
   });
 
   it('tracks quest progress for the mob killed when clearing a manual room', async () => {

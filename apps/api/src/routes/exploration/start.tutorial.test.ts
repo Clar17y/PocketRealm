@@ -211,6 +211,7 @@ vi.mock('../../services/buffService', () => ({
   consumeBuffChargesPerMob: vi.fn(),
   buildCombatBuffBadges: vi.fn().mockReturnValue([]),
 }));
+vi.mock('../../services/gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 
 vi.mock('@pocketrealm/game-engine', () => ({
   applyMobEventModifiers: vi.fn((mob: any) => mob),
@@ -241,8 +242,9 @@ vi.mock('@pocketrealm/game-engine', () => ({
   validateExplorationTurns: vi.fn(() => ({ valid: true })),
 }));
 
-import { EXPLORATION_CONSTANTS, TUTORIAL_STEP_EXPLORE, TUTORIAL_STEP_WELCOME } from '@pocketrealm/shared';
+import { ORIGINAL_GAME_NUMBERS, TUTORIAL_STEP_EXPLORE, TUTORIAL_STEP_WELCOME } from '@pocketrealm/shared';
 import { mockPrisma } from '../../__test__/setup';
+import { getGameNumbers } from '../../services/gameNumbersService';
 import { spendPlayerTurnsTx } from '../../services/turnBankService';
 import { applyMobPrefix, simulateExploration, runTemplateCombat } from '@pocketrealm/game-engine';
 import { startRouter } from './start';
@@ -302,9 +304,12 @@ function setupZoneAndMobs(tutorialStep: number) {
   mockPrisma.activityLog.create.mockResolvedValue({ id: 'log-1' });
 }
 
+const NUMBERS = { ...ORIGINAL_GAME_NUMBERS, 'EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN': 0.01 };
+
 describe('exploration tutorial path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getGameNumbers).mockResolvedValue(NUMBERS);
   });
 
   it('forces 100 turns when tutorialStep is TUTORIAL_STEP_EXPLORE (regardless of body.turns)', async () => {
@@ -378,15 +383,15 @@ describe('exploration tutorial path', () => {
     // Should spend the requested turns, not 100 (called via transaction)
     expect(mockSpendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), 'p1', 500);
     // Should call simulateExploration (exitChance is null when no undiscovered neighbors, spawnRateMultiplier is 1 with no zone families)
-    expect(mockSimulateExploration).toHaveBeenCalledWith(500, null, {
+    expect(mockSimulateExploration).toHaveBeenCalledWith(500, NUMBERS, null, {
       spawnRateMultiplier: 1,
       encounterSiteRateMultiplier: 1,
       resourceNodeRateMultiplier: 1,
-      hiddenCacheChanceOverride: null,
+      hiddenCacheRateMultiplier: 1,
     });
   });
 
-  it('passes Champion-adjusted hidden cache chance into simulateExploration for premium players', async () => {
+  it('passes the Champion cache bonus into simulateExploration for premium players', async () => {
     setupZoneAndMobs(TUTORIAL_STEP_WELCOME);
     mockPrisma.player.findUnique.mockImplementation(({ select }: { select?: Record<string, unknown> }) => {
       if ((select?.account as { select?: Record<string, boolean> } | undefined)?.select?.premiumExpiresAt
@@ -408,16 +413,12 @@ describe('exploration tutorial path', () => {
     const handler = findHandler('post', '/start');
     await handler(req, res, vi.fn());
 
-    expect(mockSimulateExploration).toHaveBeenCalledWith(
-      500,
-      null,
-      {
-        spawnRateMultiplier: 1,
-        encounterSiteRateMultiplier: 1,
-        resourceNodeRateMultiplier: 1,
-        hiddenCacheChanceOverride: EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE * 1.1,
-      },
-    );
+    expect(mockSimulateExploration).toHaveBeenCalledWith(500, NUMBERS, null, {
+      spawnRateMultiplier: 1,
+      encounterSiteRateMultiplier: 1,
+      resourceNodeRateMultiplier: 1,
+      hiddenCacheRateMultiplier: 1.1,
+    });
   });
 
   it('combat victory during tutorial grants XP and loot normally', async () => {

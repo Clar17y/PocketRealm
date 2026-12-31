@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
 import { WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
 
 const { Const, Comment } = FormulaBlock;
@@ -31,7 +32,7 @@ export default function BossEncountersPage() {
       <h2>Signup</h2>
       <p>
         When a boss spawns in a zone, any player in that zone can sign up by
-        spending <Const>{WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST}</Const>{' '}
+        spending <Const><GameNumber name="WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST" /></Const>{' '}
         turns. After the first signup, a{' '}
         <Const>{WORLD_EVENT_CONSTANTS.BOSS_INITIAL_WAIT_MINUTES}</Const>-minute
         waiting period begins before the first round resolves. Additional
@@ -142,7 +143,7 @@ export default function BossEncountersPage() {
         rows={[
           {
             name: 'BOSS_SIGNUP_TURN_COST',
-            value: WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST,
+            value: <GameNumber name="WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST" />,
             description: 'Turns spent to join a boss encounter',
           },
           {

@@ -10,6 +10,7 @@ import {
 } from '@pocketrealm/shared';
 import { AppError } from '../../middleware/errorHandler';
 import { normalizePlayerAttributes } from '../attributesService';
+import { getGameNumbers } from '../gameNumbersService';
 import { getHpState } from '../hpService';
 import { setAllResources } from '../resourceService';
 import { calculateEloChange } from '../eloService';
@@ -106,7 +107,8 @@ export async function challenge(
     orderBy: { createdAt: 'desc' },
   });
   const isRevenge = Boolean(revengeMatch);
-  const turnCost = isRevenge ? PVP_CONSTANTS.REVENGE_TURN_COST : PVP_CONSTANTS.CHALLENGE_TURN_COST;
+  const numbers = await getGameNumbers();
+  const turnCost = numbers[isRevenge ? 'PVP_CONSTANTS.REVENGE_TURN_COST' : 'PVP_CONSTANTS.CHALLENGE_TURN_COST'];
 
   const [attackerCombatant, defenderCombatant, attackStyle, defenderStyle] = await Promise.all([
     buildPvpCombatant(attackerId, attackerUsername, true),
@@ -127,7 +129,7 @@ export async function challenge(
   const elo = calculateEloChange(
     attackerRating.rating,
     defenderRating.rating,
-    PVP_CONSTANTS.K_FACTOR,
+    numbers['PVP_CONSTANTS.K_FACTOR'],
     score,
   );
   let attackerRatingChange = elo.deltaA;

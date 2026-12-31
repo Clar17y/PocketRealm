@@ -6,11 +6,12 @@ import { formatNumber, formatPercent } from '@/lib/format';
 
 interface GameNumberProps {
   name: GameNumberKey;
+  times?: number;
   percent?: boolean;
 }
 
 /** A number that can change without a deploy, as the server uses it now. */
-export function GameNumber({ name, percent = false }: GameNumberProps) {
-  const value = useGameNumbers()[name];
+export function GameNumber({ name, times = 1, percent = false }: GameNumberProps) {
+  const value = useGameNumbers()[name] * times;
   return percent ? formatPercent(value) : formatNumber(value);
 }

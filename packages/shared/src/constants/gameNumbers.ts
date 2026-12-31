@@ -1,8 +1,13 @@
 import {
+  COMBAT_CONSTANTS,
   EQUIPMENT_CONSTANTS,
   EXPEDITION_CONSTANTS,
   EXPEDITION_SET_CONSTANTS,
   EXPLORATION_CONSTANTS,
+  GATHERING_CONSTANTS,
+  PVP_CONSTANTS,
+  SPAR_CONSTANTS,
+  WORLD_EVENT_CONSTANTS,
 } from './gameConstants';
 
 interface GameNumberRule {
@@ -16,6 +21,10 @@ interface GameNumberRule {
 const RAID_LEVEL_RULE = { lowest: 1, highest: 95, whole: true } as const;
 const GEAR_ATTRIBUTE_RULE = { lowest: 0, highest: 1, whole: false } as const;
 const PERCENT_RULE = { lowest: 0, highest: 100, whole: true } as const;
+/** Costs that a player pays again and again. */
+const SMALL_TURN_COST_RULE = { lowest: 1, highest: 1_000, whole: true } as const;
+const TURN_COST_RULE = { lowest: 1, highest: 10_000, whole: true } as const;
+const DISCOVERY_CHANCE_RULE = { lowest: 0, highest: 0.01, whole: false } as const;
 
 /**
  * Numbers that servers read from the `game_numbers` table while they run, so changing one needs no deploy.
@@ -70,6 +79,62 @@ export const GAME_NUMBER_RULES = {
   'EXPEDITION_SET_CONSTANTS.ARCANIST_HEAL_SPLASH_PERCENT': {
     original: EXPEDITION_SET_CONSTANTS.ARCANIST_HEAL_SPLASH_PERCENT,
     ...PERCENT_RULE,
+  },
+  'EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN': {
+    original: EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN,
+    lowest: 0,
+    highest: 0.02,
+    whole: false,
+  },
+  'EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN': {
+    original: EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN,
+    ...DISCOVERY_CHANCE_RULE,
+  },
+  'EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE': {
+    original: EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE,
+    ...DISCOVERY_CHANCE_RULE,
+  },
+  'EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE': {
+    original: EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE,
+    ...DISCOVERY_CHANCE_RULE,
+  },
+  'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': {
+    original: COMBAT_CONSTANTS.ENCOUNTER_TURN_COST,
+    ...SMALL_TURN_COST_RULE,
+  },
+  'GATHERING_CONSTANTS.BASE_TURN_COST': {
+    original: GATHERING_CONSTANTS.BASE_TURN_COST,
+    ...SMALL_TURN_COST_RULE,
+  },
+  'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': {
+    original: WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST,
+    ...TURN_COST_RULE,
+  },
+  'EXPEDITION_CONSTANTS.SIGNUP_TURN_COST': {
+    original: EXPEDITION_CONSTANTS.SIGNUP_TURN_COST,
+    ...TURN_COST_RULE,
+  },
+  'SPAR_CONSTANTS.TURN_COST': {
+    original: SPAR_CONSTANTS.TURN_COST,
+    ...TURN_COST_RULE,
+  },
+  'PVP_CONSTANTS.SCOUT_TURN_COST': {
+    original: PVP_CONSTANTS.SCOUT_TURN_COST,
+    ...TURN_COST_RULE,
+  },
+  'PVP_CONSTANTS.CHALLENGE_TURN_COST': {
+    original: PVP_CONSTANTS.CHALLENGE_TURN_COST,
+    ...TURN_COST_RULE,
+  },
+  'PVP_CONSTANTS.REVENGE_TURN_COST': {
+    original: PVP_CONSTANTS.REVENGE_TURN_COST,
+    ...TURN_COST_RULE,
+  },
+  'PVP_CONSTANTS.K_FACTOR': {
+    original: PVP_CONSTANTS.K_FACTOR,
+    lowest: 0,
+    highest: 100,
+    whole: true,
   },
   /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
   STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },

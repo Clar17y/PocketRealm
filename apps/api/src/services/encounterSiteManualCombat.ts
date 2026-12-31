@@ -1,7 +1,6 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import { redis } from '../redis';
 import {
-  COMBAT_CONSTANTS,
   makeEncounterMobId,
   type EncounterMobRole,
   type RaidRoundInput,
@@ -24,6 +23,7 @@ import { fetchFreshTemplateData, splitAndGrantXp } from './combatOrchestrationSe
 import type { AttackSkill } from './combatStatsService';
 import { assertCanAct, assertInZone } from '../utils/routeHelpers';
 import { spendPlayerTurnsTx } from './turnBankService';
+import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { setAllResources } from './resourceService';
 import { grantEncounterSiteChestRewardsTx } from './chestService';
@@ -267,6 +267,7 @@ export async function startManualEncounterRoom(
     throw new AppError(400, 'Cannot fight with 0 HP. Rest to recover health.', 'NO_HP');
   }
   await assertInZone(playerId, site.zoneId);
+  const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCostPerMob } = await getGameNumbers();
 
   const decayed = await applyEncounterSiteDecayAndPersist({
     id: site.id,
@@ -325,7 +326,7 @@ export async function startManualEncounterRoom(
     hpState.maxHp,
   );
 
-  const turnCostCharged = roomMobs.length * COMBAT_CONSTANTS.ENCOUNTER_TURN_COST;
+  const turnCostCharged = roomMobs.length * turnCostPerMob;
 
   await setCombatSession(playerId, siteId, {
     playerId,

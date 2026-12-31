@@ -47,6 +47,12 @@ Some of these values are read from the `game_numbers` table while the server run
 | Key | After all migrations | Allowed |
 |---|---|---|
 | `EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN` | 0.03 | 0 to 0.15 |
+| `EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN` | 0.005 | 0 to 0.02 |
+| `EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN`, `RESOURCE_NODE_CHANCE`, `HIDDEN_CACHE_CHANCE` | 0.0015, 0.0005, 0.0002 | 0 to 0.01 |
+| `COMBAT_CONSTANTS.ENCOUNTER_TURN_COST`, `GATHERING_CONSTANTS.BASE_TURN_COST` | 50, 30 | whole numbers from 1 to 1,000 |
+| `WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST`, `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST`, `SPAR_CONSTANTS.TURN_COST` | 200, 300, 200 | whole numbers from 1 to 10,000 |
+| `PVP_CONSTANTS.SCOUT_TURN_COST`, `CHALLENGE_TURN_COST`, `REVENGE_TURN_COST` | 100, 500, 250 | whole numbers from 1 to 10,000 |
+| `PVP_CONSTANTS.K_FACTOR` | 32 | whole numbers from 0 to 100 |
 | `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | 15, 16, 23 | whole numbers from 1 to 95 |
 | `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0.75, 0.5 | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
 | `EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT`, `SHARPSHOOTER_CRIT_CHANCE_PERCENT`, `SHARPSHOOTER_DOUBLE_HIT_PERCENT`, `ARCANIST_MANA_REGEN_PERCENT`, `ARCANIST_HEAL_SPLASH_PERCENT` | 10, 10, 15, 15, 30 | whole percentages from 0 to 100 |
@@ -57,6 +63,7 @@ Change one with SQL. Every server on the database uses it within ten seconds. Th
 UPDATE game_numbers SET value = 0.02 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN';
 ```
 
+- **Before raising a cost:** keep a revenge at or below a challenge, because the Arena's button shows and checks the cost of a challenge for both. A room that a player fights by hand is paid at its end. Without enough turns the win is lost, and nothing warns the player at the start.
 - **In the API:** call `getGameNumbers()` (`services/gameNumbersService.ts`) once per action, before the action changes anything. Worker threads read the table for themselves, so `GET /game-numbers` can show a new value a few seconds before every journey uses it.
 - **In the website:** use `useGameNumbers()`, or `<GameNumber>` on wiki pages.
 - **To add one:** add it to `GAME_NUMBER_RULES` in `packages/shared/src/constants/gameNumbers.ts`, add its row in a migration, and replace every use of the constant. Other servers on the same database need the same key and limits before its value changes.
