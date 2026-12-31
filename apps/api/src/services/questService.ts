@@ -490,8 +490,9 @@ export async function rerollQuest(
 
   // All DB writes in one transaction with reroll guard inside
   const newQuest = await prisma.$transaction(async (tx) => {
-    // Check reroll limit inside transaction to prevent TOCTOU race
     await lockPlayers(tx, playerId);
+
+    // Check reroll limit inside transaction to prevent TOCTOU race
     const state = await tx.playerQuestState.findUnique({ where: { playerId } });
     if (!state || state.rerollsUsed >= QUEST_CONSTANTS.REROLLS_PER_DAY) {
       throw new AppError(400, 'No rerolls remaining today', 'NO_REROLLS');

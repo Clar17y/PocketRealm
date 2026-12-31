@@ -4,6 +4,7 @@ import { SKILL_CONSTANTS, SKILL_POINT_CONSTANTS } from '@pocketrealm/shared';
 import { applyXpGain, calculateCharacterXpGain, characterLevelFromXp, levelFromXp, shouldResetWindowCap } from '@pocketrealm/game-engine';
 import { getPlayerGuildModifiers } from './guildUpgradeService';
 import { consumeBuffIfActive } from './buffService';
+import { lockPlayers } from '../utils/rowLocks';
 
 export interface GrantXpResult {
   skillType: SkillType;
@@ -37,7 +38,7 @@ export async function grantSkillXp(
     // Lock the player row to serialize concurrent XP grants for the same player.
     // Without this, two concurrent transactions could both read the same characterLevel,
     // both compute a level-up, and both increment attributePoints — doubling the reward.
-    await tx.$queryRaw`SELECT id FROM "players" WHERE id = ${playerId} FOR UPDATE`;
+    await lockPlayers(tx, playerId);
 
     // Atomically read + consume shop XP buff inside the transaction to prevent
     // concurrent actions from double-applying a single-use buff
