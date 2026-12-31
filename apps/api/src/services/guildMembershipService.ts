@@ -2,7 +2,7 @@ import { prisma, type Prisma } from '@pocketrealm/database';
 import { GUILD_CONSTANTS, type GuildData, type GuildRole } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
-import { lockGuild, lockPlayers } from '../utils/rowLocks';
+import { lockExpedition, lockGuild, lockPlayers } from '../utils/rowLocks';
 import {
   requireRole, addGuildLog, calculateMaxMembers,
   addGuildXp, checkGuildAchievementsForAllMembers, getGuild, invalidateGuildIdCache,
@@ -369,7 +369,11 @@ export async function disbandGuild(leaderId: string, guildId: string): Promise<v
     roundTimerRegistry.cancel('guildExpedition', expedition.id);
   }
 
-  await prisma.guild.delete({ where: { id: guildId } });
+  await prisma.$transaction(async (tx) => {
+    // The guild takes its expedition along, and everybody else locks the expedition first
+    for (const { id } of activeExpeditions) await lockExpedition(tx, id);
+    await tx.guild.delete({ where: { id: guildId } });
+  });
 
   logger.info({ guildId, dissolverId: leaderId }, 'Guild dissolved');
 }

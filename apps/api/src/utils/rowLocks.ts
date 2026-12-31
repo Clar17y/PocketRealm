@@ -3,9 +3,10 @@ import { prisma, type Prisma } from '@pocketrealm/database';
 /**
  * Holds players until the transaction ends. Another transaction that wants one of them waits, on every server.
  *
- * Read what you decide on after this call. Lock players before their turn banks and their guild, never the other way
- * round, otherwise two transactions can wait for each other. For the same reason it is `NO KEY`: whoever adds a row for
- * a player holds the player's key, and the stronger `FOR UPDATE` would wait for that.
+ * Read what you decide on after this call. Two transactions that lock in different orders can wait for each other, so
+ * all servers use the same one: an expedition or a round of the wheel, players, their turn banks, their guild, its
+ * project. For the same reason it is `NO KEY`: whoever adds a row for a player holds the player's key, and the stronger
+ * `FOR UPDATE` would wait for that.
  */
 export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
   if (playerIds.length === 0) return;
@@ -39,7 +40,7 @@ export async function lockGuild(tx: Prisma.TransactionClient, guildId: string): 
   await tx.$queryRaw`SELECT id FROM "guilds" WHERE id = ${guildId} FOR NO KEY UPDATE`;
 }
 
-/** Holds an expedition until the transaction ends: after players and guilds, before the rows of its members. */
+/** Holds an expedition until the transaction ends. See `lockPlayers` for the order. */
 export async function lockExpedition(tx: Prisma.TransactionClient, expeditionId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "guild_expeditions" WHERE id = ${expeditionId} FOR NO KEY UPDATE`;
 }

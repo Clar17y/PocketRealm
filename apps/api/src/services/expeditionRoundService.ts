@@ -123,11 +123,10 @@ async function saveRound(
   members: MemberAfterRound[],
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
-    await lockPlayers(tx, ...members.filter(m => m.potionsConsumed.length > 0).map(m => m.playerId));
-
     const { count } = await tx.guildExpedition.updateMany({ where: { ...where, status: 'in_progress' }, data });
     if (count === 0) return false;
 
+    await lockPlayers(tx, ...members.filter(m => m.potionsConsumed.length > 0).map(m => m.playerId));
     for (const member of members) {
       await tx.guildExpeditionMember.updateMany({
         where: { expeditionId: where.id, playerId: member.playerId },
@@ -341,11 +340,12 @@ export async function checkAndResolveExpeditionRounds(io: Server | null): Promis
   });
 
   for (const exp of dueExpeditions) {
-    if (exp.status === 'recruiting') {
-      await resolveRecruitingWindowForExpedition(exp.id, exp);
-    } else if (exp.status === 'in_progress') {
-      await resolveCombatRoundForExpedition(exp.id, io);
-    }
+    // Anybody's page view comes here, so one expedition that fails must not spoil the page or stop the others
+    await tryStep('due step', { expeditionId: exp.id }, () => (
+      exp.status === 'recruiting'
+        ? resolveRecruitingWindowForExpedition(exp.id, exp)
+        : resolveCombatRoundForExpedition(exp.id, io)
+    ));
   }
 }
 
@@ -353,6 +353,7 @@ export async function resolveDueExpeditionStep(
   expeditionId: string,
   io: Server | null,
 ): Promise<void> {
+  const calledAt = new Date();
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     select: { status: true },
@@ -361,11 +362,12 @@ export async function resolveDueExpeditionStep(
   if (expedition?.status === 'in_progress') await resolveCombatRoundForExpedition(expeditionId, io);
 
   // Another server can have been faster, but it can also stop before the next step. So this one waits for it as well.
+  // It also waits again if its timer came a moment too early.
   const next = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
     select: { nextRoundAt: true },
   });
-  if (next?.nextRoundAt && next.nextRoundAt > new Date()) {
+  if (next?.nextRoundAt && next.nextRoundAt > calledAt) {
     roundTimerRegistry.schedule('guildExpedition', expeditionId, next.nextRoundAt, getIo);
   }
 }

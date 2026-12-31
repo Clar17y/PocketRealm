@@ -251,14 +251,14 @@ export async function signUpForExpedition(
   });
 
   const member = await prisma.$transaction(async (tx) => {
-    await spendPlayerTurnsTx(tx, playerId, gameNumbers['EXPEDITION_CONSTANTS.SIGNUP_TURN_COST']);
-
     // Changes nothing, but holds the expedition, so that it can't start or fail in the same moment
     const { count } = await tx.guildExpedition.updateMany({
       where: { id: expeditionId, status: 'recruiting' },
       data: { status: 'recruiting' },
     });
     if (count === 0) throw notRecruiting;
+
+    await spendPlayerTurnsTx(tx, playerId, gameNumbers['EXPEDITION_CONSTANTS.SIGNUP_TURN_COST']);
 
     return tx.guildExpeditionMember.create({
       data: {
@@ -462,14 +462,14 @@ export async function recoverFromKO(
   const restoredHp = Math.floor(maxHp * 0.3);
 
   const updated = await prisma.$transaction(async (tx) => {
-    await spendPlayerTurnsTx(tx, playerId, EXPEDITION_CONSTANTS.KO_RECOVERY_TURN_COST);
-
     // Changes nothing, but holds the expedition, so that no round is saved in between
     const held = await tx.guildExpedition.updateMany({
       where: { id: expeditionId, status: 'in_progress', roundNumber: 0 },
       data: { roundNumber: 0 },
     });
     if (held.count === 0) throw roomInProgress;
+
+    await spendPlayerTurnsTx(tx, playerId, EXPEDITION_CONSTANTS.KO_RECOVERY_TURN_COST);
 
     const { count } = await tx.guildExpeditionMember.updateMany({
       where: { expeditionId, playerId, isKnockedOut: true },

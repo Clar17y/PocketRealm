@@ -102,6 +102,9 @@ export function getRoomTokens(roomType: ExpeditionRoomType, tier: number): numbe
 /** With an expedition, the tokens also count as earned in it. */
 export async function addTokens(playerIds: string[], amount: number, expeditionId?: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    // The next room is open by now, and a round there changes the same members
+    if (expeditionId) await lockExpedition(tx, expeditionId);
+
     // In an order of its own the update could deadlock with a fight between two of these players
     await lockPlayers(tx, ...playerIds);
     await tx.player.updateMany({
@@ -110,8 +113,6 @@ export async function addTokens(playerIds: string[], amount: number, expeditionI
     });
     if (!expeditionId) return;
 
-    // The next room is open by now, and a round there changes the same members
-    await lockExpedition(tx, expeditionId);
     await tx.guildExpeditionMember.updateMany({
       where: { expeditionId, playerId: { in: playerIds } },
       data: { tokensEarned: { increment: amount } },

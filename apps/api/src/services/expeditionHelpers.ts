@@ -185,8 +185,8 @@ export async function cleanupExpeditionBots(expeditionId: string): Promise<void>
 }
 
 /**
- * Runs one step after the expedition has moved on. Nobody can repeat it then, so an error must not keep the other steps
- * from running.
+ * Runs one step and only logs its error, so that the other steps run as well. That is for everything after an expedition
+ * has moved on, because nobody can repeat it then.
  */
 export async function tryStep(
   step: string,

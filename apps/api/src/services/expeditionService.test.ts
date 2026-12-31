@@ -469,6 +469,8 @@ describe('expeditionService', () => {
       expect(result.playerId).toBe(PLAYER_ID);
       expect(result.username).toBe('TestPlayer');
       expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), PLAYER_ID, 350);
+      // Like a round, it holds the expedition before the player
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(vi.mocked(spendPlayerTurnsTx));
       expect(mockPrisma.guildExpeditionMember.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -985,6 +987,28 @@ describe('expeditionService', () => {
       expect(mockPrisma.guildExpedition.updateMany).not.toHaveBeenCalled();
       expect(roundTimerRegistry.schedule).toHaveBeenCalledExactlyOnceWith('guildExpedition', 'e1', nextRoundAt, getIo);
     });
+
+    it('waits once more when its timer came a moment too early', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const nextRoundAt = new Date(Date.now() + 1);
+        const row = makeExpeditionRow({ id: 'e1', status: 'in_progress', nextRoundAt });
+        mockPrisma.guildExpedition.findUnique
+          .mockResolvedValueOnce(row)
+          .mockResolvedValueOnce(row)
+          .mockImplementationOnce(async () => {
+            vi.setSystemTime(nextRoundAt);
+            return row;
+          });
+
+        await resolveDueExpeditionStep('e1', null);
+
+        expect(mockPrisma.guildExpedition.updateMany).not.toHaveBeenCalled();
+        expect(roundTimerRegistry.schedule).toHaveBeenCalledExactlyOnceWith('guildExpedition', 'e1', nextRoundAt, getIo);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   // =========================================================================
@@ -1079,6 +1103,21 @@ describe('expeditionService', () => {
 
       expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();
       expect(addGuildLog).not.toHaveBeenCalled();
+    });
+
+    it('goes on with the next expedition when one fails', async () => {
+      const due = { status: 'recruiting', nextRoundAt: new Date(Date.now() - 1000), _count: { members: 1 } };
+      mockPrisma.guildExpedition.findMany.mockResolvedValue([
+        makeExpeditionRow({ ...due, id: 'exp-broken' }),
+        makeExpeditionRow(due),
+      ]);
+      mockPrisma.guildExpedition.updateMany
+        .mockRejectedValueOnce(new Error('Connection lost'))
+        .mockResolvedValueOnce({ count: 1 });
+
+      await checkAndResolveExpeditionRounds(null);
+
+      expect(roundTimerRegistry.cancel).toHaveBeenCalledExactlyOnceWith('guildExpedition', EXPEDITION_ID);
     });
 
     it('opens the next room when a server has stopped just before', async () => {
@@ -1229,9 +1268,10 @@ describe('expeditionService', () => {
         await resolveExpeditionRound(EXPEDITION_ID, null);
 
         expect(mockPrisma.$transaction).toHaveBeenCalledBefore(mockPrisma.guildExpedition.updateMany);
-        // Holds the one who drank
+        // Holds the expedition first and then the one who drank
+        expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(mockPrisma.$queryRaw);
         expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [PLAYER_ID]);
-        expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guildExpedition.updateMany);
+        expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(vi.mocked(deductConsumedPotions));
         expect(deductConsumedPotions).toHaveBeenCalledExactlyOnceWith(
           PLAYER_ID,
           potionsConsumed,
@@ -1690,11 +1730,12 @@ describe('expeditionService', () => {
           maxHp: 192,
         },
       });
-      // Like a round, it holds the expedition before the member
+      // Like a round, it holds the expedition before the player and the member
       expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledExactlyOnceWith({
         where: { id: EXPEDITION_ID, status: 'in_progress', roundNumber: 0 },
         data: { roundNumber: 0 },
       });
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(vi.mocked(spendPlayerTurnsTx));
       expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(mockPrisma.guildExpeditionMember.updateMany);
     });
 

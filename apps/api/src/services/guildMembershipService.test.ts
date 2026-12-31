@@ -957,5 +957,8 @@ describe('disbandGuild', () => {
     });
     expect(roundTimerRegistry.cancel).toHaveBeenCalledWith('guildExpedition', 'exp-a');
     expect(roundTimerRegistry.cancel).toHaveBeenCalledWith('guildExpedition', 'exp-b');
+    // Like everybody else, it locks them before the guild
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['exp-a', 'exp-b']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guild.delete);
   });
 });

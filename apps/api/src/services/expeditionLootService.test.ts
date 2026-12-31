@@ -195,17 +195,15 @@ describe('awardRoomTokens', () => {
   });
 
   it('adds up what the members earned while it holds the expedition', async () => {
-    // A round in the next room changes the same members after the expedition. Without this the two could deadlock
-    mockPrisma.guildExpeditionMember.updateMany.mockImplementationOnce(async () => {
-      expect(mockPrisma.$queryRaw).toHaveBeenLastCalledWith(expect.anything(), 'exp-1');
-    });
-
     await awardRoomTokens([{ playerId: 'p1' }], 'trash', 1, 'exp-1');
 
     expect(mockPrisma.guildExpeditionMember.updateMany).toHaveBeenCalledExactlyOnceWith({
       where: { expeditionId: 'exp-1', playerId: { in: ['p1'] } },
       data: { tokensEarned: { increment: 5 } },
     });
+    // A round in the next room changes the same members. Both lock the expedition first and then the players
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['exp-1', ['p1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guildExpeditionMember.updateMany);
   });
 
   it('scales tokens by tier multiplier', async () => {
