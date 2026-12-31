@@ -10,7 +10,7 @@ A review of the whole game before it goes online again: combat styles, loot, roa
 | Loot | Ordinary mobs never dropped gear. From level 30 on, fighters found nothing better than what they wore |
 | Roads | Only 22% of the walks from the Haunted Marsh to the Sunken Ruins arrived (see also issue #7 in the tracker) |
 | Expeditions | Tier 1 was open from level 10. But even at level 15, five players with a plan won only 0 to 69% of them, depending on the theme |
-| Expedition sets | The Sharpshooter set had no armor and no dodge. From level 30 on, a hero with it won only 7 to 24% against the same hero without it |
+| Expedition sets | The Sharpshooter set had no armor and no dodge. From level 30 on, a hero with it won only 7 to 24% against the best heroes without a set |
 
 ## Changes
 
@@ -66,7 +66,7 @@ Again the chest pieces, and the other pieces have their share.
 
 ### Arena
 
-Each cell shows how many of its fights the best hero of a style wins against the best heroes of all three styles, in percent: melee/ranged/magic. A fair result is 50/50/50. The arrow leads from the old values to the new ones. Talents begin at level 16 of a skill.
+Each cell shows how many of its fights the best hero of a style wins against the best heroes of all three styles, in percent: melee/ranged/magic. All of them wear the armor of their own style. A fair result is 50/50/50. The arrow leads from the old values to the new ones. Talents begin at level 16 of a skill.
 
 | Level | Light Attack, ordinary gear | Talents, ordinary gear | Light Attack, also rare gear | Talents, also rare gear |
 |---:|---|---|---|---|
@@ -81,9 +81,9 @@ Each cell shows how many of its fights the best hero of a style wins against the
 | 50 | 45/28/76 → 55/47/49 | 47/39/63 → 56/52/42 | 44/25/81 → 51/46/52 | 45/34/70 → 54/51/45 |
 | 60 | 46/27/76 → 56/46/48 | 49/38/63 → 57/51/42 | 46/24/80 → 55/44/52 | 47/34/70 → 57/50/42 |
 
-Nobody wins more than 57% in the armor of another style.
+With the old values, melee fighters below level 40 did better in medium or light armor, with up to 60% of the wins. Now the armor of another style only helps mages from level 50 on: at level 60 they win 57% in heavy armor with Light Attack, and 48 to 52% in light armor. Nobody wins more than 57% that way.
 
-From level 30 on, a hero with a whole expedition set wins 62 to 81% against the same hero without it. If everybody wears a set, each style wins 43 to 57%.
+From level 30 on, a hero with a whole expedition set wins 62 to 81% against the best heroes of all three styles without one. If everybody wears a set, each style wins 43 to 57%.
 
 ### Expeditions
 
@@ -96,7 +96,7 @@ Wins in percent for three ways to play: fixed roles with a healer / a plan with 
 | Bandit Camp | 1/12/6 → 47/87/70 | 86/98/96 → 100/100/100 | 99/100/100 → 100/100/100 | 47/100/99 → 99/100/100 |
 | Corrupted Grove | 0/39/69 → 0/99/98 | 20/100/100 → 53/100/100 | 52/100/100 → 93/100/100 | 22/100/100 → 42/100/100 |
 
-So five players of level 15 need a plan. More players, a higher level or expedition sets also win without one.
+So five players of level 15 need a plan. Eight players, level 20 or expedition sets win 70 to 100% without one too. Only the Corrupted Grove stays hard for five players without a plan: 53% at level 20, and 42% in expedition sets.
 
 ### A fighter from level 1 to 46
 
@@ -127,11 +127,11 @@ They reach level 10, 20, 30 and 40 after 3.0, 11.1, 23.8 and 41.4 days, before i
 - The arena numbers are for heroes of the same level whose gear has no random bonuses.
 - At level 10 mages with rare gear still win 65% with Light Attack. At level 18 they win only 36 to 41% in ordinary gear, because swords and bows have an ordinary weapon of tier 5 and staffs have none.
 - Between level 10 and 19 fighters lose more fights than before (5.3% instead of 2.8%). Without the points that gear asks for, it would be 3.9%.
-- Below level 30 a whole expedition set is much stronger: a hero with one wins 70 to 100% against the same hero without it. It costs 420 tokens. A won expedition gives 86, and a player can finish one a week. So the first owners are above level 30.
+- Below level 30 a whole expedition set is much stronger: a hero with one wins 70 to 100% against the best heroes without one. It costs 420 tokens. A won expedition gives 86, and a player can finish one a week. So the first owners are above level 30.
 - The fighters of the last table don't gather or craft. Players who do have less skill with weapons at the same level.
 - The simulations are not part of this repository.
 
 ## Changing It Again
 
 - The numbers in `game_numbers` can change at any time. All servers follow within ten seconds.
-- Stats, mobs and drops need a new migration together with the seed. `balance.test.ts` compares both.
+- Stats, mobs and drops need a new migration together with the seed. `balance.test.ts` compares both. For gear that somebody already wears, new stats can take ten minutes, because Redis keeps the sum that long.
