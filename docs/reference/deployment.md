@@ -236,7 +236,7 @@ What to know about the direct client:
 
 ### Actions in One Go
 
-An exploration loads everything about its player at once, works in memory and saves all changes at once. Before, it asked the database 40 to 150 times in a row and waited for every answer. `inOneGo` in `apps/api/src/services/playerActionService.ts` does that. The services inside of it make the same `prisma` calls as everywhere else.
+An exploration or a fight in a zone loads everything about its player at once, works in memory and saves all changes at once. Before, an exploration asked the database 40 to 150 times in a row and waited for every answer, and a fight about 50 times. `inOneGo` in `apps/api/src/services/playerActionService.ts` does that. The services inside of it make the same `prisma` calls as everywhere else.
 
 - **All or nothing:** An action that fails or is cut off changes nothing. It takes no turns, and no loot is lost.
 - **Others at the same time:** The changes are saved only if the values that they replace, and those in their conditions, are still what the action has read, and if the backpack still holds the same items. Otherwise it starts again, at most three times in all. Then the API answers 409 `PLAYER_STATE_CHANGED`, or `TURN_STATE_CHANGED` if it was about the turn bank. To save, it locks the player first and the guild before its member, as Rattle does. In another order two servers could wait for each other.

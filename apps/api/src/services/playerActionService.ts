@@ -84,7 +84,10 @@ function stateChanged(table: string | undefined): AppError {
 /** The last action of each player that isn't over yet. */
 const lastActions = new Map<string, Promise<unknown>>();
 
-/** Actions of the same player wait for each other, because they change the same rows. */
+/**
+ * Actions of the same player change the same rows, so those in this thread wait for each other. If an action in another
+ * thread comes in between, this one starts again.
+ */
 async function inLine<T>(playerId: string, act: () => Promise<T>): Promise<T> {
   const before = lastActions.get(playerId);
   const action = before ? before.then(act, act) : act();
