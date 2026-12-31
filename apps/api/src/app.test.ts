@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { RATE_LIMIT_CONSTANTS } from '@pocketrealm/shared';
 import { createApp } from './app';
 
 vi.hoisted(() => {
@@ -32,8 +33,9 @@ describe('createApp rate limits behind the two proxies of Render', () => {
       return Number(res.headers['ratelimit-remaining']);
     };
 
-    const first = await remaining('203.0.113.7, 198.51.100.1');
+    const first = RATE_LIMIT_CONSTANTS.GLOBAL_MAX - 1;
 
+    expect(await remaining('203.0.113.7, 198.51.100.1')).toBe(first);
     expect(await remaining('203.0.113.7, 198.51.100.2')).toBe(first - 1);
     expect(await remaining('192.0.2.1, 203.0.113.7, 198.51.100.1')).toBe(first - 2);
     expect(await remaining('203.0.113.8, 198.51.100.1')).toBe(first);
