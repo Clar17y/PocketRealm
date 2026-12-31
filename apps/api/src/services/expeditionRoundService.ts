@@ -18,7 +18,7 @@ import { getIo } from '../socket';
 import { snapshotCombatData, getCombatSnapshot, type ExpeditionCombatSnapshot } from './expeditionCombatCache';
 import { getRoundInterval, getExpeditionFighter, cleanupExpeditionBots, loadExpeditionTheme, tryStep } from './expeditionHelpers';
 import { addTokens, getRoomTokens } from './expeditionLootService';
-import { handleRoomCleared, handleWipe, startExpedition } from './expeditionTransitionService';
+import { handleRoomCleared, handleWipe, startExpedition, updateActiveExpedition, type SeenExpedition } from './expeditionTransitionService';
 import { getGameNumbers } from './gameNumbersService';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
@@ -115,21 +115,22 @@ type MemberAfterRound = {
 
 /**
  * Saves a round as a whole, because an officer can force the next one as soon as the expedition shows this one. Holds
- * whoever drank, so that they can't sell the same potions meanwhile. Returns false if another request was faster.
+ * whoever drank, so that they can't sell the same potions meanwhile. Returns false if another request was faster, also
+ * if the expedition no longer has this `nextRoundAt`.
  */
 async function saveRound(
-  where: Prisma.GuildExpeditionWhereInput & { id: string },
+  seen: SeenExpedition,
+  nextRoundAt: Date | { not: null },
   data: Prisma.GuildExpeditionUpdateManyMutationInput,
   members: MemberAfterRound[],
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.guildExpedition.updateMany({ where: { ...where, status: 'in_progress' }, data });
-    if (count === 0) return false;
+    if (!(await updateActiveExpedition(tx, seen, data, nextRoundAt))) return false;
 
     await lockPlayers(tx, ...members.filter(m => m.potionsConsumed.length > 0).map(m => m.playerId));
     for (const member of members) {
       await tx.guildExpeditionMember.updateMany({
-        where: { expeditionId: where.id, playerId: member.playerId },
+        where: { expeditionId: seen.id, playerId: member.playerId },
         data: member.data,
       });
       await deductConsumedPotions(member.playerId, member.potionsConsumed, tx);
@@ -409,7 +410,7 @@ export async function resolveExpeditionRound(
     return;
   }
 
-  // Both sides still stand, so somebody resolves the whole room at this moment
+  // Both sides still stand, so a server in another language has just opened this room and is about to set its time
   if (!expedition.nextRoundAt) return;
 
   let participants: RaidParticipant[];
@@ -463,12 +464,8 @@ export async function resolveExpeditionRound(
     : new Date(Date.now() + getRoundInterval(rooms, expedition.currentRoom));
 
   const saved = await saveRound(
-    {
-      id: expeditionId,
-      currentRoom: expedition.currentRoom,
-      roundNumber: expedition.roundNumber,
-      nextRoundAt: { not: null },
-    },
+    expedition,
+    { not: null },
     {
       roundNumber: nextRound,
       roomDefinitions: JSON.parse(JSON.stringify(updatedRooms)),
@@ -553,11 +550,10 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
     throw new AppError(400, 'Room already has rounds resolved — cannot auto-resolve', 'ROUND_IN_PROGRESS');
   }
 
-  const claimed = await prisma.guildExpedition.updateMany({
-    where: { id: expeditionId, currentRoom: expedition.currentRoom, roundNumber: 0, status: 'in_progress' },
-    data: { nextRoundAt: null },
-  });
-  if (claimed.count === 0) {
+  // Puts the next round off while this calculates. If this fails or the server stops, that round still comes.
+  // Nothing waits longer than a rest, so it never comes sooner than before.
+  const postponedTo = new Date(Date.now() + EXPEDITION_CONSTANTS.REST_DURATION_MS);
+  if (!(await updateActiveExpedition(prisma, expedition, { nextRoundAt: postponedTo }))) {
     throw new AppError(409, 'Room was modified by another process', 'CONCURRENT_MODIFICATION');
   }
 
@@ -644,21 +640,19 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   }
 
   const outcome = mobs.filter(m => m.hp > 0).length === 0 ? 'cleared' : 'wiped';
+  // Both sides can still stand after the last round that is allowed. Then the next one keeps its time as well.
+  const isUndecided = outcome === 'wiped' && participants.some(p => p.hp > 0);
 
   const updatedRooms = buildUpdatedRoomMobs(currentRoomDef, mobs, rooms, expedition.currentRoom);
 
   const saved = await saveRound(
-    {
-      id: expeditionId,
-      currentRoom: expedition.currentRoom,
-      roundNumber: 0,
-      nextRoundAt: null,
-    },
+    expedition,
+    postponedTo,
     {
       roundNumber,
       roomDefinitions: JSON.parse(JSON.stringify(updatedRooms)),
       roundSummaries: JSON.parse(JSON.stringify(allRoundLogs)),
-      nextRoundAt: null,
+      nextRoundAt: isUndecided ? postponedTo : null,
     },
     participants.map(p => {
       const threatEntry = threatTable.find(t => t.playerId === p.playerId);
@@ -708,9 +702,12 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   } else {
     await handleRoomCleared(fought);
 
-    // Somebody else can have left the room first. It is cleared all the same, unless an officer has given up.
-    const left = await prisma.guildExpedition.findUnique({ where: { id: expeditionId }, select: { status: true } });
-    if (left && left.status !== 'failed') {
+    // Somebody else can have left the room first. It is cleared all the same, unless an officer gave up before that.
+    const after = await prisma.guildExpedition.findUnique({
+      where: { id: expeditionId },
+      select: { status: true, currentRoom: true },
+    });
+    if (after && (after.status !== 'failed' || after.currentRoom > expedition.currentRoom)) {
       const normalTokens = getRoomTokens(currentRoomDef.roomType, expedition.tier);
       const bonusTokens = Math.floor(normalTokens * EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT);
       tokensAwarded = normalTokens + bonusTokens;

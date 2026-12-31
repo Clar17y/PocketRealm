@@ -318,12 +318,12 @@ export async function forceStartExpedition(
   // Another officer or the timer can start it at the same moment
   if (!await startExpedition(expedition)) throw notRecruiting;
 
-  await addGuildLog(
+  await tryStep('guild log', { expeditionId }, () => addGuildLog(
     expedition.guildId,
     'expedition_started',
     `Tier ${expedition.tier} expedition force-started with ${expedition._count.members} members`,
     { expeditionId },
-  );
+  ));
 
   return { success: true, message: 'Expedition started' };
 }

@@ -26,16 +26,17 @@ import { roundTimerRegistry } from './roundTimerRegistry';
 type ExpeditionWithMembers = Prisma.GuildExpeditionGetPayload<{ include: { members: true } }>;
 
 /** The attempt, the room and the round that a request has seen. It can't change anything once the expedition has moved on. */
-type SeenExpedition = Pick<GuildExpedition, 'id' | 'wipeCount' | 'currentRoom' | 'roundNumber'>;
+export type SeenExpedition = Pick<GuildExpedition, 'id' | 'wipeCount' | 'currentRoom' | 'roundNumber'>;
 
 /** Returns false if somebody else has just fought a round, or ended the room, the attempt or the expedition. */
-async function updateActiveExpedition(
+export async function updateActiveExpedition(
   client: Prisma.TransactionClient,
   { id, wipeCount, currentRoom, roundNumber }: SeenExpedition,
   data: Prisma.GuildExpeditionUpdateManyMutationInput,
+  nextRoundAt?: Date | { not: null },
 ): Promise<boolean> {
   const { count } = await client.guildExpedition.updateMany({
-    where: { id, wipeCount, currentRoom, roundNumber, status: 'in_progress' },
+    where: { id, wipeCount, currentRoom, roundNumber, status: 'in_progress', ...(nextRoundAt && { nextRoundAt }) },
     data,
   });
   return count > 0;

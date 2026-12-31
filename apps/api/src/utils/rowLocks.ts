@@ -4,9 +4,9 @@ import { prisma, type Prisma } from '@pocketrealm/database';
  * Holds players until the transaction ends. Another transaction that wants one of them waits, on every server.
  *
  * Read what you decide on after this call. Two transactions that lock in different orders can wait for each other, so
- * all servers use the same one: an expedition or a round of the wheel, players, their turn banks, their guild, its
- * project. For the same reason it is `NO KEY`: whoever adds a row for a player holds the player's key, and the stronger
- * `FOR UPDATE` would wait for that.
+ * all servers use the same one: an expedition or a round of the wheel, players, their guild, its project, the members
+ * of the expedition. For the same reason it is `NO KEY`: whoever adds a row for a player holds the player's key, and
+ * the stronger `FOR UPDATE` would wait for that.
  */
 export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
   if (playerIds.length === 0) return;

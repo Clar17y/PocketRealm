@@ -358,22 +358,22 @@ export async function disbandGuild(leaderId: string, guildId: string): Promise<v
     invalidateGuildModifiersForGuild(guildId),
   ]);
 
-  const activeExpeditions = await prisma.guildExpedition.findMany({
-    where: {
-      guildId,
-      status: { in: ['recruiting', 'in_progress'] },
-    },
-    select: { id: true },
-  }) ?? [];
+  const activeExpeditions = await prisma.$transaction(async (tx) => {
+    const expeditions = await tx.guildExpedition.findMany({
+      where: {
+        guildId,
+        status: { in: ['recruiting', 'in_progress'] },
+      },
+      select: { id: true },
+    }) ?? [];
+    // The guild takes its expedition along, and everybody else locks the expedition first
+    for (const { id } of expeditions) await lockExpedition(tx, id);
+    await tx.guild.delete({ where: { id: guildId } });
+    return expeditions;
+  });
   for (const expedition of activeExpeditions) {
     roundTimerRegistry.cancel('guildExpedition', expedition.id);
   }
-
-  await prisma.$transaction(async (tx) => {
-    // The guild takes its expedition along, and everybody else locks the expedition first
-    for (const { id } of activeExpeditions) await lockExpedition(tx, id);
-    await tx.guild.delete({ where: { id: guildId } });
-  });
 
   logger.info({ guildId, dissolverId: leaderId }, 'Guild dissolved');
 }

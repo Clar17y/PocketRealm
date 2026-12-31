@@ -743,6 +743,14 @@ describe('expeditionService', () => {
       expect(roundTimerRegistry.schedule).not.toHaveBeenCalled();
     });
 
+    it('forceStartExpedition says that it has started even if the guild log fails', async () => {
+      setupForceStart();
+      vi.mocked(addGuildLog).mockRejectedValueOnce(new Error('Connection lost'));
+
+      expect(await forceStartExpedition(EXPEDITION_ID, PLAYER_ID)).toMatchObject({ success: true });
+      expect(addGuildLog).toHaveBeenCalledOnce();
+    });
+
     it('recruiting failure cancels', async () => {
       mockPrisma.guildExpedition.findMany.mockResolvedValue([
         makeExpeditionRow({
@@ -912,7 +920,7 @@ describe('expeditionService', () => {
       expect(roundTimerRegistry.schedule).not.toHaveBeenCalled();
     });
 
-    it('leaves a room alone that somebody resolves automatically', async () => {
+    it('leaves a room alone that another server is just opening', async () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({
           id: 'e1',
@@ -1186,13 +1194,7 @@ describe('expeditionService', () => {
       // Atomic optimistic-locked update (roundNumber + roundSummaries + roomDefinitions)
       expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            id: EXPEDITION_ID,
-            currentRoom: 0,
-            roundNumber: 0,
-            status: 'in_progress',
-            nextRoundAt: { not: null },
-          },
+          where: { ...seen(), status: 'in_progress', nextRoundAt: { not: null } },
           data: expect.objectContaining({ roundNumber: 1 }),
         }),
       );
@@ -1838,6 +1840,14 @@ describe('expeditionService', () => {
       await expect(autoResolveRoom(EXPEDITION_ID)).rejects.toThrow('Room already has rounds resolved');
     });
 
+    it('does not fight in a room that has just moved on', async () => {
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(inProgressExpedition());
+      mockPrisma.guildExpedition.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(autoResolveRoom(EXPEDITION_ID)).rejects.toThrow('Room was modified by another process');
+      expect(resolveRaidRound).not.toHaveBeenCalled();
+    });
+
     it('resolves room clear with bonus tokens', async () => {
       // Mock resolveRaidRound to clear room on first call
       vi.mocked(resolveRaidRound).mockReturnValueOnce({
@@ -1870,6 +1880,7 @@ describe('expeditionService', () => {
       mockPrisma.guildLog.create.mockResolvedValue({});
       vi.mocked(getWornSetIds).mockResolvedValueOnce(Array(4).fill('vanguard'));
 
+      const calledAt = Date.now();
       const result = await autoResolveRoom(EXPEDITION_ID);
 
       expect(result.outcome).toBe('cleared');
@@ -1887,23 +1898,18 @@ describe('expeditionService', () => {
       // Bonus tokens: base 5 * tier_mult 1 * 0.25 = 1
       expect(result.tokensAwarded).toBe(6); // 5 base + 1 bonus
 
-      // Verify optimistic lock used roundNumber: 0
+      // The next round is put off by a rest first, so that it still comes if the fight fails, but not sooner than before.
+      // The fight is saved only while nobody else has changed that time or fought a round.
+      const { nextRoundAt: postponedTo } = mockPrisma.guildExpedition.updateMany.mock.calls[0][0].data;
+      expect(postponedTo.getTime()).toBeGreaterThanOrEqual(calledAt + 5 * 60_000);
       expect(mockPrisma.guildExpedition.updateMany).toHaveBeenNthCalledWith(1, {
-        where: { id: EXPEDITION_ID, currentRoom: 0, roundNumber: 0, status: 'in_progress' },
-        data: { nextRoundAt: null },
+        where: { ...seen(), status: 'in_progress' },
+        data: { nextRoundAt: postponedTo },
       });
-      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          where: {
-            id: EXPEDITION_ID,
-            currentRoom: 0,
-            roundNumber: 0,
-            status: 'in_progress',
-            nextRoundAt: null,
-          },
-        }),
-      );
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenNthCalledWith(2, {
+        where: { ...seen(), status: 'in_progress', nextRoundAt: postponedTo },
+        data: expect.objectContaining({ roundNumber: 1, nextRoundAt: null }),
+      });
     });
 
     it('answers even if the kills and the bonus could not be saved', async () => {
@@ -1950,6 +1956,16 @@ describe('expeditionService', () => {
         expect(await autoResolveRoom(EXPEDITION_ID)).toMatchObject({ outcome: 'cleared', tokensAwarded: 0 });
         expect(mockPrisma.player.updateMany).not.toHaveBeenCalled();
       });
+
+      it('pays the bonus if an officer gives up in the next room', async () => {
+        mockPrisma.guildExpedition.findUnique
+          .mockResolvedValueOnce(inProgressExpedition())
+          .mockResolvedValueOnce(inProgressExpedition())
+          .mockResolvedValueOnce(inProgressExpedition({ status: 'failed', currentRoom: 1 }));
+
+        expect(await autoResolveRoom(EXPEDITION_ID)).toMatchObject({ outcome: 'cleared', tokensAwarded: 6 });
+        expect(mockPrisma.player.updateMany).toHaveBeenCalledOnce();
+      });
     });
 
     it('resolves wipe when all players die', async () => {
@@ -1983,6 +1999,24 @@ describe('expeditionService', () => {
       expect(result.outcome).toBe('wiped');
       expect(result.roundsResolved).toBe(1);
       expect(result.tokensAwarded).toBe(0);
+      expect(mockPrisma.guildExpedition.updateMany.mock.calls[1][0].data).toMatchObject({ roundNumber: 1, nextRoundAt: null });
+    });
+
+    it('leaves a time for the next round if nobody has won after the last round', async () => {
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(inProgressExpedition({ expeditionAttemptLogs: [] }));
+
+      expect(await autoResolveRoom(EXPEDITION_ID)).toMatchObject({ outcome: 'wiped', roundsResolved: 100 });
+
+      const [[postponed], [fought]] = mockPrisma.guildExpedition.updateMany.mock.calls;
+      expect(fought.data).toMatchObject({ roundNumber: 100, nextRoundAt: postponed.data.nextRoundAt });
+    });
+
+    it('keeps the timer of the next round if the fight could not be saved', async () => {
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(inProgressExpedition());
+      mockPrisma.guildExpeditionMember.updateMany.mockRejectedValueOnce(new Error('Connection lost'));
+
+      await expect(autoResolveRoom(EXPEDITION_ID)).rejects.toThrow('Connection lost');
+      expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();
     });
 
     it('returns early wipe when no alive members', async () => {

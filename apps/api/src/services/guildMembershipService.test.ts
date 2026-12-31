@@ -961,4 +961,16 @@ describe('disbandGuild', () => {
     expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['exp-a', 'exp-b']);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guild.delete);
   });
+
+  it('keeps the timer of an expedition whose guild could not be deleted', async () => {
+    mockPrisma.guildMember.findUnique.mockResolvedValue({
+      guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' },
+    });
+    mockPrisma.guildExpedition.findMany.mockResolvedValue([{ id: 'exp-a' }]);
+    mockPrisma.guild.delete.mockRejectedValueOnce(new Error('Connection lost'));
+
+    await expect(disbandGuild('leader1', 'g1')).rejects.toThrow('Connection lost');
+
+    expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();
+  });
 });
