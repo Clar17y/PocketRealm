@@ -20,8 +20,9 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 
 ### Other Backends (Render)
 - `rattle.pocketrealm.gg` and `blood.pocketrealm.gg` show the same Vercel deployment, but talk to a server with the same API written in Rattle or Blood. `apps/web/src/lib/backends.ts` maps these hostnames to their API. Every other hostname uses `NEXT_PUBLIC_API_URL`.
-- They share Postgres and Redis with the API above. Each one needs its own website in `CORS_ORIGINS` and `APP_URL`, and the same `VAPID_*` keys or none, because the push subscriptions are shared too.
-- Each server has its own timers for boss and raid rounds and claims a round in Postgres before it counts. [One world, several servers](https://github.com/Clar17y/PocketRealm-Rattle/blob/main/realm/online/SHARED.md) has these rules and the known gaps. Run each kind of server only once, see [Runtime Topology](#runtime-topology).
+- They share Postgres and Redis with the API above. Each one needs its own website in `CORS_ORIGINS` and `APP_URL`.
+- Give all servers the same `VAPID_*` keys. The server where something happens sends the push messages for it, so without them nobody gets one, whichever website they use. For the Discord bot, the key that signs link codes has to be the same too.
+- Each server has its own timers for boss and raid rounds. A guarded update in Postgres, for bosses also a lock in Redis, lets only one of them play a round. [One world, several servers](https://github.com/Clar17y/PocketRealm-Rattle/blob/main/realm/online/SHARED.md) has these rules and the known gaps.
 - The login is kept in the browser per hostname, so players log in once on each.
 - To add a backend: an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
 
@@ -55,7 +56,7 @@ What scales today:
 
 What must remain single-owner today:
 - Boss encounter and guild expedition round timers. The registry is in-process and rehydrates `nextRoundAt` rows on boot.
-- Any deployment shape that runs more than one API process without a timer lease risks duplicate round resolution. Use one Render instance/worker for the API until that lease exists.
+- Any deployment shape that runs more than one API process without a timer lease risks duplicate round resolution. Use one Render instance/worker for the API until that lease exists. The [other backends](#other-backends-render) may run beside it, one process of each.
 
 ## Environment Variables
 
