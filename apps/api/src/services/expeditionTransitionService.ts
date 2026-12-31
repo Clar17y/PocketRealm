@@ -22,8 +22,7 @@ import {
 } from './expeditionHelpers';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
-/** Enough for everything that follows a cleared room. If the server stops meanwhile, the next look at the expedition continues it. */
-const CLEARING_MS = 60_000;
+type ExpeditionWithMembers = Prisma.GuildExpeditionGetPayload<{ include: { members: true } }>;
 
 /** Returns false if somebody else has just ended the expedition or the room. */
 async function updateActiveExpedition(
@@ -76,32 +75,17 @@ export async function startExpedition(
 // Handle Room Cleared
 // ---------------------------------------------------------------------------
 
-export async function handleRoomCleared(expeditionId: string): Promise<void> {
-  const expedition = await prisma.guildExpedition.findUnique({
-    where: { id: expeditionId },
-    include: { members: true },
-  });
-  if (!expedition) return;
-
-  // An officer who forces a round at this moment finds no mob left and comes here too
-  const now = Date.now();
-  const isFirst = await updateActiveExpedition(
-    prisma,
-    expeditionId,
-    { nextRoundAt: new Date(now + CLEARING_MS) },
-    { currentRoom: expedition.currentRoom, OR: [{ nextRoundAt: null }, { nextRoundAt: { lte: new Date(now) } }] },
-  );
-  if (!isFirst) return;
-
+/** Tokens, loot and guild XP for the room in which the expedition was when it was read. */
+async function rewardRoom(expedition: ExpeditionWithMembers): Promise<void> {
   // Clear combat snapshots for the completed room
-  await clearRoomSnapshots(expeditionId, expedition.currentRoom);
+  await clearRoomSnapshots(expedition.id, expedition.currentRoom);
 
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
   const currentRoomDef = rooms[expedition.currentRoom];
   const roomType = currentRoomDef?.roomType ?? 'trash';
 
   // Award per-room tokens to all members (flat, not contribution-weighted)
-  await awardRoomTokens(expedition.members, roomType, expedition.tier, expeditionId);
+  await awardRoomTokens(expedition.members, roomType, expedition.tier, expedition.id);
 
   // Distribute item loot weighted by contribution
   const contributors: ExpeditionContributor[] = expedition.members.map(m => ({
@@ -119,29 +103,45 @@ export async function handleRoomCleared(expeditionId: string): Promise<void> {
     where: { id: expedition.guildId },
     data: { xp: { increment: EXPEDITION_CONSTANTS.GUILD_XP_PER_ROOM } },
   });
+}
+
+/**
+ * Leaves the cleared room first and rewards it afterwards. An officer who forces a round at this moment finds no mob left
+ * and comes here too, but then the expedition has left the room already and nobody is paid twice.
+ */
+export async function handleRoomCleared(expeditionId: string, clearedRoom: number): Promise<void> {
+  const expedition = await prisma.guildExpedition.findUnique({
+    where: { id: expeditionId },
+    include: { members: true },
+  });
+  if (!expedition) return;
 
   // Check if last room
-  if (expedition.currentRoom >= expedition.totalRooms - 1) {
+  if (clearedRoom >= expedition.totalRooms - 1) {
     await completeExpedition(expeditionId);
     return;
   }
 
-  // Enter rest phase: advance room, reset room-level tracking + KO flags + threat
-  const nextRoom = expedition.currentRoom + 1;
-  const nextRoomDef = rooms[nextRoom];
+  const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
+  const nextRoom = clearedRoom + 1;
+  const nextRoundAt = new Date(Date.now() + EXPEDITION_CONSTANTS.REST_DURATION_MS);
 
-  await prisma.guildExpeditionMember.updateMany({
-    where: { expeditionId },
-    data: { roomDamage: 0, roomHealing: 0, isKnockedOut: false, threatValue: 0, targetMobId: null, activeEffects: [] },
-  });
+  const isFirst = await prisma.$transaction(async (tx) => {
+    // Enter rest phase: advance room, reset room-level tracking + KO flags + threat
+    const next = { currentRoom: nextRoom, roundNumber: 0, nextRoundAt };
+    if (!(await updateActiveExpedition(tx, expeditionId, next, { currentRoom: clearedRoom }))) return false;
 
-  // Apply rest regen to all members using stored max stats (no N+1 queries)
-  const members = await prisma.guildExpeditionMember.findMany({
-    where: { expeditionId },
-  });
+    await tx.guildExpeditionMember.updateMany({
+      where: { expeditionId },
+      data: { roomDamage: 0, roomHealing: 0, isKnockedOut: false, threatValue: 0, targetMobId: null, activeEffects: [] },
+    });
 
-  await Promise.all(
-    members.map(m => {
+    // Apply rest regen to all members using stored max stats (no N+1 queries)
+    const members = await tx.guildExpeditionMember.findMany({
+      where: { expeditionId },
+    });
+
+    for (const m of members) {
       const regenHp = Math.floor(m.maxHp * EXPEDITION_CONSTANTS.REST_HP_REGEN);
       const regenStamina = Math.floor(m.maxStamina * EXPEDITION_CONSTANTS.REST_STAMINA_REGEN);
       const regenMana = Math.floor(m.maxMana * EXPEDITION_CONSTANTS.REST_MANA_REGEN);
@@ -150,29 +150,27 @@ export async function handleRoomCleared(expeditionId: string): Promise<void> {
       const newStamina = Math.min(m.currentStamina + regenStamina, m.maxStamina);
       const newMana = Math.min(m.currentMana + regenMana, m.maxMana);
 
-      return prisma.guildExpeditionMember.update({
+      await tx.guildExpeditionMember.update({
         where: { id: m.id },
         data: { currentHp: newHp, currentStamina: newStamina, currentMana: newMana },
       });
-    }),
-  );
+    }
 
-  // Snapshot player state for wipe recovery in the next room
-  const updatedMembers = await getMembers(expeditionId);
-  const snapshot = {
-    mobs: nextRoomDef?.mobs ?? [],
-    members: updatedMembers,
-  };
-  const nextRoundAt = new Date(Date.now() + EXPEDITION_CONSTANTS.REST_DURATION_MS);
-
-  const resting = await updateActiveExpedition(prisma, expeditionId, {
-    currentRoom: nextRoom,
-    roundNumber: 0,
-    roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)),
-    nextRoundAt,
+    // Snapshot player state for wipe recovery in the next room
+    const snapshot = {
+      mobs: rooms[nextRoom]?.mobs ?? [],
+      members: await getMembers(expeditionId, tx),
+    };
+    await tx.guildExpedition.update({
+      where: { id: expeditionId },
+      data: { roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)) },
+    });
+    return true;
   });
-  if (!resting) return;
+  if (!isFirst) return;
   roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
+
+  await rewardRoom(expedition);
 }
 
 // ---------------------------------------------------------------------------
@@ -310,6 +308,8 @@ export async function completeExpedition(expeditionId: string): Promise<void> {
     expeditionId,
     guildId: expedition.guildId,
   }, 'Expedition completed');
+
+  await rewardRoom(expedition);
 
   // Award completion bonus tokens
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');

@@ -1042,6 +1042,8 @@ describe('expeditionService', () => {
           data: expect.objectContaining({ roundNumber: 1 }),
         }),
       );
+      // Nobody drank, so nobody is held
+      expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
       // Member HP updated
       expect(mockPrisma.guildExpeditionMember.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1204,7 +1206,7 @@ describe('expeditionService', () => {
       mockPrisma.guildExpeditionMember.update.mockResolvedValue(makeMemberRow());
       mockPrisma.guildLog.create.mockResolvedValue({});
 
-      await handleRoomCleared(EXPEDITION_ID);
+      await handleRoomCleared(EXPEDITION_ID, 0);
 
       // Tier 1 trash room tokens: 5 * 1 = 5 (batched via updateMany)
       expect(mockPrisma.player.updateMany).toHaveBeenCalledWith(
@@ -1230,7 +1232,7 @@ describe('expeditionService', () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(makeExpeditionRow({ status: 'in_progress', members }));
       mockPrisma.guildExpeditionMember.findMany.mockResolvedValue(members);
 
-      await handleRoomCleared(EXPEDITION_ID);
+      await handleRoomCleared(EXPEDITION_ID, 0);
 
       // A rest gives back 20% of the maximum
       for (const [id, currentHp] of [['mem-1', 175], ['mem-2', 138]]) {
@@ -1241,42 +1243,72 @@ describe('expeditionService', () => {
       }
     });
 
-    it('rewards nobody when another request is clearing the same room', async () => {
-      mockPrisma.guildExpedition.findUnique.mockResolvedValue(
-        makeExpeditionRow({ status: 'in_progress', currentRoom: 1, members: [makeMemberRow()] }),
-      );
-      mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 0 });
-
-      await handleRoomCleared(EXPEDITION_ID);
-
-      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledExactlyOnceWith({
-        where: {
-          id: EXPEDITION_ID,
-          status: 'in_progress',
-          currentRoom: 1,
-          OR: [{ nextRoundAt: null }, { nextRoundAt: { lte: expect.any(Date) } }],
-        },
-        data: { nextRoundAt: expect.any(Date) },
-      });
-      expect(mockPrisma.player.updateMany).not.toHaveBeenCalled();
-      expect(mockPrisma.guild.update).not.toHaveBeenCalled();
-    });
-
-    it('does not go on with an expedition that an officer abandons meanwhile', async () => {
+    it('opens the next room as a whole before it rewards anybody', async () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({ status: 'in_progress', members: [makeMemberRow()] }),
       );
       mockPrisma.guildExpeditionMember.findMany.mockResolvedValue([makeMemberRow()]);
-      mockPrisma.guildExpedition.updateMany
-        .mockResolvedValueOnce({ count: 1 })
-        .mockResolvedValueOnce({ count: 0 });
-
-      await handleRoomCleared(EXPEDITION_ID);
-
-      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenLastCalledWith({
-        where: { id: EXPEDITION_ID, status: 'in_progress' },
-        data: expect.objectContaining({ currentRoom: 1, roundNumber: 0 }),
+      const commit = vi.fn();
+      mockPrisma.$transaction.mockImplementationOnce(async (work: (client: unknown) => unknown) => {
+        const result = await work(mockPrisma);
+        commit();
+        return result;
       });
+
+      await handleRoomCleared(EXPEDITION_ID, 0);
+
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { id: EXPEDITION_ID, status: 'in_progress', currentRoom: 0 },
+        data: { currentRoom: 1, roundNumber: 0, nextRoundAt: expect.any(Date) },
+      });
+      // Like a round, it holds the expedition before its members
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(mockPrisma.guildExpeditionMember.updateMany);
+      expect(mockPrisma.guildExpeditionMember.update).toHaveBeenCalledBefore(commit);
+      expect(mockPrisma.guildExpedition.update).toHaveBeenCalledBefore(commit);
+      expect(commit).toHaveBeenCalledBefore(mockPrisma.player.updateMany);
+      expect(commit).toHaveBeenCalledBefore(mockPrisma.guild.update);
+      expect(roundTimerRegistry.schedule).toHaveBeenCalledOnce();
+    });
+
+    it('changes nothing when another request has left the room or ended the expedition before', async () => {
+      // By now it is in its last room
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(
+        makeExpeditionRow({ status: 'in_progress', currentRoom: 2, members: [makeMemberRow()] }),
+      );
+      mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 0 });
+
+      await handleRoomCleared(EXPEDITION_ID, 1);
+
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { id: EXPEDITION_ID, status: 'in_progress', currentRoom: 1 },
+        data: { currentRoom: 2, roundNumber: 0, nextRoundAt: expect.any(Date) },
+      });
+      expect(mockPrisma.guildExpeditionMember.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.player.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.guild.update).not.toHaveBeenCalled();
+      expect(roundTimerRegistry.schedule).not.toHaveBeenCalled();
+    });
+
+    it('completes the expedition after the last room and rewards both', async () => {
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(
+        makeExpeditionRow({ status: 'in_progress', currentRoom: 2, members: [makeMemberRow()] }),
+      );
+
+      await handleRoomCleared(EXPEDITION_ID, 2);
+
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { id: EXPEDITION_ID, status: 'in_progress' },
+        data: expect.objectContaining({ status: 'completed' }),
+      });
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(mockPrisma.player.updateMany);
+      // The final boss, then the bonus of 5 + 8 + 20
+      for (const [i, tokens] of [20, 33].entries()) {
+        expect(mockPrisma.player.updateMany).toHaveBeenNthCalledWith(i + 1, {
+          where: { id: { in: [PLAYER_ID] } },
+          data: { expeditionTokens: { increment: tokens } },
+        });
+      }
+      expect(mockPrisma.guild.update).toHaveBeenCalledTimes(2);
       expect(roundTimerRegistry.schedule).not.toHaveBeenCalled();
     });
   });

@@ -50,7 +50,6 @@ beforeEach(() => {
   mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.guild.delete.mockResolvedValue({});
   mockPrisma.guildJoinRequest.upsert.mockResolvedValue({});
-  mockPrisma.guildJoinRequest.update.mockResolvedValue({});
   mockPrisma.guildJoinRequest.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.guildJoinRequest.create.mockResolvedValue({});
   // checkGuildAchievementsForAllMembers queries members
@@ -604,9 +603,9 @@ describe('respondToJoinRequest', () => {
       await expect(respondToJoinRequest('officer1', 'req-1', true))
         .rejects.toThrow('Player is already in a guild');
 
-      // Request should be auto-rejected
-      expect(mockPrisma.guildJoinRequest.update).toHaveBeenCalledWith({
-        where: { id: 'req-1' },
+      // Request should be auto-rejected, but not if another officer has just accepted it
+      expect(mockPrisma.guildJoinRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: 'req-1', status: 'pending' },
         data: { status: 'rejected' },
       });
     });

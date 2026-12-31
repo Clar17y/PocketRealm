@@ -230,7 +230,7 @@ export async function respondToJoinRequest(
     // Player may have joined elsewhere between request and acceptance
     const alreadyMember = await prisma.guildMember.findUnique({ where: { playerId: request.playerId } });
     if (alreadyMember) {
-      await prisma.guildJoinRequest.update({ where: { id: requestId }, data: { status: 'rejected' } });
+      await answerRequest(prisma, requestId, 'rejected');
       throw new AppError(400, 'Player is already in a guild', 'ALREADY_IN_GUILD');
     }
 

@@ -8,6 +8,7 @@ import { prisma, type Prisma } from '@pocketrealm/database';
  * player holds the player's key, and the stronger `FOR UPDATE` would wait for that.
  */
 export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
+  if (playerIds.length === 0) return;
   await tx.$queryRaw`SELECT id FROM "players" WHERE id = ANY(${playerIds}) ORDER BY id COLLATE "C" FOR NO KEY UPDATE`;
 }
 
@@ -28,6 +29,11 @@ export async function createForPlayer<Row>(
 /** Holds a guild until the transaction ends. See `lockPlayers` for the order. */
 export async function lockGuild(tx: Prisma.TransactionClient, guildId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "guilds" WHERE id = ${guildId} FOR NO KEY UPDATE`;
+}
+
+/** Holds an expedition until the transaction ends: after players and guilds, before the rows of its members. */
+export async function lockExpedition(tx: Prisma.TransactionClient, expeditionId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "guild_expeditions" WHERE id = ${expeditionId} FOR NO KEY UPDATE`;
 }
 
 /** Holds the names and tags of all guilds until the transaction ends. Every server must use the same two numbers. */

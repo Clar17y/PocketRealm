@@ -1,6 +1,6 @@
 import { prisma } from '@pocketrealm/database';
 import { EXPEDITION_CONSTANTS, type ExpeditionRoomType } from '@pocketrealm/shared';
-import { lockPlayers } from '../utils/rowLocks';
+import { lockExpedition, lockPlayers } from '../utils/rowLocks';
 import { rollAndGrantLoot, enrichLootWithNames } from './lootService';
 
 // ---------------------------------------------------------------------------
@@ -93,9 +93,13 @@ export async function distributeRoomLoot(
 
 async function trackTokensEarned(expeditionId: string | undefined, playerIds: string[], amount: number): Promise<void> {
   if (!expeditionId || amount <= 0) return;
-  await prisma.guildExpeditionMember.updateMany({
-    where: { expeditionId, playerId: { in: playerIds } },
-    data: { tokensEarned: { increment: amount } },
+  await prisma.$transaction(async (tx) => {
+    // The next room is open by now, and a round there changes the same members
+    await lockExpedition(tx, expeditionId);
+    await tx.guildExpeditionMember.updateMany({
+      where: { expeditionId, playerId: { in: playerIds } },
+      data: { tokensEarned: { increment: amount } },
+    });
   });
 }
 

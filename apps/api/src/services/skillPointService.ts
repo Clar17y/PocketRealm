@@ -137,13 +137,15 @@ export async function respecPoints(
   playerId: string,
   now: Date = new Date(),
 ): Promise<SkillPointAllocationData> {
-  const state = await getSkillPoints(playerId);
-  if (state.totalPointsSpent === 0) {
-    throw new AppError(400, 'No points to respec', 'NOTHING_TO_RESPEC');
-  }
-
   await prisma.$transaction(async (tx) => {
     await lockPlayers(tx, playerId);
+
+    const record = await tx.skillPointAllocation.findUnique({ where: { playerId } });
+    const allocations = skillPointAllocationsSchema.catch({}).parse(record?.allocations ?? {});
+    if (Object.keys(allocations).length === 0) {
+      throw new AppError(400, 'No points to respec', 'NOTHING_TO_RESPEC');
+    }
+
     await spendPlayerTurnsTx(tx, playerId, SKILL_POINT_CONSTANTS.RESPEC_TURN_COST, now);
     await tx.skillPointAllocation.update({
       where: { playerId },

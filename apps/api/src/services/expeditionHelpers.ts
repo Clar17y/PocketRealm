@@ -1,5 +1,5 @@
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   EXPEDITION_CONSTANTS, getExpeditionSetBonuses, percentOf, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob, type GameNumbers } from '@pocketrealm/shared';
 import { calculateMaxHp, mobToCombatantStats } from '@pocketrealm/game-engine';
@@ -141,8 +141,8 @@ export function getRoundInterval(rooms: ExpeditionRoomDefinition[], currentRoom:
     ?? EXPEDITION_CONSTANTS.ROUND_INTERVAL_BY_ROOM_TYPE.trash;
 }
 
-export async function getMembers(expeditionId: string) {
-  const members = await prisma.guildExpeditionMember.findMany({
+export async function getMembers(expeditionId: string, client: Prisma.TransactionClient = prisma) {
+  const members = await client.guildExpeditionMember.findMany({
     where: { expeditionId },
   });
   return members.map(m => ({

@@ -397,7 +397,7 @@ export async function resolveExpeditionRound(
 
   const survivingMobs = currentRoomDef.mobs.filter(m => m.hp > 0);
   if (survivingMobs.length === 0) {
-    await handleRoomCleared(expeditionId);
+    await handleRoomCleared(expeditionId, expedition.currentRoom);
     return;
   }
 
@@ -502,7 +502,7 @@ export async function resolveExpeditionRound(
   }
 
   if (result.roomCleared) {
-    await handleRoomCleared(expeditionId);
+    await handleRoomCleared(expeditionId, expedition.currentRoom);
   } else if (result.allPlayersDead) {
     await handleWipe(expeditionId);
   }
@@ -645,6 +645,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
       const threatEntry = threatTable.find(t => t.playerId === p.playerId);
       const totalDamage = damageByPlayer.get(p.playerId) ?? 0;
       const totalHealing = healingByPlayer.get(p.playerId) ?? 0;
+      const isKnockedOut = isDeadByPlayer.get(p.playerId) ?? p.hp <= 0;
 
       return {
         playerId: p.playerId,
@@ -658,8 +659,8 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
           totalHealing: { increment: totalHealing },
           roomDamage: { increment: totalDamage },
           roomHealing: { increment: totalHealing },
-          isKnockedOut: isDeadByPlayer.get(p.playerId) ?? p.hp <= 0,
-          ...(isDeadByPlayer.get(p.playerId) ?? p.hp <= 0 ? { targetMobId: null } : {}),
+          isKnockedOut,
+          ...(isKnockedOut ? { targetMobId: null } : {}),
           templateRound: p.templateRound,
           activeEffects: JSON.parse(JSON.stringify(p.activeEffects)),
           threatValue: threatEntry?.threat ?? 0,
@@ -682,7 +683,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
 
   let tokensAwarded = 0;
   if (outcome === 'cleared') {
-    await handleRoomCleared(expeditionId);
+    await handleRoomCleared(expeditionId, expedition.currentRoom);
 
     const roomType = currentRoomDef.roomType;
     const baseTokens = EXPEDITION_CONSTANTS.TOKENS_PER_ROOM[roomType];
