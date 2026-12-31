@@ -502,11 +502,8 @@ export async function resolveExpeditionRound(
     return;
   }
 
-  if (nextRoundAt) {
-    roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
-  } else {
-    roundTimerRegistry.cancel('guildExpedition', expeditionId);
-  }
+  // At the end of a room the old timer stays until the next step is saved, so that it can repeat that step
+  if (nextRoundAt) roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
 
   const { themeId } = expedition;
   if (themeId) {
@@ -684,7 +681,6 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   if (!saved) {
     throw new AppError(409, 'Room was modified by another process', 'CONCURRENT_MODIFICATION');
   }
-  roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
   const { themeId } = expedition;
   if (themeId) {

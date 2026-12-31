@@ -1252,6 +1252,19 @@ describe('expeditionService', () => {
       });
     });
 
+    it('keeps the timer if the next room could not be saved', async () => {
+      clearRoomInNextRound();
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(
+        makeExpeditionRow({ status: 'in_progress', roomDefinitions: fullRoomDefs, members: [makeMemberRow()] }),
+      );
+      mockPrisma.guildExpedition.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockRejectedValueOnce(new Error('Connection lost'));
+
+      await expect(resolveExpeditionRound(EXPEDITION_ID, null)).rejects.toThrow('Connection lost');
+      expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();
+    });
+
     describe('with somebody who drinks', () => {
       const potionsConsumed = [{ templateId: 'potion', name: 'Potion', round: 1, healAmount: 50 }];
 
@@ -2011,9 +2024,14 @@ describe('expeditionService', () => {
       expect(fought.data).toMatchObject({ roundNumber: 100, nextRoundAt: postponed.data.nextRoundAt });
     });
 
-    it('keeps the timer of the next round if the fight could not be saved', async () => {
+    it.each([
+      ['the fight', 1],
+      ['the next room', 2],
+    ])('keeps the timer if %s could not be saved', async (_what, savedBefore) => {
+      clearRoomInNextRound();
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(inProgressExpedition());
-      mockPrisma.guildExpeditionMember.updateMany.mockRejectedValueOnce(new Error('Connection lost'));
+      for (let i = 0; i < savedBefore; i++) mockPrisma.guildExpedition.updateMany.mockResolvedValueOnce({ count: 1 });
+      mockPrisma.guildExpedition.updateMany.mockRejectedValueOnce(new Error('Connection lost'));
 
       await expect(autoResolveRoom(EXPEDITION_ID)).rejects.toThrow('Connection lost');
       expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();
