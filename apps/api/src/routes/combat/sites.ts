@@ -36,7 +36,7 @@ import { buildStateUpdates, mergeLootIntoStateUpdates } from '../../services/sta
 import { requireActiveSeason } from '../../middleware/seasonGuard';
 
 const abandonSchema = z.object({
-  zoneId: z.string().uuid().optional(),
+  zoneId: z.guid().optional(),
 });
 
 const roundSchema = z.object({
@@ -346,7 +346,7 @@ export function registerSiteRoutes(router: Router): void {
    * Abandon a single encounter site.
    */
   router.post('/sites/:id/abandon', asyncHandler(async (req, res) => {
-      const siteId = z.string().uuid().parse(req.params.id);
+      const siteId = z.guid().parse(req.params.id);
       const playerId = req.player!.playerId;
 
       // Clear any in-memory manual combat session
@@ -370,7 +370,7 @@ export function registerSiteRoutes(router: Router): void {
    * Auto-resolve the current room of an encounter site using the raid resolver.
    */
   router.post('/sites/:id/auto-resolve', asyncHandler(async (req, res) => {
-      const siteId = z.string().uuid().parse(req.params.id);
+      const siteId = z.guid().parse(req.params.id);
       const playerId = req.player!.playerId;
       const username = req.player!.username;
 
@@ -418,7 +418,7 @@ export function registerSiteRoutes(router: Router): void {
    * Initialize manual combat for the current room of an encounter site.
    */
   router.post('/sites/:id/start-room', asyncHandler(async (req, res) => {
-      const siteId = z.string().uuid().parse(req.params.id);
+      const siteId = z.guid().parse(req.params.id);
       const playerId = req.player!.playerId;
       const username = req.player!.username;
 
@@ -475,7 +475,7 @@ export function registerSiteRoutes(router: Router): void {
    * Resolve one round of manual encounter site combat.
    */
   router.post('/sites/:id/round', asyncHandler(async (req, res) => {
-      const siteId = z.string().uuid().parse(req.params.id);
+      const siteId = z.guid().parse(req.params.id);
       const body = roundSchema.parse(req.body ?? {});
       const playerId = req.player!.playerId;
       const result = await resolveManualEncounterRound(playerId, siteId, body);

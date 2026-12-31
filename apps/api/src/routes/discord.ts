@@ -95,7 +95,7 @@ const discordReportSchema = createSupportTicketSchema.extend({
 }).strict();
 
 const discordDuelParamsSchema = z.object({
-  duelId: z.string().uuid(),
+  duelId: z.guid(),
 }).strict();
 
 const discordDuelMessageSchema = z.object({

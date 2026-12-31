@@ -166,7 +166,7 @@ export async function listZones(input: AuthenticatedRouteServiceRequest): Promis
 }
 
 const travelSchema = z.object({
-  zoneId: z.string().uuid(),
+  zoneId: z.guid(),
 });
 
 interface TravelEvent {

@@ -4,7 +4,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import withSerwistInit from "@serwist/next";
 import { withPlausibleProxy } from "next-plausible";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const require = createRequire(import.meta.url);
 const rootPkg = require("../../package.json");
@@ -45,6 +45,15 @@ const baseConfig = withPlausibleProxy()(withSerwist({
   reactStrictMode: true,
   transpilePackages: ["@pocketrealm/shared", "@pocketrealm/game-engine"],
   outputFileTracingRoot: OUTPUT_FILE_TRACING_ROOT,
+  // next build type-checks the whole tsconfig project, so use one without the test files.
+  typescript: {
+    tsconfigPath: "tsconfig.build.json",
+  },
+  // Keep next dev from adding an AGENTS.md of its own to apps/web.
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   images: {
     minimumCacheTTL: 2592000,
   },

@@ -15,7 +15,7 @@ const purchaseParamsSchema = z.object({
 });
 
 const purchaseBodySchema = z.object({
-  targetItemId: z.string().uuid().optional(),
+  targetItemId: z.guid().optional(),
 }).default({});
 
 vexRouter.get('/exchanges', asyncHandler(async (req, res) => {

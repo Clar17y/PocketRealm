@@ -140,7 +140,7 @@ expeditionRouter.post('/shop/purchase', requireActiveSeason, asyncHandler(async 
   res.json(result);
 }));
 
-const expeditionIdSchema = z.object({ id: z.string().uuid() });
+const expeditionIdSchema = z.object({ id: z.guid() });
 
 // GET /:id
 expeditionRouter.get('/:id', asyncHandler(async (req, res) => {
@@ -303,7 +303,7 @@ expeditionRouter.patch('/:id/target', requireActiveSeason, asyncHandler(async (r
 }));
 
 // PATCH /:id/heal-target
-const healTargetSchema = z.object({ healTargetPlayerId: z.string().uuid().nullable() });
+const healTargetSchema = z.object({ healTargetPlayerId: z.guid().nullable() });
 
 expeditionRouter.patch('/:id/heal-target', requireActiveSeason, asyncHandler(async (req, res) => {
   const { id } = expeditionIdSchema.parse(req.params);

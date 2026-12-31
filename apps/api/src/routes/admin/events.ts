@@ -12,14 +12,14 @@ import {
 
 const spawnEventSchema = z.object({
   templateIndex: z.number().int().min(0),
-  zoneId: z.string().uuid(),
+  zoneId: z.guid(),
   durationHours: z.number().min(0.1).max(168).default(2),
   target: z.string().min(1).optional(),
 });
 
 const spawnBossSchema = z.object({
-  mobTemplateId: z.string().uuid(),
-  zoneId: z.string().uuid(),
+  mobTemplateId: z.guid(),
+  zoneId: z.guid(),
 });
 
 export function registerEventAdminRoutes(router: Router): void {

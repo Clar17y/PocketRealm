@@ -28,7 +28,7 @@ worldEventsRouter.get('/', asyncHandler(async (_req, res) => {
   res.json({ events });
 }));
 
-const zoneIdSchema = z.object({ zoneId: z.string().uuid() });
+const zoneIdSchema = z.object({ zoneId: z.guid() });
 
 /**
  * GET /api/v1/events/zone/:zoneId
@@ -40,7 +40,7 @@ worldEventsRouter.get('/zone/:zoneId', asyncHandler(async (req, res) => {
   res.json({ events });
 }));
 
-const eventIdSchema = z.object({ id: z.string().uuid() });
+const eventIdSchema = z.object({ id: z.guid() });
 
 /**
  * GET /api/v1/events/:id

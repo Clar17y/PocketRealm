@@ -26,7 +26,7 @@ questsRouter.post('/bonus', asyncHandler(async (req, res) => {
 }));
 
 // NOTE: Parameterized routes must come AFTER /bonus to avoid :id matching that path
-const paramIdSchema = z.object({ id: z.string().uuid() });
+const paramIdSchema = z.object({ id: z.guid() });
 
 // POST /api/v1/quests/:id/reroll — reroll an active quest
 questsRouter.post('/:id/reroll', asyncHandler(async (req, res) => {

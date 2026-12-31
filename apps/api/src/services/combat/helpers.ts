@@ -17,14 +17,14 @@ export const lootDropWithNameSchema = z.object({
 });
 
 export const startSchema = z.object({
-  zoneId: z.string().uuid(),
-  mobTemplateId: z.string().uuid().optional(),
+  zoneId: z.guid(),
+  mobTemplateId: z.guid().optional(),
   attackSkill: attackSkillSchema.optional(),
 });
 
 export const listEncounterSitesQuerySchema = z.object({
-  zoneId: z.string().uuid().optional(),
-  mobFamilyId: z.string().uuid().optional(),
+  zoneId: z.guid().optional(),
+  mobFamilyId: z.guid().optional(),
   sort: z.enum(['recent', 'danger']).default('danger'),
   ...paginationSchema,
 });

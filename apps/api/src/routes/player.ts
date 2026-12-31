@@ -189,7 +189,7 @@ const settingsSchema = z.object({
   confirmRarity: z.enum(RARITY_ENUM).optional(),
   lootRevealRarity: z.enum(RARITY_ENUM).optional(),
   forgeConfirmRarity: z.enum(RARITY_ENUM).optional(),
-  homeTownId: z.string().uuid().optional(),
+  homeTownId: z.guid().optional(),
   showNpcDialogue: z.boolean().optional(),
   showItemFlavourText: z.boolean().optional(),
   showBestiaryLore: z.boolean().optional(),

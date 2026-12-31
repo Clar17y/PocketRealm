@@ -18,13 +18,13 @@ shopRouter.get('/', asyncHandler(async (req, res) => {
 
 // POST /api/v1/shop/purchase/:itemId — purchase a shop item
 const purchaseParamsSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
 });
 
 const purchaseBodySchema = z.object({
-  targetZoneId: z.string().uuid().optional(),
-  targetMobTemplateId: z.string().uuid().optional(),
-  targetContractId: z.string().uuid().optional(),
+  targetZoneId: z.guid().optional(),
+  targetMobTemplateId: z.guid().optional(),
+  targetContractId: z.guid().optional(),
 }).default({});
 
 shopRouter.post('/purchase/:itemId', requireActiveSeason, asyncHandler(async (req, res) => {

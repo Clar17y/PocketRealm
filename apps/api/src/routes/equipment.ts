@@ -27,7 +27,7 @@ const slotSchema = z.enum([
 ]);
 
 const equipSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.guid(),
   slot: slotSchema,
 });
 

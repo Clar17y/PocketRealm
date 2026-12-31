@@ -31,15 +31,15 @@ pvpRouter.use(authenticate);
 pvpRouter.use(createEndpointLimiter('pvp', RATE_LIMIT_CONSTANTS.DEFAULT_WINDOW_MS, RATE_LIMIT_CONSTANTS.PVP_MAX));
 
 const scoutSchema = z.object({
-  targetId: z.string().uuid(),
+  targetId: z.guid(),
 });
 
 const challengeSchema = z.object({
-  targetId: z.string().uuid(),
+  targetId: z.guid(),
 });
 
 const matchIdSchema = z.object({
-  matchId: z.string().uuid(),
+  matchId: z.guid(),
 });
 
 const historyQuerySchema = z.object({
@@ -47,7 +47,7 @@ const historyQuerySchema = z.object({
 });
 
 const markReadSchema = z.object({
-  matchIds: z.array(z.string().uuid()).optional(),
+  matchIds: z.array(z.guid()).optional(),
 });
 
 /**
@@ -229,7 +229,7 @@ pvpRouter.get('/notifications/scouts', asyncHandler(async (req, res) => {
 }));
 
 const scoutReadSchema = z.object({
-  ids: z.array(z.string().uuid()).optional(),
+  ids: z.array(z.guid()).optional(),
 });
 
 pvpRouter.post('/notifications/scouts/read', asyncHandler(async (req, res) => {

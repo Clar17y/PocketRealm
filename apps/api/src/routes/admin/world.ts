@@ -12,17 +12,17 @@ import {
 } from '../../services/admin/zoneAdminService';
 
 const teleportSchema = z.object({
-  zoneId: z.string().uuid(),
+  zoneId: z.guid(),
 });
 
 const spawnEncounterSchema = z.object({
-  mobFamilyId: z.string().uuid(),
-  zoneId: z.string().uuid(),
+  mobFamilyId: z.guid(),
+  zoneId: z.guid(),
   size: z.enum(['small', 'medium', 'large']),
 });
 
 const spawnResourceNodeSchema = z.object({
-  resourceNodeId: z.string().uuid(),
+  resourceNodeId: z.guid(),
   capacity: z.number().int().min(1).max(10000).optional(),
 });
 

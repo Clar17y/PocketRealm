@@ -30,7 +30,7 @@ export const discordXpAdjustmentSchema = z.object({
 }).strict();
 
 export const discordXpRoleSyncSchema = z.object({
-  profileId: z.string().uuid(),
+  profileId: z.guid(),
   discordGuildId: discordSnowflakeSchema,
   discordUserId: discordSnowflakeSchema,
   roleId: discordSnowflakeSchema,
@@ -50,7 +50,7 @@ export const discordUnsyncedLinksQuerySchema = z.object({
 }).strict();
 
 export const discordLinkIdParamsSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
 }).strict();
 
 export const discordNotificationPreferencesQuerySchema = z.object({
@@ -70,8 +70,8 @@ export const discordNotificationPendingQuerySchema = z.object({
 }).strict();
 
 export const discordNotificationAckSchema = z.object({
-  deliveredIds: z.array(z.string().uuid()).max(100),
-  failedIds: z.array(z.string().uuid()).max(100),
+  deliveredIds: z.array(z.guid()).max(100),
+  failedIds: z.array(z.guid()).max(100),
 }).strict().refine(
   (ack) => !ack.deliveredIds.some((id) => ack.failedIds.includes(id)),
   { message: 'deliveredIds and failedIds must not overlap' },

@@ -145,7 +145,7 @@ bossRouter.get('/history', asyncHandler(async (req, res) => {
   });
 }));
 
-const encounterIdSchema = z.object({ id: z.string().uuid() });
+const encounterIdSchema = z.object({ id: z.guid() });
 
 /**
  * GET /api/v1/boss/:id
@@ -249,7 +249,7 @@ bossRouter.post('/:id/signup', requireActiveSeason, async (req, res, next) => {
 });
 
 const roundParamsSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   num: z.coerce.number().int().min(1),
 });
 
