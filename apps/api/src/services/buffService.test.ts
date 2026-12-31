@@ -323,6 +323,7 @@ describe('getCombatBuffsWithUses', () => {
 describe('consumeBuffChargesPerMob', () => {
   function makeTx() {
     return {
+      $queryRaw: vi.fn(),
       playerBuff: {
         findUnique: vi.fn(),
         update: vi.fn().mockResolvedValue({ remainingUses: 1 }),
@@ -346,6 +347,7 @@ describe('consumeBuffChargesPerMob', () => {
     expect(uses.defence).toBe(2);
     expect(uses.durability).toBe(1);
     expect(tx.playerBuff.findUnique).toHaveBeenCalledTimes(3);
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.playerBuff.findUnique);
   });
 
   it('skips buffs with 0 remaining uses', async () => {
@@ -484,6 +486,7 @@ describe('applyCombatBuffs', () => {
 describe('consumeCombatBuffs', () => {
   function makeTx() {
     return {
+      $queryRaw: vi.fn(),
       playerBuff: {
         findUnique: vi.fn(),
         update: vi.fn().mockResolvedValue({ remainingUses: 1 }),
@@ -504,6 +507,7 @@ describe('consumeCombatBuffs', () => {
 
     // Each buff should have been looked up via consumeBuffIfActive
     expect(tx.playerBuff.findUnique).toHaveBeenCalledTimes(3);
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.playerBuff.findUnique);
   });
 
   it('skips damage consume when damageBoost is 0', async () => {
@@ -563,7 +567,7 @@ describe('consumeBuffStandalone', () => {
     await consumeBuffStandalone(PLAYER_ID, 'xp_boost');
 
     expect(db.$transaction).toHaveBeenCalledTimes(1);
-    expect(db.playerBuff.findUnique).toHaveBeenCalled();
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.playerBuff.findUnique);
   });
 
   it('gracefully handles missing buff', async () => {

@@ -81,6 +81,25 @@ describe('degradeEquippedDurability', () => {
     expect(losses[0].isBroken).toBe(false);
   });
 
+  it('adds to the wear of a fight that ends at the same moment', async () => {
+    mockPrisma.playerEquipment.findMany.mockImplementation(async () =>
+      makeEquipped([
+        {
+          id: 'item-1',
+          currentDurability: mockPrisma.$queryRaw.mock.calls.length > 0 ? 40 : 50,
+          maxDurability: 100,
+          template: { name: 'Sword', itemType: 'weapon', maxDurability: 100 },
+        },
+      ])
+    );
+    mockPrisma.item.update.mockResolvedValue({});
+
+    const losses = await degradeEquippedDurability('p1', makeLog(5, 0));
+
+    expect(losses[0].newDurability).toBe(39.85);
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+  });
+
   it('degrades armor based on mob hits landed', async () => {
     mockPrisma.playerEquipment.findMany.mockResolvedValue(
       makeEquipped([

@@ -33,6 +33,7 @@ import { AppError } from '../middleware/errorHandler';
 import { preparePlayerForCombat, applyGuildCombatModifiers } from './combatOrchestrationService';
 import type { AttackSkill } from './combatStatsService';
 import { handleCombatDefeat } from '../utils/routeHelpers';
+import { lockPlayers } from '../utils/rowLocks';
 import { getInventoryState } from './inventoryService';
 import { templateHasPotionActions, buildPotionPool } from './potionService';
 import { getEquipmentStats } from './equipmentService';
@@ -446,6 +447,7 @@ export async function handleDecayedSiteClearance(
   const autoResolvedCount = existingStrategy.filter((e: RoomStrategyEntry) => e.mode === 'auto').length;
   const defeatedPromotedRoleCounts = countDefeatedPromotedEncounterRoles(parseEncounterSiteMobs(site.mobs));
   const completionRewards = await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
     const rewards = await grantEncounterSiteChestRewardsTx(tx, {
       playerId,
       mobFamilyId: site.mobFamilyId,

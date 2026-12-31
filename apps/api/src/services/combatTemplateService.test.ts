@@ -285,6 +285,7 @@ describe('updateTemplate', () => {
       { actionId: 'normal_attack' },
     ]);
 
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.combatTemplateSlot.deleteMany);
     expect(mockPrisma.combatTemplateSlot.deleteMany).toHaveBeenCalledWith({
       where: { templateId: TEMPLATE_ID },
     });

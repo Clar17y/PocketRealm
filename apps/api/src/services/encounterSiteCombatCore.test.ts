@@ -3,7 +3,13 @@ import { makeEncounterMobId, type EncounterMobSlot, type ExpeditionRoundLog } fr
 
 const databaseMocks = vi.hoisted(() => ({
   prisma: {
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
     encounterSite: {
+      deleteMany: vi.fn(),
+      update: vi.fn(),
+    },
+    player: {
       update: vi.fn(),
     },
     mobFamily: {
@@ -21,11 +27,19 @@ const worldEventMocks = vi.hoisted(() => ({
   computeZoneModifiers: vi.fn(),
 }));
 
+const rewardMocks = vi.hoisted(() => ({
+  getInventoryState: vi.fn(),
+  grantEncounterSiteChestRewardsTx: vi.fn(),
+}));
+
 vi.mock('@pocketrealm/database', () => ({ prisma: databaseMocks.prisma, Prisma: {} }));
 vi.mock('./worldEventService', () => worldEventMocks);
+vi.mock('./inventoryService', () => ({ getInventoryState: rewardMocks.getInventoryState }));
+vi.mock('./chestService', () => ({ grantEncounterSiteChestRewardsTx: rewardMocks.grantEncounterSiteChestRewardsTx }));
 
 import {
   countEncounterSiteHits,
+  handleDecayedSiteClearance,
   loadRoomMobsAsRaidState,
 } from './encounterSiteCombatCore';
 
@@ -109,6 +123,28 @@ function makeRoundLog(overrides: Partial<ExpeditionRoundLog['phases']> = {}): Ex
     telegraphs: [],
   };
 }
+
+describe('handleDecayedSiteClearance', () => {
+  it('holds the player before it puts the rewards into their backpack', async () => {
+    const { prisma } = databaseMocks;
+    const rewards = { overflow: [] };
+    prisma.$transaction.mockImplementation(async (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma));
+    rewardMocks.getInventoryState.mockResolvedValue({ availableSlots: 5 });
+    rewardMocks.grantEncounterSiteChestRewardsTx.mockResolvedValue(rewards);
+
+    const result = await handleDecayedSiteClearance('p1', 'site-1', {
+      mobFamilyId: 'spiders',
+      zoneId: 'zone-1',
+      totalRooms: 2,
+      roomStrategy: [],
+      mobs: { mobs: [makeEncounterSlot(0, 'trash')] },
+    });
+
+    expect(result).toEqual({ completionRewards: rewards, pendingLootSessionId: null });
+    expect(prisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+    expect(prisma.$queryRaw).toHaveBeenCalledBefore(rewardMocks.grantEncounterSiteChestRewardsTx);
+  });
+});
 
 describe('countEncounterSiteHits', () => {
   it('returns zero for empty rounds', () => {

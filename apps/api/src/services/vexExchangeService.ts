@@ -1,6 +1,7 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import type { ItemStats, VexExchangeListResponse, VexExchangeView, VexTargetOption } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { invalidateEquipmentCache } from './equipmentService';
 import { consumeItemsByTemplateTx, getInventoryState, getTotalQuantityByTemplate } from './inventoryService';
 import {
@@ -77,6 +78,7 @@ export async function purchaseVexExchange(
   await assertBackpackHasRoomForCreatedItem(playerId, exchange);
 
   const result = await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
     const player = await tx.player.findUnique({
       where: { id: playerId },
       select: { seasonId: true },

@@ -1,6 +1,7 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import { DURABILITY_CONSTANTS, type CombatLogEntry, type CombatActor, type DurabilityLoss, type EncounterMobRole } from '@pocketrealm/shared';
 import { invalidateEquipmentCache } from './equipmentService';
+import { lockPlayers } from '../utils/rowLocks';
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -72,20 +73,22 @@ export async function degradeEquippedDurabilityByHits(
 
   if (weaponDegradation <= 0 && armorDegradation <= 0) return [];
 
-  const equipped = await prisma.playerEquipment.findMany({
-    where: { playerId, itemId: { not: null } },
-    include: {
-      item: { include: { template: true } },
-    },
-  });
-
   const losses: DurabilityLoss[] = [];
-  const uniqueItems = new Map<string, (typeof equipped)[number]['item']>();
-  for (const eq of equipped) {
-    if (eq.item) uniqueItems.set(eq.item.id, eq.item);
-  }
 
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // Several others can attack this player in the Arena at the same moment, and each fight wears the gear off
+    await lockPlayers(tx, playerId);
+    const equipped = await tx.playerEquipment.findMany({
+      where: { playerId, itemId: { not: null } },
+      include: {
+        item: { include: { template: true } },
+      },
+    });
+    const uniqueItems = new Map<string, (typeof equipped)[number]['item']>();
+    for (const eq of equipped) {
+      if (eq.item) uniqueItems.set(eq.item.id, eq.item);
+    }
+
     for (const item of uniqueItems.values()) {
       if (!item) continue;
 

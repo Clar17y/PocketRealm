@@ -445,6 +445,23 @@ describe('purchaseVexExchange', () => {
     expect(result.removedItemIds).toEqual([]);
   });
 
+  it('reads the target once no other action of the player can change it', async () => {
+    mockPrisma.item.findUnique.mockImplementation(async () =>
+      item({
+        id: 'iron-1',
+        template: byName('Iron Sword'),
+        maxDurability: mockPrisma.$queryRaw.mock.calls.length > 0 ? 130 : 80,
+      }),
+    );
+
+    await purchaseVexExchange(playerId, 'vex_temper_tier_1_3', { targetItemId: 'iron-1' });
+
+    expect(mockPrisma.item.update).toHaveBeenCalledWith({
+      where: { id: 'iron-1' },
+      data: { maxDurability: 130, currentDurability: 130 },
+    });
+  });
+
   it('rejects Vex Temper when already applied or outside the exchange tier range', async () => {
     mockPrisma.item.findUnique.mockResolvedValueOnce(
       item({

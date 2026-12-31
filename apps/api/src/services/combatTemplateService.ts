@@ -4,6 +4,7 @@ import type { CombatTemplate, CombatTemplateSlot } from '@pocketrealm/database';
 import type { CombatTemplateSlotData, CombatTemplateData, SlotCondition } from '@pocketrealm/shared';
 import { PREMIUM_CONSTANTS, SKILL_POINT_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 
 interface CreateSlotInput {
@@ -147,6 +148,8 @@ export async function updateTemplate(
   }
 
   await prisma.$transaction(async (tx) => {
+    // Two that replace the slots at the same moment would both add theirs
+    await lockPlayers(tx, playerId);
     if (name !== undefined) {
       await tx.combatTemplate.update({
         where: { id: templateId },

@@ -491,12 +491,15 @@ export async function rerollQuest(
   // All DB writes in one transaction with reroll guard inside
   const newQuest = await prisma.$transaction(async (tx) => {
     // Check reroll limit inside transaction to prevent TOCTOU race
+    await lockPlayers(tx, playerId);
     const state = await tx.playerQuestState.findUnique({ where: { playerId } });
     if (!state || state.rerollsUsed >= QUEST_CONSTANTS.REROLLS_PER_DAY) {
       throw new AppError(400, 'No rerolls remaining today', 'NO_REROLLS');
     }
 
-    await tx.playerQuest.delete({ where: { id: questId } });
+    // It can be complete by now, and then its reward waits
+    const { count } = await tx.playerQuest.deleteMany({ where: { id: questId, status: 'active' } });
+    if (count === 0) throw new AppError(400, 'Quest not found or not active', 'QUEST_NOT_ACTIVE');
 
     const created = await tx.playerQuest.create({
       data: {

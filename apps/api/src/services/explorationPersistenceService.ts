@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@pocketrealm/database';
 import { storePendingLoot, type PendingLootItem } from './pendingLootService';
 import { grantCacheLootTx } from './cacheLootService';
 import { getInventoryState } from './inventoryService';
+import { lockPlayers } from '../utils/rowLocks';
 import type { NarrativeEvent, PendingResourceDiscovery, PendingEncounterSiteDiscovery, PendingAmbushCombatLog, EncounterSiteSize } from './exploration/helpers';
 
 interface PendingCacheLootEntry {
@@ -84,6 +85,7 @@ export async function persistExplorationResults(params: {
   let { availableSlots } = await getInventoryState(playerId);
 
   const persisted = await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
     const resourceRows = pendingResources.map((discovery) => ({
       id: randomUUID(),
       playerId,
