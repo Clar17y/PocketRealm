@@ -61,6 +61,14 @@ const baseConfig = withPlausibleProxy()(withSerwist({
     APP_VERSION,
     NEXT_PUBLIC_APP_VERSION: APP_VERSION,
   },
+  // The other backends show the same pages, so search engines should only list www.
+  headers: async () => [
+    {
+      source: "/:path*",
+      has: [{ type: "host", value: "(rattle|blood)\\.pocketrealm\\.gg" }],
+      headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+    },
+  ],
 }));
 
 export default withSentryConfig(baseConfig, {

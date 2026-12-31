@@ -18,6 +18,12 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 - Background timers: none fixed-cadence. Boss and expedition rounds resolve via an in-process `setTimeout` registry keyed by `nextRoundAt`, rehydrated from DB on boot. Run exactly one API worker while `ROUND_TIMER_WORKER_MODE=single`. Other maintenance work is activity-triggered or lazy-on-touch. See `docs/superpowers/specs/2026-04-11-event-driven-scheduling-design.md`.
 - Metrics logger (60 s, in-memory only; does not touch Postgres)
 
+### Other Backends (Render)
+- `rattle.pocketrealm.gg` and `blood.pocketrealm.gg` show the same Vercel deployment, but talk to a server with the same API written in Rattle or Blood. `apps/web/src/lib/backends.ts` maps these hostnames to their API. Every other hostname uses `NEXT_PUBLIC_API_URL`.
+- They share Postgres and Redis with the API above. Each one needs its own website in `CORS_ORIGINS` and `APP_URL`.
+- The login is kept in the browser per hostname, so players log in once on each.
+- To add a backend: an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
+
 ### Discord Bot Worker (Render)
 - Background Worker, Node 20 environment
 - Build: `npm install && npm run build:discord-bot`
