@@ -72,6 +72,8 @@ export interface RaidParticipant {
   activeEffects: BossActiveEffect[];
   healTargetPlayerId: string | null;
   availablePotions: CombatPotion[];
+  /** The bonuses of raid sets that act during a round. The numbers above already include the others. */
+  setBonuses?: Pick<ExpeditionSetBonuses, 'counterTaunts' | 'doubleHitPercent' | 'healSplashPercent'>;
 }
 
 export interface RaidThreatEntry {
@@ -212,10 +214,11 @@ export interface PlayerAttackEntry {
   actionLabel: string;
   targetMobId: string | null;
   targetMobName: string | null;
-  hitChance: number;
-  hitRollValue: number;
-  attackerHitScore: number;
-  defenderAvoidScore: number;
+  /** The hit roll. The second hit of the Sharpshooter set has none. */
+  hitChance?: number;
+  hitRollValue?: number;
+  attackerHitScore?: number;
+  defenderAvoidScore?: number;
   hit: boolean;
   crit: boolean;
   damageRoll?: number;
@@ -361,6 +364,16 @@ export interface ExpeditionTheme {
 // --- Token Shop Types ---
 
 export type ExpeditionSetId = 'vanguard' | 'sharpshooter' | 'arcanist';
+
+/** What a player's worn pieces of raid sets give in a guild expedition. */
+export interface ExpeditionSetBonuses {
+  maxHpPercent: number;
+  critChancePercent: number;
+  manaRegenPercent: number;
+  counterTaunts: boolean;
+  doubleHitPercent: number;
+  healSplashPercent: number;
+}
 
 export interface ExpeditionShopItem {
   id: string;

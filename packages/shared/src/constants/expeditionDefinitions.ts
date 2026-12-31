@@ -1,5 +1,5 @@
 import type { CombatantStats } from '../types/combat.types';
-import type { ExpeditionRoomType, ExpeditionShopItem, ExpeditionSetId, ExpeditionTheme, ExpeditionThemeMob } from '../types/expedition.types';
+import type { ExpeditionRoomType, ExpeditionShopItem, ExpeditionTheme, ExpeditionThemeMob } from '../types/expedition.types';
 
 // =============================================================================
 // ROOM COMPOSITIONS PER TIER
@@ -506,45 +506,26 @@ export const EXPEDITION_THEMES_BY_ID = new Map(
 // EXPEDITION SHOP ITEMS
 // =============================================================================
 
-const VANGUARD_SET_2PC = '+10% max HP';
-const VANGUARD_SET_4PC = 'Counter triggers AoE taunt';
-const SHARPSHOOTER_SET_2PC = '+10% crit chance';
-const SHARPSHOOTER_SET_4PC = '15% double-hit';
-const ARCANIST_SET_2PC = '+15% mana regen';
-const ARCANIST_SET_4PC = 'Heal splash 30% to lowest HP';
-
-/** The item template with the same name holds the stats. */
-export const EXPEDITION_SHOP_ITEMS: readonly Omit<ExpeditionShopItem, 'stats'>[] = [
+/** The item template with the same name holds the stats. The texts of the set bonuses come from getExpeditionSetBonusTexts. */
+export const EXPEDITION_SHOP_ITEMS: readonly Omit<ExpeditionShopItem, 'stats' | 'setBonus2pc' | 'setBonus4pc'>[] = [
   // Vanguard set (melee/tank)
-  { id: 'vanguard_head',   setId: 'vanguard',    name: 'Vanguard Helm',       slot: 'head',   tokenCost: 80,  setBonus2pc: VANGUARD_SET_2PC, setBonus4pc: VANGUARD_SET_4PC },
-  { id: 'vanguard_chest',  setId: 'vanguard',    name: 'Vanguard Cuirass',    slot: 'chest',  tokenCost: 120, setBonus2pc: VANGUARD_SET_2PC, setBonus4pc: VANGUARD_SET_4PC },
-  { id: 'vanguard_gloves', setId: 'vanguard',    name: 'Vanguard Gauntlets',  slot: 'gloves', tokenCost: 60,  setBonus2pc: VANGUARD_SET_2PC, setBonus4pc: VANGUARD_SET_4PC },
-  { id: 'vanguard_legs',   setId: 'vanguard',    name: 'Vanguard Greaves',    slot: 'legs',   tokenCost: 100, setBonus2pc: VANGUARD_SET_2PC, setBonus4pc: VANGUARD_SET_4PC },
-  { id: 'vanguard_boots',  setId: 'vanguard',    name: 'Vanguard Sabatons',   slot: 'boots',  tokenCost: 60,  setBonus2pc: VANGUARD_SET_2PC, setBonus4pc: VANGUARD_SET_4PC },
+  { id: 'vanguard_head',   setId: 'vanguard',    name: 'Vanguard Helm',       slot: 'head',   tokenCost: 80 },
+  { id: 'vanguard_chest',  setId: 'vanguard',    name: 'Vanguard Cuirass',    slot: 'chest',  tokenCost: 120 },
+  { id: 'vanguard_gloves', setId: 'vanguard',    name: 'Vanguard Gauntlets',  slot: 'gloves', tokenCost: 60 },
+  { id: 'vanguard_legs',   setId: 'vanguard',    name: 'Vanguard Greaves',    slot: 'legs',   tokenCost: 100 },
+  { id: 'vanguard_boots',  setId: 'vanguard',    name: 'Vanguard Sabatons',   slot: 'boots',  tokenCost: 60 },
 
   // Sharpshooter set (ranged/DPS)
-  { id: 'sharpshooter_head',   setId: 'sharpshooter', name: 'Sharpshooter Hood',      slot: 'head',   tokenCost: 80,  setBonus2pc: SHARPSHOOTER_SET_2PC, setBonus4pc: SHARPSHOOTER_SET_4PC },
-  { id: 'sharpshooter_chest',  setId: 'sharpshooter', name: 'Sharpshooter Vest',      slot: 'chest',  tokenCost: 120, setBonus2pc: SHARPSHOOTER_SET_2PC, setBonus4pc: SHARPSHOOTER_SET_4PC },
-  { id: 'sharpshooter_gloves', setId: 'sharpshooter', name: 'Sharpshooter Bracers',   slot: 'gloves', tokenCost: 60,  setBonus2pc: SHARPSHOOTER_SET_2PC, setBonus4pc: SHARPSHOOTER_SET_4PC },
-  { id: 'sharpshooter_legs',   setId: 'sharpshooter', name: 'Sharpshooter Leggings',  slot: 'legs',   tokenCost: 100, setBonus2pc: SHARPSHOOTER_SET_2PC, setBonus4pc: SHARPSHOOTER_SET_4PC },
-  { id: 'sharpshooter_boots',  setId: 'sharpshooter', name: 'Sharpshooter Treads',    slot: 'boots',  tokenCost: 60,  setBonus2pc: SHARPSHOOTER_SET_2PC, setBonus4pc: SHARPSHOOTER_SET_4PC },
+  { id: 'sharpshooter_head',   setId: 'sharpshooter', name: 'Sharpshooter Hood',      slot: 'head',   tokenCost: 80 },
+  { id: 'sharpshooter_chest',  setId: 'sharpshooter', name: 'Sharpshooter Vest',      slot: 'chest',  tokenCost: 120 },
+  { id: 'sharpshooter_gloves', setId: 'sharpshooter', name: 'Sharpshooter Bracers',   slot: 'gloves', tokenCost: 60 },
+  { id: 'sharpshooter_legs',   setId: 'sharpshooter', name: 'Sharpshooter Leggings',  slot: 'legs',   tokenCost: 100 },
+  { id: 'sharpshooter_boots',  setId: 'sharpshooter', name: 'Sharpshooter Treads',    slot: 'boots',  tokenCost: 60 },
 
   // Arcanist set (magic/healer)
-  { id: 'arcanist_head',   setId: 'arcanist', name: 'Arcanist Circlet',    slot: 'head',   tokenCost: 80,  setBonus2pc: ARCANIST_SET_2PC, setBonus4pc: ARCANIST_SET_4PC },
-  { id: 'arcanist_chest',  setId: 'arcanist', name: 'Arcanist Robes',      slot: 'chest',  tokenCost: 120, setBonus2pc: ARCANIST_SET_2PC, setBonus4pc: ARCANIST_SET_4PC },
-  { id: 'arcanist_gloves', setId: 'arcanist', name: 'Arcanist Wraps',      slot: 'gloves', tokenCost: 60,  setBonus2pc: ARCANIST_SET_2PC, setBonus4pc: ARCANIST_SET_4PC },
-  { id: 'arcanist_legs',   setId: 'arcanist', name: 'Arcanist Trousers',   slot: 'legs',   tokenCost: 100, setBonus2pc: ARCANIST_SET_2PC, setBonus4pc: ARCANIST_SET_4PC },
-  { id: 'arcanist_boots',  setId: 'arcanist', name: 'Arcanist Slippers',   slot: 'boots',  tokenCost: 60,  setBonus2pc: ARCANIST_SET_2PC, setBonus4pc: ARCANIST_SET_4PC },
+  { id: 'arcanist_head',   setId: 'arcanist', name: 'Arcanist Circlet',    slot: 'head',   tokenCost: 80 },
+  { id: 'arcanist_chest',  setId: 'arcanist', name: 'Arcanist Robes',      slot: 'chest',  tokenCost: 120 },
+  { id: 'arcanist_gloves', setId: 'arcanist', name: 'Arcanist Wraps',      slot: 'gloves', tokenCost: 60 },
+  { id: 'arcanist_legs',   setId: 'arcanist', name: 'Arcanist Trousers',   slot: 'legs',   tokenCost: 100 },
+  { id: 'arcanist_boots',  setId: 'arcanist', name: 'Arcanist Slippers',   slot: 'boots',  tokenCost: 60 },
 ];
-
-// =============================================================================
-// SET BONUS HELPER
-// =============================================================================
-
-/** Count how many pieces of a given set the player has equipped. */
-export function getSetPieceCount(
-  equippedItemSetIds: (ExpeditionSetId | null)[],
-  setId: ExpeditionSetId,
-): number {
-  return equippedItemSetIds.filter((id) => id === setId).length;
-}

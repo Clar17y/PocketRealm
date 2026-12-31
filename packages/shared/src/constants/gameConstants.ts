@@ -1730,7 +1730,21 @@ export const EXPEDITION_TOKEN_CONSTANTS = {
   TOKEN_COST_GLOVES: 60,
   TOKEN_COST_LEGS: 100,
   TOKEN_COST_BOOTS: 60,
-  SET_BONUS_GROUP_CONTENT_ONLY: true,
+} as const;
+
+/** Bonuses for wearing several pieces of a raid set. They count in guild expeditions only. */
+export const EXPEDITION_SET_CONSTANTS = {
+  SMALL_BONUS_PIECES: 2,
+  BIG_BONUS_PIECES: 4,
+  VANGUARD_MAX_HP_PERCENT: 10,
+  /** Percentage points */
+  SHARPSHOOTER_CRIT_CHANCE_PERCENT: 10,
+  /** Chance that a hit lands twice */
+  SHARPSHOOTER_DOUBLE_HIT_PERCENT: 15,
+  /** Of the mana that comes back each round */
+  ARCANIST_MANA_REGEN_PERCENT: 15,
+  /** Part of a heal that a second member gets */
+  ARCANIST_HEAL_SPLASH_PERCENT: 30,
 } as const;
 
 export const CACHE_TTL_CONSTANTS = {

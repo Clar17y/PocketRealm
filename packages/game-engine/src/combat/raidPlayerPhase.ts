@@ -4,6 +4,7 @@ import type {
   RaidParticipant,
   RaidThreatEntry,
   ExpeditionMobState,
+  HealingEntry,
   PlayerAttackEntry,
   CombatantStats,
 } from '@pocketrealm/shared';
@@ -53,12 +54,44 @@ function getActionEffectSourceScalingStat(def: ActionDefinition): Pick<BossActiv
   return scalingStat === 'weapon' ? {} : { sourceScalingStat: scalingStat };
 }
 
+/** Log lines of a heal: what the target got, and what a second member got from the splash. */
+export function getHealingEntries(
+  s: CombatParticipantState,
+  def: ActionDefinition,
+  playerActionDefs: Record<string, ActionDefinition>,
+  getUsername: (id: string) => string,
+): HealingEntry[] {
+  const targetId = def.actionType === 'heal_ally' && s.healTargetPlayerId ? s.healTargetPlayerId : s.playerId;
+  const label = actionLabel(s.actionId, playerActionDefs);
+  const splashAmount = s.healSplash?.amount ?? 0;
+
+  return [
+    { actionLabel: label, amountHealed: s.healingDone - splashAmount, targetPlayerId: targetId },
+    { actionLabel: `${label} (splash)`, amountHealed: splashAmount, targetPlayerId: s.healSplash?.targetPlayerId ?? targetId },
+  ].filter(entry => entry.amountHealed > 0).map(entry => ({
+    playerId: s.playerId,
+    username: getUsername(s.playerId),
+    ...entry,
+    targetUsername: getUsername(entry.targetPlayerId),
+  }));
+}
+
 // --- Shared offensive attack resolution ---
+
+interface RaidMobState {
+  id: string;
+  hp: number;
+  maxHp: number;
+  stats: CombatantStats;
+  activeEffects: BossActiveEffect[];
+  name: string;
+  prefix: string | null;
+}
 
 export interface OffensiveAttackContext {
   combatMode: CombatMode;
   roll: RaidRoundRng;
-  mobState: { id: string; hp: number; maxHp: number; stats: CombatantStats; activeEffects: BossActiveEffect[]; name: string; prefix: string | null }[];
+  mobState: RaidMobState[];
   playerActionDefs: Record<string, ActionDefinition>;
   getUsername: (id: string) => string;
   splashCascade?: boolean;
@@ -96,6 +129,43 @@ export function resolvePlayerOffensive(
   let totalDamageDealt = 0;
   const effectiveAccuracy = getEffectiveStatValue(p.stats.accuracy, p.activeEffects, 'accuracy');
   const hitScore = effectiveAccuracy + (def.accuracyModifier ?? 0);
+  const isMagicAttack = def.damageType === 'magic' || p.stats.damageType === 'magic';
+  const doubleHitChance = (p.setBonuses?.doubleHitPercent ?? 0) / 100;
+
+  const getDefence = (mob: RaidMobState) => isMagicAttack
+    ? getEffectiveStatValue(mob.stats.magicDefence, mob.activeEffects, 'magicDefence')
+    : getEffectiveStatValue(mob.stats.defence, mob.activeEffects, 'defence');
+
+  const landHit = (mob: RaidMobState, defence: number) => {
+    s.hit = true;
+    const damageRoll = ctx.roll.rollDamage(p.stats.damageMin, p.stats.damageMax);
+    const scaledDmg = Math.floor(damageRoll * (def.damageMultiplier ?? 1.0));
+    const crit = ctx.roll.rollCrit(p.stats.critChance ?? 0);
+    if (crit) s.isCritical = true;
+
+    const { damage } = calculateFinalDamage(scaledDmg, defence, crit, p.stats.critDamage ?? 0);
+    mob.hp = Math.max(0, mob.hp - damage);
+    totalDamageDealt += damage;
+    return { crit, damageRoll, totalDamage: damage };
+  };
+
+  const applyHitEffect = (mob: RaidMobState, damage: number) => {
+    if (!def.effect?.isDebuff || mob.hp <= 0) return;
+    const dotFlat = def.effect.damagePerRound ?? 0;
+    const dotPct = def.effect.damagePerRoundPercent ?? 0;
+    const resolvedDot = dotFlat + Math.floor((dotPct / 100) * damage);
+    mob.activeEffects.push({
+      name: def.effect.name,
+      stat: def.effect.stat,
+      modifier: def.effect.modifier,
+      roundsRemaining: def.effect.duration,
+      ...(resolvedDot > 0 ? {
+        damagePerRound: resolvedDot,
+        dotDamageType: def.effect.dotDamageType,
+        ...getActionEffectSourceScalingStat(def),
+      } : {}),
+    });
+  };
 
   for (const target of targets) {
     const avoidScore = calculateAvoidScore(target.stats);
@@ -109,7 +179,7 @@ export function resolvePlayerOffensive(
         });
 
     const hits = hitResolution.didHit;
-    const baseEntry = {
+    const attack = {
       entryType: 'attack' as const,
       playerId: p.playerId,
       username: ctx.getUsername(p.playerId),
@@ -117,6 +187,9 @@ export function resolvePlayerOffensive(
       actionLabel: actionLabel(s.actionId, ctx.playerActionDefs),
       targetMobId: target.id,
       targetMobName: mobDisplayName(target),
+    };
+    const baseEntry = {
+      ...attack,
       hitChance: hitResolution.hitChance,
       hitRollValue: hitResolution.hitRollValue,
       attackerHitScore: hitResolution.hitScore,
@@ -139,7 +212,7 @@ export function resolvePlayerOffensive(
       if (ctx.splashCascade && !isAoe) {
         const otherMobs = aliveMobs.filter(m => m.id !== target.id && m.hp > 0);
         const cascadeAttempts: import('@pocketrealm/shared').SplashCascadeAttempt[] = [];
-        let cascadeTarget: typeof target | null = null;
+        let cascadeHit: ReturnType<typeof landHit> | undefined;
         for (const candidateMob of otherMobs) {
           const cascadeAvoid = calculateAvoidScore(candidateMob.stats);
           const cascadeResult = def.alwaysHits
@@ -151,36 +224,8 @@ export function resolvePlayerOffensive(
                 hitRollValue: ctx.roll.rollHitChance(),
               });
           if (cascadeResult.didHit) {
-            cascadeTarget = candidateMob;
-            // Cascade hit: compute damage against cascade target
-            s.hit = true;
-            const rawDmg = ctx.roll.rollDamage(p.stats.damageMin, p.stats.damageMax);
-            const scaledDmg = Math.floor(rawDmg * (def.damageMultiplier ?? 1.0));
-            const crit = ctx.roll.rollCrit(p.stats.critChance ?? 0);
-            if (crit) s.isCritical = true;
-            const isMagicAttack = def.damageType === 'magic' || p.stats.damageType === 'magic';
-            const effectiveDefence = isMagicAttack
-              ? getEffectiveStatValue(candidateMob.stats.magicDefence, candidateMob.activeEffects, 'magicDefence')
-              : getEffectiveStatValue(candidateMob.stats.defence, candidateMob.activeEffects, 'defence');
-            const { damage } = calculateFinalDamage(scaledDmg, effectiveDefence, crit, p.stats.critDamage ?? 0);
-            candidateMob.hp = Math.max(0, candidateMob.hp - damage);
-            totalDamageDealt += damage;
-            if (def.effect?.isDebuff && candidateMob.hp > 0) {
-              const dotFlat = def.effect.damagePerRound ?? 0;
-              const dotPct = def.effect.damagePerRoundPercent ?? 0;
-              const resolvedDot = dotFlat + Math.floor((dotPct / 100) * damage);
-              candidateMob.activeEffects.push({
-                name: def.effect.name,
-                stat: def.effect.stat,
-                modifier: def.effect.modifier,
-                roundsRemaining: def.effect.duration,
-                ...(resolvedDot > 0 ? {
-                  damagePerRound: resolvedDot,
-                  dotDamageType: def.effect.dotDamageType,
-                  ...getActionEffectSourceScalingStat(def),
-                } : {}),
-              });
-            }
+            cascadeHit = landHit(candidateMob, getDefence(candidateMob));
+            applyHitEffect(candidateMob, cascadeHit.totalDamage);
             cascadeAttempts.push({
               targetMobName: mobDisplayName(candidateMob),
               hitChance: cascadeResult.hitChance,
@@ -188,9 +233,7 @@ export function resolvePlayerOffensive(
               attackerHitScore: cascadeResult.hitScore,
               defenderAvoidScore: cascadeAvoid,
               hit: true,
-              crit,
-              damageRoll: rawDmg,
-              totalDamage: damage,
+              ...cascadeHit,
             });
             break;
           } else {
@@ -207,12 +250,9 @@ export function resolvePlayerOffensive(
         // Log entry shows original miss + cascade chain
         entries.push({
           ...baseEntry,
-          hit: !!cascadeTarget,
-          crit: cascadeTarget ? cascadeAttempts[cascadeAttempts.length - 1]?.crit ?? false : false,
-          ...(cascadeTarget ? {
-            damageRoll: cascadeAttempts[cascadeAttempts.length - 1]?.damageRoll,
-            totalDamage: cascadeAttempts[cascadeAttempts.length - 1]?.totalDamage,
-          } : {}),
+          hit: !!cascadeHit,
+          crit: false,
+          ...cascadeHit,
           splashCascade: cascadeAttempts,
         });
         continue;
@@ -222,39 +262,22 @@ export function resolvePlayerOffensive(
       continue;
     }
 
-    s.hit = true;
-    const rawDmg = ctx.roll.rollDamage(p.stats.damageMin, p.stats.damageMax);
-    const scaledDmg = Math.floor(rawDmg * (def.damageMultiplier ?? 1.0));
-    const crit = ctx.roll.rollCrit(p.stats.critChance ?? 0);
-    if (crit) s.isCritical = true;
+    const defence = getDefence(target);
+    const firstHit = landHit(target, defence);
+    applyHitEffect(target, firstHit.totalDamage);
+    entries.push({ ...baseEntry, hit: true, ...firstHit });
 
-    const isMagicAttack = def.damageType === 'magic' || p.stats.damageType === 'magic';
-    const effectiveDefence = isMagicAttack
-      ? getEffectiveStatValue(target.stats.magicDefence, target.activeEffects, 'magicDefence')
-      : getEffectiveStatValue(target.stats.defence, target.activeEffects, 'defence');
-    const { damage } = calculateFinalDamage(scaledDmg, effectiveDefence, crit, p.stats.critDamage ?? 0);
-
-    target.hp = Math.max(0, target.hp - damage);
-    totalDamageDealt += damage;
-
-    if (def.effect?.isDebuff && target.hp > 0) {
-      const dotFlat = def.effect.damagePerRound ?? 0;
-      const dotPct = def.effect.damagePerRoundPercent ?? 0;
-      const resolvedDot = dotFlat + Math.floor((dotPct / 100) * damage);
-      target.activeEffects.push({
-        name: def.effect.name,
-        stat: def.effect.stat,
-        modifier: def.effect.modifier,
-        roundsRemaining: def.effect.duration,
-        ...(resolvedDot > 0 ? {
-          damagePerRound: resolvedDot,
-          dotDamageType: def.effect.dotDamageType,
-          ...getActionEffectSourceScalingStat(def),
-        } : {}),
+    // Sharpshooter set: against the same defence, without a hit roll, an effect or a cost
+    if (doubleHitChance > 0 && target.hp > 0 && ctx.roll.rollHitChance() < doubleHitChance) {
+      entries.push({
+        ...attack,
+        actionLabel: `${attack.actionLabel} (double hit)`,
+        staminaCost: 0,
+        manaCost: 0,
+        hit: true,
+        ...landHit(target, defence),
       });
     }
-
-    entries.push({ ...baseEntry, hit: true, crit, damageRoll: rawDmg, totalDamage: damage });
   }
 
   s.damageDealt = totalDamageDealt;

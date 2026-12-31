@@ -3,11 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./inventoryService', () => ({
   getInventoryState: vi.fn().mockResolvedValue({ usedSlots: 5, capacity: 30, availableSlots: 25 }),
 }));
+vi.mock('./gameNumbersService', async () => {
+  const { ORIGINAL_GAME_NUMBERS } = await vi.importActual<typeof import('@pocketrealm/shared')>('@pocketrealm/shared');
+  return { getGameNumbers: vi.fn().mockResolvedValue(ORIGINAL_GAME_NUMBERS) };
+});
 
 import { mockPrisma } from '../__test__/setup';
 import { EXPEDITION_SHOP_ITEMS } from '@pocketrealm/shared/constants/expeditionDefinitions';
-import { EXPEDITION_CONSTANTS } from '@pocketrealm/shared';
+import { EXPEDITION_CONSTANTS, ORIGINAL_GAME_NUMBERS, getExpeditionSetBonusTexts } from '@pocketrealm/shared';
 import { getExpeditionShop, purchaseShopItem } from './expeditionShopService';
+import { getGameNumbers } from './gameNumbersService';
 import { getInventoryState } from './inventoryService';
 
 describe('getExpeditionShop', () => {
@@ -29,7 +34,20 @@ describe('getExpeditionShop', () => {
 
     expect(shop.tokens).toBe(42);
     expect(shop.items).toHaveLength(15);
-    expect(shop.items).toEqual(EXPEDITION_SHOP_ITEMS.map((item, index) => ({ ...item, stats: { armor: index + 1 } })));
+    expect(shop.items).toEqual(EXPEDITION_SHOP_ITEMS.map((item, index) => ({
+      ...item, ...getExpeditionSetBonusTexts(item.setId, ORIGINAL_GAME_NUMBERS), stats: { armor: index + 1 },
+    })));
+  });
+
+  it('names the set bonus that counts now', async () => {
+    vi.mocked(getGameNumbers).mockResolvedValueOnce({
+      ...ORIGINAL_GAME_NUMBERS,
+      'EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT': 20,
+    });
+
+    const shop = await getExpeditionShop('p1');
+
+    expect(shop.items[0]).toMatchObject({ setId: 'vanguard', setBonus2pc: '+20% max HP' });
   });
 
   it("prefers the templates of the player's season", async () => {

@@ -50,6 +50,12 @@ vi.mock('./equipmentService', () => ({
     magicDefence: 5, health: 50, dodge: 5, accuracy: 5,
     critChance: 0.05, critDamage: 1.5, speed: 5,
   }),
+  getWornSetIds: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('./expeditionCombatCache', () => ({
+  snapshotCombatData: vi.fn(),
+  getCombatSnapshot: vi.fn().mockResolvedValue(null),
+  clearRoomSnapshots: vi.fn(),
 }));
 vi.mock('./attributesService', () => ({
   getPlayerProgressionState: vi.fn().mockResolvedValue({
@@ -151,6 +157,8 @@ import {
 } from './expeditionService';
 import { resolveDueExpeditionStep } from './expeditionRoundService';
 import { spendPlayerTurnsTx } from './turnBankService';
+import { getWornSetIds } from './equipmentService';
+import { getCombatSnapshot, snapshotCombatData } from './expeditionCombatCache';
 import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
@@ -395,6 +403,7 @@ describe('expeditionService', () => {
       });
       mockPrisma.guildExpeditionMember.findUnique.mockResolvedValue(null);
       mockPrisma.guildExpeditionMember.create.mockResolvedValue(makeMemberRow());
+      vi.mocked(getWornSetIds).mockResolvedValueOnce(['vanguard', 'vanguard']);
 
       const result = await signUpForExpedition(EXPEDITION_ID, PLAYER_ID);
 
@@ -405,6 +414,9 @@ describe('expeditionService', () => {
           data: expect.objectContaining({
             expeditionId: EXPEDITION_ID,
             playerId: PLAYER_ID,
+            // 175, and 10% more for two pieces of Vanguard
+            currentHp: 192,
+            maxHp: 192,
           }),
         }),
       );
@@ -902,22 +914,22 @@ describe('expeditionService', () => {
   // =========================================================================
 
   describe('resolveExpeditionRound', () => {
-    it('resolves a round and updates member HP', async () => {
-      const fullRoomDefs = [
-        {
-          roomIndex: 0, roomType: 'trash',
-          mobs: [{
-            id: 'mob-0-0', mobTemplateId: 'tmpl-1', name: 'Goblin', prefix: null,
-            hp: 100, maxHp: 100,
-            stats: { hp: 100, maxHp: 100, attack: 10, accuracy: 10, defence: 5, magicDefence: 3, dodge: 2, evasion: 0, damageMin: 5, damageMax: 10, speed: 0, damageType: 'physical' },
-            actionTemplate: [{ actionId: 'boss_physical_attack', targetMode: 'single_target' }],
-            activeEffects: [],
-          }],
-        },
-        { roomIndex: 1, roomType: 'elite', mobs: [] },
-        { roomIndex: 2, roomType: 'final_boss', mobs: [] },
-      ];
+    const fullRoomDefs = [
+      {
+        roomIndex: 0, roomType: 'trash',
+        mobs: [{
+          id: 'mob-0-0', mobTemplateId: 'tmpl-1', name: 'Goblin', prefix: null,
+          hp: 100, maxHp: 100,
+          stats: { hp: 100, maxHp: 100, attack: 10, accuracy: 10, defence: 5, magicDefence: 3, dodge: 2, evasion: 0, damageMin: 5, damageMax: 10, speed: 0, damageType: 'physical' },
+          actionTemplate: [{ actionId: 'boss_physical_attack', targetMode: 'single_target' }],
+          activeEffects: [],
+        }],
+      },
+      { roomIndex: 1, roomType: 'elite', mobs: [] },
+      { roomIndex: 2, roomType: 'final_boss', mobs: [] },
+    ];
 
+    it('resolves a round and updates member HP', async () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({
           guild: { seasonId: SEASON_ID },
@@ -963,6 +975,94 @@ describe('expeditionService', () => {
         }),
       );
     });
+
+    describe('with pieces of raid sets', () => {
+      const noBonuses = { counterTaunts: false, doubleHitPercent: 0, healSplashPercent: 0 };
+
+      /** Resolves a round for somebody who wears these pieces or nothing, and returns who fought. */
+      const fightRound = async (roundNumber: number, worn?: string[], member: Record<string, unknown> = {}) => {
+        mockPrisma.guildExpedition.findUnique.mockResolvedValue(
+          makeExpeditionRow({ status: 'in_progress', roundNumber, roomDefinitions: fullRoomDefs, members: [makeMemberRow(member)] }),
+        );
+        mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 1 });
+        mockPrisma.guildExpeditionMember.updateMany.mockResolvedValue({ count: 1 });
+        if (worn) vi.mocked(getWornSetIds).mockResolvedValueOnce(worn);
+
+        await resolveExpeditionRound(EXPEDITION_ID, null);
+
+        return vi.mocked(resolveRaidRound).mock.lastCall![0].participants[0];
+      };
+
+      it.each([
+        { worn: [], maxHp: 175, critChance: 0.05, manaRegenPerRound: 3 },
+        { worn: ['vanguard', 'vanguard', 'sharpshooter', 'sharpshooter'], maxHp: 192, critChance: 0.15, manaRegenPerRound: 3 },
+        { worn: ['arcanist', 'arcanist', 'vanguard'], maxHp: 175, critChance: 0.05, manaRegenPerRound: 3.45 },
+        { worn: Array(4).fill('vanguard'), maxHp: 192, critChance: 0.05, manaRegenPerRound: 3, counterTaunts: true },
+        { worn: Array(4).fill('sharpshooter'), maxHp: 175, critChance: 0.15, manaRegenPerRound: 3, doubleHitPercent: 15 },
+        { worn: Array(4).fill('arcanist'), maxHp: 175, critChance: 0.05, manaRegenPerRound: 3.45, healSplashPercent: 30 },
+      ])('sends $worn into the fight', async ({ worn, maxHp, critChance, manaRegenPerRound, ...bonuses }) => {
+        const fighter = await fightRound(0, worn);
+
+        expect(fighter).toMatchObject({
+          maxHp,
+          stats: { maxHp, critChance: expect.closeTo(critChance) },
+          manaRegenPerRound: expect.closeTo(manaRegenPerRound),
+          setBonuses: { ...noBonuses, ...bonuses },
+        });
+      });
+
+      it('keeps the bonuses of the first round for the whole room', async () => {
+        const first = await fightRound(0, Array(4).fill('arcanist'));
+        const [, , , snapshot] = vi.mocked(snapshotCombatData).mock.lastCall!;
+        vi.mocked(getCombatSnapshot).mockResolvedValueOnce(snapshot);
+
+        expect(await fightRound(1)).toEqual(first);
+      });
+
+      it('looks at the gear again when the kept bonuses are gone', async () => {
+        expect(await fightRound(1, Array(4).fill('arcanist'))).toMatchObject({ setBonuses: { ...noBonuses, healSplashPercent: 30 } });
+      });
+
+      it.each([
+        { change: 'came off', worn: [], signedUp: { currentHp: 190, maxHp: 192 }, fighter: { hp: 175, maxHp: 175 } },
+        { change: 'stayed on', worn: ['vanguard', 'vanguard'], signedUp: { currentHp: 190, maxHp: 192 }, fighter: { hp: 190, maxHp: 192 } },
+        { change: 'was put on', worn: ['vanguard', 'vanguard'], signedUp: { currentHp: 175, maxHp: 175 }, fighter: { hp: 175, maxHp: 192 } },
+      ])('fights and rests with the maximum of the room when Vanguard $change after signup', async ({ worn, signedUp, fighter }) => {
+        expect(await fightRound(0, worn, signedUp)).toMatchObject(fighter);
+
+        expect(mockPrisma.guildExpeditionMember.updateMany).toHaveBeenCalledExactlyOnceWith({
+          where: { expeditionId: EXPEDITION_ID, playerId: PLAYER_ID },
+          data: expect.objectContaining({ maxHp: fighter.maxHp }),
+        });
+      });
+
+      it('saves the maximum of each member', async () => {
+        const playerIds = [PLAYER_ID, 'player-2'];
+        mockPrisma.guildExpedition.findUnique.mockResolvedValue(
+          makeExpeditionRow({
+            status: 'in_progress',
+            roomDefinitions: fullRoomDefs,
+            members: playerIds.map((playerId) => makeMemberRow({ id: `member of ${playerId}`, playerId })),
+          }),
+        );
+        mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 1 });
+        vi.mocked(getWornSetIds).mockResolvedValueOnce([]).mockResolvedValueOnce(['vanguard', 'vanguard']);
+        const round = resolveRaidRound({} as Parameters<typeof resolveRaidRound>[0]);
+        vi.mocked(resolveRaidRound).mockReturnValueOnce({
+          ...round,
+          participantResults: playerIds.map((playerId) => ({ ...round.participantResults[0], playerId })),
+        });
+
+        await resolveExpeditionRound(EXPEDITION_ID, null);
+
+        for (const [playerId, maxHp] of [[PLAYER_ID, 175], ['player-2', 192]]) {
+          expect(mockPrisma.guildExpeditionMember.updateMany).toHaveBeenCalledWith({
+            where: { expeditionId: EXPEDITION_ID, playerId },
+            data: expect.objectContaining({ maxHp }),
+          });
+        }
+      });
+    });
   });
 
   // =========================================================================
@@ -1003,6 +1103,25 @@ describe('expeditionService', () => {
           data: { xp: { increment: 25 } },
         }),
       );
+    });
+
+    it('lets each member rest up to their own maximum HP', async () => {
+      const members = [
+        makeMemberRow({ currentHp: 170, maxHp: 175 }),
+        makeMemberRow({ id: 'mem-2', playerId: 'player-2', currentHp: 100, maxHp: 192 }),
+      ];
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(makeExpeditionRow({ status: 'in_progress', members }));
+      mockPrisma.guildExpeditionMember.findMany.mockResolvedValue(members);
+
+      await handleRoomCleared(EXPEDITION_ID);
+
+      // A rest gives back 20% of the maximum
+      for (const [id, currentHp] of [['mem-1', 175], ['mem-2', 138]]) {
+        expect(mockPrisma.guildExpeditionMember.update).toHaveBeenCalledWith({
+          where: { id },
+          data: expect.objectContaining({ currentHp }),
+        });
+      }
     });
   });
 
@@ -1114,6 +1233,7 @@ describe('expeditionService', () => {
       );
       const updatedMember = makeMemberRow({ isKnockedOut: false, currentHp: 37 });
       mockPrisma.guildExpeditionMember.update.mockResolvedValue(updatedMember);
+      vi.mocked(getWornSetIds).mockResolvedValueOnce(['vanguard', 'vanguard']);
 
       const result = await recoverFromKO(EXPEDITION_ID, PLAYER_ID);
 
@@ -1124,14 +1244,15 @@ describe('expeditionService', () => {
         PLAYER_ID,
         500, // KO_RECOVERY_TURN_COST
       );
-      // HP restored to 30% of maxHp and KO flag cleared
+      // HP restored to 30% of maxHp (192 with the bonus of two pieces of Vanguard) and KO flag cleared
       expect(mockPrisma.guildExpeditionMember.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { expeditionId_playerId: { expeditionId: EXPEDITION_ID, playerId: PLAYER_ID } },
-          data: expect.objectContaining({
+          data: {
             isKnockedOut: false,
-            currentHp: expect.any(Number),
-          }),
+            currentHp: 57,
+            maxHp: 192,
+          },
         }),
       );
     });
@@ -1246,6 +1367,7 @@ describe('expeditionService', () => {
       mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.guild.update.mockResolvedValue({});
       mockPrisma.guildLog.create.mockResolvedValue({});
+      vi.mocked(getWornSetIds).mockResolvedValueOnce(Array(4).fill('vanguard'));
 
       const result = await autoResolveRoom(EXPEDITION_ID);
 
@@ -1253,9 +1375,14 @@ describe('expeditionService', () => {
       expect(result.roundsResolved).toBe(1);
       expect(result.roundLogs).toHaveLength(1);
       const seasonMob = expect.objectContaining({ hp: 4321, maxHp: 4321 });
+      const vanguard = expect.objectContaining({ maxHp: 192, setBonuses: expect.objectContaining({ counterTaunts: true }) });
       expect(resolveRaidRound).toHaveBeenCalledWith(
-        expect.objectContaining({ summonPool: [seasonMob, seasonMob] }),
+        expect.objectContaining({ participants: [vanguard], summonPool: [seasonMob, seasonMob] }),
       );
+      expect(mockPrisma.guildExpeditionMember.updateMany).toHaveBeenNthCalledWith(1, {
+        where: { expeditionId: EXPEDITION_ID, playerId: PLAYER_ID },
+        data: expect.objectContaining({ currentHp: 95, maxHp: 192 }),
+      });
       // Bonus tokens: base 5 * tier_mult 1 * 0.25 = 1
       expect(result.tokensAwarded).toBe(6); // 5 base + 1 bonus
 

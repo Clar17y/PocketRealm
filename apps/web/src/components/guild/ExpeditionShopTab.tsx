@@ -92,7 +92,7 @@ export function ExpeditionShopTab({ onPurchased }: ExpeditionShopTabProps) {
           </span>
         </div>
         <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
-          Spend tokens earned from expeditions on powerful set gear. The set bonuses are not active yet.
+          Spend tokens earned from expeditions on powerful set gear. The set bonuses count in expeditions only.
         </p>
       </PixelCard>
 

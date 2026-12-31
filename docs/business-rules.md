@@ -336,9 +336,17 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 ### Economy
 - Token currency (`expeditionTokens`); awarded per room (flat, type-based, tier-multiplied)
 - Completion bonus = 100% of total room token value
-- Expedition shop (in a town): 15 soulbound epic items in three sets. Each has the stats of the item template with its name. The set bonuses are only shown, they have no effect yet
+- Expedition shop (in a town): 15 soulbound epic items in three sets. Each has the stats of the item template with its name
 - Loot per room weighted by contribution (damage + healing); loot multiplier varies by room type (1x–3x)
 - Guild XP: 25 per room cleared, 100 bonus on completion
+
+### Set Bonuses
+- Two and four worn pieces of a raid set (`item_templates.set_id`) give a bonus in expeditions, but not in any other fight. A broken piece does not count
+- The percentages below are the original ones; the `game_numbers` table can change them (`EXPEDITION_SET_CONSTANTS`)
+- Vanguard: 2 pieces +10% max HP, at signup, KO recovery and in every room; 4 pieces: Counter also adds the threat and the taunt timer of Taunt
+- Sharpshooter: 2 pieces +10% crit chance; 4 pieces: a hit that a mob survives has a 15% chance to land a second time, with own damage and crit rolls, but without a hit roll, a cost or a second effect
+- Arcanist: 2 pieces +15% mana regen per round. A round of the timer keeps whole points of mana, rounded down, so this is usually 1 or 2 more points, and none at a few low levels; 4 pieces: 30% of a Minor Heal or Heal Ally also reaches the wounded member with the lowest HP, except the one it was cast on. It counts as healing and threat of the healer
+- Like all equipment stats, the bonuses are locked for a room when its first round begins. The max HP of that moment also counts for the rest after the room, and nobody enters a room with more HP than that. If Redis loses the locked stats during a room, each later round of it uses the gear of that moment
 
 ### Cooldowns
 - Weekly cooldown per tier (7 days from completion)

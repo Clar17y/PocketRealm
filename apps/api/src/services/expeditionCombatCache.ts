@@ -1,11 +1,11 @@
 import { redis } from '../redis';
 import type { EquipmentStats } from './equipmentService';
 import type { AttackSkill } from './combatStatsService';
-import type { PerActionScaling, PlayerAttributes } from '@pocketrealm/shared';
+import type { PerActionScaling, PlayerAttributes, RaidParticipant } from '@pocketrealm/shared';
 import type { PlayerGuildModifiers } from './guildUpgradeService';
 
 /**
- * Snapshot of equipment/stat data locked at room start.
+ * Snapshot of equipment/stat data locked at room start. Crit chance, HP and mana regen include the set bonuses.
  * Excludes playerTemplate, unlockedActions, and potionPool — those are
  * re-fetched each round so players can switch templates mid-room.
  */
@@ -21,6 +21,8 @@ export interface ExpeditionCombatSnapshot {
   staminaRegenPerRound: number;
   maxMana: number;
   manaRegenPerRound: number;
+  /** Missing in snapshots of older versions. */
+  setBonuses?: RaidParticipant['setBonuses'];
 }
 
 /** TTL matches expedition timeout (2h) — snapshots self-expire if expedition abandoned. */

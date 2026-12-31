@@ -4,7 +4,9 @@ import type {
   BossActiveEffect,
   CombatTemplateSlotData,
   ExhaustedActionReason,
+  RaidParticipant,
 } from '@pocketrealm/shared';
+import { percentOf } from '@pocketrealm/shared';
 import { resolveAction } from './actionResolver';
 import {
   addHealThreat,
@@ -28,6 +30,7 @@ export interface CombatParticipantInput {
   healTargetPlayerId?: string | null;
   /** Active effects on this participant — used for condition evaluation in template slots. */
   activeEffects?: readonly BossActiveEffect[];
+  setBonuses?: RaidParticipant['setBonuses'];
 }
 
 /** Minimal per-round mutable state used by all three helpers. */
@@ -45,6 +48,8 @@ export interface CombatParticipantState {
   intendedActionDef?: ActionDefinition | null;
   exhaustedReason?: ExhaustedActionReason | null;
   healTargetPlayerId?: string | null;
+  /** What a second member got from a heal. healingDone includes it. */
+  healSplash?: { targetPlayerId: string; amount: number };
   alternateActionDef?: ActionDefinition | null;
   costPaid?: boolean;
 }
@@ -122,7 +127,7 @@ export function resolveParticipantActions(
 
 /**
  * Process heal_self and heal_ally for all alive participants.
- * Mutates `pState[i].hp` and `.healingDone` in place.
+ * Mutates `pState` (HP, healing done, heal target, splash) and the threat table in place.
  */
 export function resolveSupportiveActions(
   participants: CombatParticipantInput[],
@@ -130,6 +135,23 @@ export function resolveSupportiveActions(
   threatTable: ThreatEntry[],
 ): void {
   const alivePlayerIds = new Set(pState.filter(s => s.hp > 0).map(s => s.playerId));
+
+  // Arcanist set: a part of a heal also reaches the wounded member with the lowest HP, except the one it was cast on
+  const splashHeal = (healerIndex: number, healedPlayerId: string, healAmount: number) => {
+    const amount = percentOf(healAmount, participants[healerIndex].setBonuses?.healSplashPercent ?? 0);
+    const wounded = pState
+      .map((state, index) => ({ state, missingHp: participants[index].maxHp - state.hp }))
+      .filter(({ state, missingHp }) => state.hp > 0 && missingHp > 0 && state.playerId !== healedPlayerId);
+    if (amount <= 0 || wounded.length === 0) return;
+
+    const target = wounded.reduce((lowest, w) => w.state.hp < lowest.state.hp ? w : lowest);
+    const actualHeal = Math.min(amount, target.missingHp);
+    const healer = pState[healerIndex];
+    target.state.hp += actualHeal;
+    healer.healingDone += actualHeal;
+    healer.healSplash = { targetPlayerId: target.state.playerId, amount: actualHeal };
+    addHealThreat(threatTable, healer.playerId, actualHeal);
+  };
 
   for (let i = 0; i < participants.length; i++) {
     const p = participants[i];
@@ -145,6 +167,7 @@ export function resolveSupportiveActions(
       s.hp += actualHeal;
       s.healingDone = actualHeal;
       addHealThreat(threatTable, s.playerId, actualHeal);
+      splashHeal(i, s.playerId, healAmount);
     }
 
     // heal_ally — use manual target if set, else lowest HP player
@@ -175,6 +198,7 @@ export function resolveSupportiveActions(
         s.healingDone = actualHeal;
         s.healTargetPlayerId = targetId;
         addHealThreat(threatTable, s.playerId, actualHeal);
+        splashHeal(i, targetState.playerId, healAmount);
       }
     }
   }

@@ -17,7 +17,7 @@ import type {
   CombatPotion,
   PotionConsumed,
 } from '@pocketrealm/shared';
-import { COMBAT_CONSTANTS, COMBAT_ACTION_CONSTANTS, mobDisplayName } from '@pocketrealm/shared';
+import { BOSS_ENCOUNTER_CONSTANTS, COMBAT_CONSTANTS, COMBAT_ACTION_CONSTANTS, mobDisplayName } from '@pocketrealm/shared';
 import type { CombatParticipantState } from './combatHelpers';
 import {
   resolveParticipantActions,
@@ -35,6 +35,7 @@ import type { CombatMode } from '@pocketrealm/shared';
 import {
   checkPhaseTransition,
   actionLabel,
+  getHealingEntries,
   resolvePlayerOffensive,
 } from './raidPlayerPhase';
 import type { OffensiveAttackContext } from './raidPlayerPhase';
@@ -148,10 +149,16 @@ export function resolveRaidRound(
     logPlayerAttacks.push(exhaustedEntry);
   }
 
-  for (const s of pState) {
+  for (let i = 0; i < pState.length; i++) {
+    const s = pState[i];
     if (s.hp <= 0) continue;
-    if (s.actionDef?.tauntDuration && s.actionDef.tauntDuration > 0) {
-      applyTaunt(input.threatTable, s.playerId, s.actionDef.tauntDuration);
+    // Vanguard set: Counter works like Taunt, too
+    const isTauntingCounter = s.actionId === 'counter' && input.participants[i].setBonuses?.counterTaunts;
+    const tauntDuration = isTauntingCounter
+      ? BOSS_ENCOUNTER_CONSTANTS.TAUNT_DEFAULT_DURATION
+      : s.actionDef?.tauntDuration ?? 0;
+    if (tauntDuration > 0) {
+      applyTaunt(input.threatTable, s.playerId, tauntDuration);
     }
   }
 
@@ -208,24 +215,9 @@ export function resolveRaidRound(
   // --- Step 5: Player supportive phase ---
   resolveSupportiveActions(input.participants, pState, input.threatTable);
 
-  for (let i = 0; i < pState.length; i++) {
-    const s = pState[i];
-    const def = s.actionDef;
-    if (!def || def.category !== 'supportive') continue;
-    if (s.healingDone <= 0) continue;
-
-    const healTargetId = (def.actionType === 'heal_ally' && s.healTargetPlayerId)
-      ? s.healTargetPlayerId
-      : s.playerId;
-
-    logHealing.push({
-      playerId: s.playerId,
-      username: getUsername(s.playerId),
-      actionLabel: actionLabel(s.actionId, playerActionDefs),
-      amountHealed: s.healingDone,
-      targetPlayerId: healTargetId,
-      targetUsername: getUsername(healTargetId),
-    });
+  for (const s of pState) {
+    if (s.actionDef?.category !== 'supportive') continue;
+    logHealing.push(...getHealingEntries(s, s.actionDef, playerActionDefs, getUsername));
   }
 
   // --- Step 5a: Player buff actions (self-buff + group rally) ---

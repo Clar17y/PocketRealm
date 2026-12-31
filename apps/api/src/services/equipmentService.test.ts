@@ -14,6 +14,7 @@ import { mockPrisma } from '../__test__/setup';
 import {
   isSkillType,
   getEquipmentStats,
+  getWornSetIds,
   equipItem,
   unequipSlot,
 } from './equipmentService';
@@ -133,6 +134,22 @@ describe('getEquipmentStats', () => {
     expect(stats.health).toBe(5);
     expect(stats.attack).toBe(0);
     expect(stats.armor).toBe(0);
+  });
+});
+
+describe('getWornSetIds', () => {
+  it('names the set of each worn piece that is not broken', async () => {
+    const makePiece = (setId: string | null, currentDurability: number | null) => (
+      { item: { currentDurability, template: { setId, maxDurability: 140 } } }
+    );
+    mockPrisma.playerEquipment.findMany.mockResolvedValue([
+      makePiece('vanguard', 140), makePiece('vanguard', null), makePiece('arcanist', 0), makePiece(null, 1), { item: null },
+    ]);
+
+    expect(await getWornSetIds('p1')).toEqual(['vanguard', 'vanguard', null]);
+    expect(mockPrisma.playerEquipment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { playerId: 'p1', itemId: { not: null } } }),
+    );
   });
 });
 
