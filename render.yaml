@@ -6,7 +6,7 @@ services:
     runtime: docker
     repo: https://github.com/Clar17y/PocketRealm-Rattle
     branch: main
-    rootDir: realm/online/hosting/render
+    rootDir: online/hosting/render
     region: frankfurt
     plan: 0.5c-512mb
     autoDeployTrigger: 'off'
