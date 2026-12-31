@@ -1,5 +1,12 @@
-/** Resolve the API base URL, handling localhost-to-LAN rewriting for remote clients. */
+import { findBackend } from './backends';
+
+/** Resolve the API base URL: the backend of this hostname, or the configured one with localhost-to-LAN rewriting. */
 export function resolveUrl(): string {
+  if (typeof window !== 'undefined') {
+    const backendUrl = findBackend(window.location.hostname)?.apiUrl;
+    if (backendUrl) return backendUrl;
+  }
+
   const configured = process.env.NEXT_PUBLIC_API_URL;
   if (!configured) {
     if (typeof window !== 'undefined') {

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { login } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { useIsHydrated } from '@/hooks/useIsHydrated';
+import { BackendSwitch } from '@/components/BackendSwitch';
 import { PixelButton } from '@/components/PixelButton';
 import { RELOGIN_MESSAGE_KEY } from './reloginMessage';
 
@@ -68,9 +69,12 @@ export default function LoginPage() {
       <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-[var(--rpg-background)]" />
 
       <div className="relative z-10 w-full max-w-sm bg-[var(--rpg-surface)]/90 border border-[var(--rpg-border)] rounded-xl p-6 md:p-8 backdrop-blur-sm rpg-card-texture">
-        <h1 className="text-2xl font-bold font-almendra text-[var(--rpg-gold)] text-center mb-6 rpg-gold-text-glow">
-          Welcome Back
-        </h1>
+        <div className="mb-6 flex flex-col items-center">
+          <h1 className="text-2xl font-bold font-almendra text-[var(--rpg-gold)] text-center rpg-gold-text-glow">
+            Welcome Back
+          </h1>
+          <BackendSwitch />
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" autoComplete="on">
           <div className="flex flex-col gap-1">

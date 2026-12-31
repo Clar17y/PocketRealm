@@ -28,6 +28,10 @@ vi.mock('@/lib/api', () => ({
   login: vi.fn(),
 }));
 
+vi.mock('@/components/BackendSwitch', () => ({
+  BackendSwitch: () => 'Backend switch',
+}));
+
 import LoginPage from './page';
 
 afterEach(() => {
@@ -44,6 +48,12 @@ describe('LoginPage', () => {
     expect(html).not.toContain('disabled=""');
     expect(html).toContain('id="email"');
     expect(html).toContain('id="password"');
+  });
+
+  it('shows the backend switch', () => {
+    render(React.createElement(LoginPage));
+
+    expect(screen.getByText('Backend switch')).toBeTruthy();
   });
 
   it('shows and clears the relogin success message after a forced password reset logout', () => {

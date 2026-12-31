@@ -1,0 +1,91 @@
+# The other backends at Render, see docs/reference/deployment.md. The API is the service `PocketRealm`. This file
+# doesn't manage it, but copies its secrets to the others at each sync.
+services:
+  - type: web
+    name: pocketrealm-rattle
+    runtime: docker
+    repo: https://github.com/Clar17y/PocketRealm-Rattle
+    branch: main
+    rootDir: online/hosting/render
+    region: frankfurt
+    plan: 0.5c-512mb
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health/live
+    domains:
+      - api-rattle.pocketrealm.gg
+    envVars:
+      - key: CORS_ORIGINS
+        value: https://rattle.pocketrealm.gg
+      - key: APP_URL
+        value: https://rattle.pocketrealm.gg
+      - &production
+        key: NODE_ENV
+        value: production
+      - &host
+        key: HOST
+        value: 0.0.0.0
+      - &proxies # Render puts this many addresses into X-Forwarded-For, and one more on its free plan.
+        key: TRUST_PROXY
+        value: 2
+      - &shared
+        key: SHARED_WORLD
+        value: 1
+      - &database # The direct address. These servers can't use the pooler.
+        key: DATABASE_URL
+        fromService: { type: web, name: PocketRealm, envVarKey: DIRECT_DATABASE_URL }
+      - &redis
+        key: REDIS_URL
+        fromService: { type: web, name: PocketRealm, envVarKey: REDIS_URL }
+      - &sessions
+        key: JWT_SECRET
+        fromService: { type: web, name: PocketRealm, envVarKey: JWT_SECRET }
+      - &mail
+        key: RESEND_API_KEY
+        fromService: { type: web, name: PocketRealm, envVarKey: RESEND_API_KEY }
+      - &sender
+        key: EMAIL_FROM
+        fromService: { type: web, name: PocketRealm, envVarKey: EMAIL_FROM }
+      - &push-public
+        key: VAPID_PUBLIC_KEY
+        fromService: { type: web, name: PocketRealm, envVarKey: VAPID_PUBLIC_KEY }
+      - &push-private
+        key: VAPID_PRIVATE_KEY
+        fromService: { type: web, name: PocketRealm, envVarKey: VAPID_PRIVATE_KEY }
+      - &push-contact
+        key: VAPID_SUBJECT
+        fromService: { type: web, name: PocketRealm, envVarKey: VAPID_SUBJECT }
+      - &tickets
+        key: DISCORD_SUPPORT_TRIAGE_WEBHOOK_URL
+        fromService: { type: web, name: PocketRealm, envVarKey: DISCORD_SUPPORT_TRIAGE_WEBHOOK_URL }
+
+  - type: web
+    name: pocketrealm-blood
+    runtime: docker
+    repo: https://github.com/Clar17y/pocketrealm-blood
+    branch: main
+    region: frankfurt
+    plan: 0.5c-512mb
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health/live
+    domains:
+      - api-blood.pocketrealm.gg
+    envVars:
+      - key: CORS_ORIGINS
+        value: https://blood.pocketrealm.gg
+      - key: APP_URL
+        value: https://blood.pocketrealm.gg
+      - key: ALLOW_UNBOUND_DATABASE # Blood's packages lack the channel binding that Neon's address asks for.
+        value: 1
+      - *production
+      - *host
+      - *proxies
+      - *shared
+      - *database
+      - *redis
+      - *sessions
+      - *mail
+      - *sender
+      - *push-public
+      - *push-private
+      - *push-contact
+      - *tickets
