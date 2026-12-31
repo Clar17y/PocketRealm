@@ -9,6 +9,7 @@ import { ActivityLockBanner } from '@/components/common/ActivityLockBanner';
 import { ResourceStatusBar } from '../common/ResourceStatusBar';
 import { LowHpWarningDialog } from '../common/LowHpWarningDialog';
 import { Info, Loader2, Mountain, Play } from 'lucide-react';
+import { cumulativeProbability, getExplorationRates } from '@pocketrealm/game-engine';
 import { EXPLORATION_CONSTANTS, EXPLORATION_TRACKING_CONSTANTS, HP_CONSTANTS, RESOURCE_PROSPECTING_CONSTANTS, getUnlockedTiers, getTierName } from '@pocketrealm/shared';
 import { effectiveTurns as calcEffectiveTurns } from '@/lib/taxCalc';
 import { XpRateBadge } from '@/components/common/XpRateBadge';
@@ -151,31 +152,24 @@ export function Exploration({ currentZone, explorationProgress, trackableMobFami
   ];
 
   const calculateProbabilities = (turns: number) => {
-    const trackedResultRateMultiplier = activeTrackingFamilyId
-      ? EXPLORATION_TRACKING_CONSTANTS.RESULT_RATE_MULTIPLIER
-      : 1;
-    const prospectingSiteMultiplier = activeProspectingResourceNodeId
-      ? RESOURCE_PROSPECTING_CONSTANTS.ENCOUNTER_SITE_RATE_MULTIPLIER
-      : 1;
-    const prospectingResourceMultiplier = activeProspectingResourceNodeId
-      ? RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER
-      : 1;
-    const expectedAmbushes = turns
-      * gameNumbers['EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN']
-      * trackedResultRateMultiplier;
-    const expectedSites = turns
-      * gameNumbers['EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN']
-      * trackedResultRateMultiplier
-      * prospectingSiteMultiplier;
-    const expectedResources = turns
-      * gameNumbers['EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE']
-      * prospectingResourceMultiplier;
-    // Cumulative probability of at least one hidden cache: 1 - (1 - p)^n
-    const hiddenCacheChance = Math.min(
-      Math.round((1 - Math.pow(1 - gameNumbers['EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE'], turns)) * 100),
-      99
-    );
-    return { expectedAmbushes, expectedSites, expectedResources, hiddenCacheChance };
+    const rates = getExplorationRates(gameNumbers, {
+      spawnRateMultiplier: activeTrackingFamilyId
+        ? EXPLORATION_TRACKING_CONSTANTS.RESULT_RATE_MULTIPLIER
+        : 1,
+      encounterSiteRateMultiplier: activeProspectingResourceNodeId
+        ? RESOURCE_PROSPECTING_CONSTANTS.ENCOUNTER_SITE_RATE_MULTIPLIER
+        : 1,
+      resourceNodeRateMultiplier: activeProspectingResourceNodeId
+        ? RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER
+        : 1,
+    });
+    return {
+      expectedAmbushes: turns * rates.ambush,
+      expectedSites: turns * rates.encounterSite,
+      expectedResources: turns * rates.resourceNode,
+      // At least one hidden cache
+      hiddenCacheChance: Math.min(Math.round(cumulativeProbability(rates.hiddenCache, turns) * 100), 99),
+    };
   };
 
   const effective = calcEffectiveTurns(turnInvestment[0], guildTaxRate);

@@ -32,7 +32,7 @@ export interface ExplorationRateOptions {
 }
 
 /** Chances per turn from the shared table, with the multipliers of this trip. */
-function getExplorationRates(
+export function getExplorationRates(
   numbers: GameNumbers,
   {
     spawnRateMultiplier = 1,
