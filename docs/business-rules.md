@@ -94,9 +94,9 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 
 - **Armor**: requires `characterLevel >= item.requiredLevel`
 - **Weapons**: requires matching skill level >= `item.requiredLevel` for the weapon's `requiredSkill`
-- **Attributes**: gear can also require points, `Math.floor(item.requiredLevel * X)`, where X comes from the `game_numbers` table and is 0 at first
-  - Armor uses `ARMOR_ATTRIBUTE_PER_LEVEL`: heavy needs strength, medium dexterity, light intelligence. Shields and jewelry need none
-  - Weapons use `WEAPON_ATTRIBUTE_PER_LEVEL`: melee needs strength, ranged dexterity, magic intelligence
+- **Attributes**: gear also requires points, `Math.floor(item.requiredLevel * X)`, where X comes from the `game_numbers` table
+  - Armor uses `ARMOR_ATTRIBUTE_PER_LEVEL` (0.75): heavy needs strength, medium dexterity, light intelligence. Shields and jewelry need none
+  - Weapons use `WEAPON_ATTRIBUTE_PER_LEVEL` (0.5): melee needs strength, ranged dexterity, magic intelligence
   - Only points in `players.attributes` count, not bonuses from gear
   - Checked when a piece is put on. A changed X or an admin who edits attributes leaves worn gear on
   - An Attribute Reset Scroll takes off every piece that requires points, even into a full backpack
@@ -111,6 +111,7 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 - **Over-encumbrance**: blocks all major actions via `assertCanAct()`
 - **Loot overflow**: if inventory full at loot time, items go to pending loot session; player claims later via `/inventory/loot/claim`
 - **Stash**: separate storage with own capacity; deposit/withdraw including batch operations
+- **Gear drops**: every ordinary mob can drop five pieces for its own level: heavy, medium and light armor, a weapon and jewelry. Each has a chance of 0.08% per win. Rare gear, whose recipes are advanced or soulbound, isn't among them
 
 ## Skill & XP Rules
 
@@ -318,7 +319,7 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 ### Lifecycle
 - Officers/leaders launch expedition (tier 1–3), deducts treasury cost
 - 10-minute signup window; guild members spend 300 turns to join
-- Level requirements: tier 1 = 10, tier 2 = 16, tier 3 = 23 unless the `game_numbers` table says otherwise, checked at signup; min players: 5/8/12
+- Level requirements: tier 1 = 15, tier 2 = 16, tier 3 = 23 unless the `game_numbers` table says otherwise, checked at signup; min players: 5/5/5
 - Officers can force-start early
 - Room-by-room dungeon: 5/6/8 rooms by tier; types: `trash`, `elite`, `mini_boss`, `event`, `final_boss`
 - Rounds resolve on background timer (2–3 min intervals by room type)
