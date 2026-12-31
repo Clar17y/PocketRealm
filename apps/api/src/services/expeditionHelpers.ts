@@ -1,11 +1,13 @@
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { prisma } from '@pocketrealm/database';
 import {
-  EXPEDITION_CONSTANTS, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob } from '@pocketrealm/shared';
-import { mobToCombatantStats } from '@pocketrealm/game-engine';
+  EXPEDITION_CONSTANTS, getExpeditionSetBonuses, percentOf, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob, type GameNumbers } from '@pocketrealm/shared';
+import { calculateMaxHp, mobToCombatantStats } from '@pocketrealm/game-engine';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
 import { toMobTemplate } from '../utils/routeHelpers';
 import { validateEnum } from '../utils/validateEnum';
+import { getPlayerProgressionState } from './attributesService';
+import { getEquipmentStats, getWornSetIds } from './equipmentService';
 import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
 
 // ---------------------------------------------------------------------------
@@ -149,6 +151,22 @@ export async function getMembers(expeditionId: string) {
     currentStamina: m.currentStamina,
     currentMana: m.currentMana,
   }));
+}
+
+/** The gear, attributes, set bonuses and maximum HP that a player brings into an expedition. */
+export async function getExpeditionFighter(playerId: string, numbers: GameNumbers) {
+  const [equipmentStats, progression, wornSetIds] = await Promise.all([
+    getEquipmentStats(playerId),
+    getPlayerProgressionState(playerId),
+    getWornSetIds(playerId),
+  ]);
+  const setBonuses = getExpeditionSetBonuses(wornSetIds, numbers);
+  const maxHp = calculateMaxHp({
+    vitalityLevel: progression.attributes.vitality,
+    equipmentHealthBonus: equipmentStats.health,
+  });
+
+  return { equipmentStats, progression, setBonuses, maxHp: maxHp + percentOf(maxHp, setBonuses.maxHpPercent) };
 }
 
 export async function cleanupExpeditionBots(expeditionId: string): Promise<void> {

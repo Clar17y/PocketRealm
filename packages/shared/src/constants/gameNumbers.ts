@@ -1,4 +1,9 @@
-import { EQUIPMENT_CONSTANTS, EXPEDITION_CONSTANTS, EXPLORATION_CONSTANTS } from './gameConstants';
+import {
+  EQUIPMENT_CONSTANTS,
+  EXPEDITION_CONSTANTS,
+  EXPEDITION_SET_CONSTANTS,
+  EXPLORATION_CONSTANTS,
+} from './gameConstants';
 
 interface GameNumberRule {
   /** Counts when the table has no valid value. */
@@ -10,6 +15,7 @@ interface GameNumberRule {
 
 const RAID_LEVEL_RULE = { lowest: 1, highest: 95, whole: true } as const;
 const GEAR_ATTRIBUTE_RULE = { lowest: 0, highest: 1, whole: false } as const;
+const PERCENT_RULE = { lowest: 0, highest: 100, whole: true } as const;
 
 /**
  * Numbers that servers read from the `game_numbers` table while they run, so changing one needs no deploy.
@@ -44,6 +50,26 @@ export const GAME_NUMBER_RULES = {
   'EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL': {
     original: EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL,
     ...GEAR_ATTRIBUTE_RULE,
+  },
+  'EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT': {
+    original: EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT,
+    ...PERCENT_RULE,
+  },
+  'EXPEDITION_SET_CONSTANTS.SHARPSHOOTER_CRIT_CHANCE_PERCENT': {
+    original: EXPEDITION_SET_CONSTANTS.SHARPSHOOTER_CRIT_CHANCE_PERCENT,
+    ...PERCENT_RULE,
+  },
+  'EXPEDITION_SET_CONSTANTS.SHARPSHOOTER_DOUBLE_HIT_PERCENT': {
+    original: EXPEDITION_SET_CONSTANTS.SHARPSHOOTER_DOUBLE_HIT_PERCENT,
+    ...PERCENT_RULE,
+  },
+  'EXPEDITION_SET_CONSTANTS.ARCANIST_MANA_REGEN_PERCENT': {
+    original: EXPEDITION_SET_CONSTANTS.ARCANIST_MANA_REGEN_PERCENT,
+    ...PERCENT_RULE,
+  },
+  'EXPEDITION_SET_CONSTANTS.ARCANIST_HEAL_SPLASH_PERCENT': {
+    original: EXPEDITION_SET_CONSTANTS.ARCANIST_HEAL_SPLASH_PERCENT,
+    ...PERCENT_RULE,
   },
   /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
   STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },

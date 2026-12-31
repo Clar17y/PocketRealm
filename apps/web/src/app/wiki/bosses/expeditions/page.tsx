@@ -4,8 +4,7 @@ import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
-import {
-  EXPEDITION_CONSTANTS } from '@pocketrealm/shared';
+import { EXPEDITION_CONSTANTS, EXPEDITION_SET_CONSTANTS } from '@pocketrealm/shared';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
 
@@ -228,6 +227,50 @@ export default function ExpeditionsPage() {
           throughout each room and prevents mid-fight gear swapping.
         </li>
       </ul>
+
+      <h2>Set Bonuses</h2>
+      <p>
+        The expedition shop sells three sets for tokens. Wearing several pieces
+        of one set gives bonuses in expeditions only. A broken piece does not
+        count.
+      </p>
+      <table className="wiki-table">
+        <thead>
+          <tr>
+            <th>Set</th>
+            <th>{EXPEDITION_SET_CONSTANTS.SMALL_BONUS_PIECES} pieces</th>
+            <th>{EXPEDITION_SET_CONSTANTS.BIG_BONUS_PIECES} pieces, in addition</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Vanguard</td>
+            <td>
+              <GameNumber name="EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT" />% more maximum HP
+            </td>
+            <td>Counter also works like Taunt</td>
+          </tr>
+          <tr>
+            <td>Sharpshooter</td>
+            <td>
+              <GameNumber name="EXPEDITION_SET_CONSTANTS.SHARPSHOOTER_CRIT_CHANCE_PERCENT" />% added to the chance of a critical hit
+            </td>
+            <td>
+              <GameNumber name="EXPEDITION_SET_CONSTANTS.SHARPSHOOTER_DOUBLE_HIT_PERCENT" />% chance that a hit lands twice
+            </td>
+          </tr>
+          <tr>
+            <td>Arcanist</td>
+            <td>
+              <GameNumber name="EXPEDITION_SET_CONSTANTS.ARCANIST_MANA_REGEN_PERCENT" />% more mana back each round
+            </td>
+            <td>
+              <GameNumber name="EXPEDITION_SET_CONSTANTS.ARCANIST_HEAL_SPLASH_PERCENT" />% of a heal also reaches the
+              wounded member with the lowest HP
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
       <h2>Mob Threat-Based Targeting</h2>
       <p>

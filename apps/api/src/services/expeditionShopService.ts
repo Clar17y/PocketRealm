@@ -2,10 +2,12 @@ import { prisma } from '@pocketrealm/database';
 import { EXPEDITION_SHOP_ITEMS } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import {
   EXPEDITION_CONSTANTS,
+  getExpeditionSetBonusTexts,
   type ExpeditionShopItem,
   type ItemStats,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { getGameNumbers } from './gameNumbersService';
 import { getInventoryState } from './inventoryService';
 
 /** The item templates of the shop by name. A season's own template comes before the permanent one, then the smallest id counts. */
@@ -32,11 +34,13 @@ export async function getExpeditionShop(playerId: string): Promise<{ items: Expe
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const templates = await getShopTemplates(player.seasonId);
+  const [templates, numbers] = await Promise.all([getShopTemplates(player.seasonId), getGameNumbers()]);
   // An item without a template cannot be bought.
   const items = EXPEDITION_SHOP_ITEMS.flatMap((item) => {
     const template = templates.get(item.name);
-    return template ? [{ ...item, stats: template.baseStats as ItemStats }] : [];
+    return template
+      ? [{ ...item, ...getExpeditionSetBonusTexts(item.setId, numbers), stats: template.baseStats as ItemStats }]
+      : [];
   });
 
   return { items, tokens: player.expeditionTokens };

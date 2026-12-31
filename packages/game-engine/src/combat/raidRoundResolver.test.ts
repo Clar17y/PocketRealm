@@ -1109,7 +1109,7 @@ describe('resolveRaidRound', () => {
         hp: 40, maxHp: 100,
         template: [{
           actionId: 'normal_attack', sortOrder: 0,
-          condition: { type: 'hp_below', value: 50 },
+          condition: { type: 'resource_below', resource: 'hp', threshold: 50 },
           thenActionId: 'use_hp_potion',
         }],
         availablePotions: [potion],
@@ -1147,7 +1147,7 @@ describe('resolveRaidRound', () => {
         hp: 40, maxHp: 100,
         template: [{
           actionId: 'normal_attack', sortOrder: 0,
-          condition: { type: 'hp_below', value: 50 },
+          condition: { type: 'resource_below', resource: 'hp', threshold: 50 },
           thenActionId: 'use_hp_potion',
         }],
         availablePotions: [], // no potions
@@ -2801,6 +2801,233 @@ describe('resolveRaidRound', () => {
       // No cascade — initial miss stays a miss
       expect(pr.damageDealt).toBe(0);
       expect(pr.hit).toBe(false);
+    });
+  });
+
+  describe('raid set bonuses', () => {
+    const makeSetBonuses = (overrides: Partial<NonNullable<RaidParticipant['setBonuses']>> = {}) => ({
+      counterTaunts: false, doubleHitPercent: 0, healSplashPercent: 0, ...overrides,
+    });
+    const makeRestingMob = (overrides: Partial<ExpeditionMobState> = {}) => makeMob({
+      hp: 500, maxHp: 500,
+      stats: makeStats({ defence: 0, magicDefence: 0, dodge: 0 }),
+      actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
+      ...overrides,
+    });
+
+    /** Answers with the given numbers from 0 to 1 in turn, and writes down what was asked. */
+    const makeScriptedRng = (...answers: number[]) => {
+      const asked: string[] = [];
+      const next = (question: string) => {
+        asked.push(question);
+        const answer = answers.shift();
+        if (answer === undefined) throw new Error(`No answer left for ${asked.join(', ')}`);
+        return answer;
+      };
+      const rng: RaidRoundRng = {
+        rollHitChance: () => next('hit'),
+        rollDamage: (min, max) => min + Math.floor(next('damage') * (max - min + 1)),
+        rollCrit: (chance) => next('crit') < chance,
+      };
+      return { rng, asked };
+    };
+
+    describe('Sharpshooter: a second hit', () => {
+      const makeSharpshooter = (overrides: Partial<RaidParticipant> = {}) => makeParticipant({
+        stats: makeStats({ damageMin: 10, damageMax: 19, critChance: 0.5 }),
+        setBonuses: makeSetBonuses({ doubleHitPercent: 15 }),
+        ...overrides,
+      });
+
+      it('rolls damage and crit again, without a hit roll and a cost', () => {
+        const { rng, asked } = makeScriptedRng(0, 0, 0.9, 0.14, 0.5, 0.1);
+
+        const result = resolveRaidRound(makeInput({ participants: [makeSharpshooter()], mobs: [makeRestingMob()] }), rng);
+
+        expect(asked).toEqual(['hit', 'damage', 'crit', 'hit', 'damage', 'crit']);
+        expect(result.roundLog.phases.playerAttacks).toEqual([
+          expect.objectContaining({
+            actionLabel: 'Normal Attack', hitRollValue: 0, staminaCost: 20, hit: true, crit: false, damageRoll: 10, totalDamage: 10,
+          }),
+          {
+            entryType: 'attack', playerId: 'p1', username: 'p1', actionId: 'normal_attack', actionLabel: 'Normal Attack (double hit)',
+            targetMobId: 'mob1', targetMobName: 'Goblin', staminaCost: 0, manaCost: 0,
+            hit: true, crit: true, damageRoll: 15, totalDamage: 22,
+          },
+        ]);
+        expect(result.participantResults[0]).toMatchObject({ damageDealt: 32, isCritical: true, staminaAfter: 90 });
+        expect(result.mobsAfter[0].hp).toBe(468);
+        expect(result.threatTableAfter[0].threat).toBe(32);
+      });
+
+      it.each([
+        { name: 'the roll is not below the chance', answers: [0, 0, 0.9, 0.15], asks: ['hit', 'damage', 'crit', 'hit'] },
+        { name: 'the attack misses', answers: [1], asks: ['hit'] },
+        { name: 'the first hit kills the mob', answers: [0, 0, 0.9], asks: ['hit', 'damage', 'crit'], mobHp: 10 },
+        { name: 'the player has no such bonus', answers: [0, 0, 0.9], asks: ['hit', 'damage', 'crit'], setBonuses: makeSetBonuses() },
+        { name: 'the player has no bonuses at all', answers: [0, 0, 0.9], asks: ['hit', 'damage', 'crit'], setBonuses: undefined },
+      ])('stays away when $name', ({ answers, asks, mobHp = 500, ...overrides }) => {
+        const { rng, asked } = makeScriptedRng(...answers);
+
+        const result = resolveRaidRound(
+          makeInput({ participants: [makeSharpshooter(overrides)], mobs: [makeRestingMob({ hp: mobHp })] }),
+          rng,
+        );
+
+        expect(asked).toEqual(asks);
+        expect(result.roundLog.phases.playerAttacks).toHaveLength(1);
+      });
+
+      it('has its own roll for each mob that an area attack hits', () => {
+        const { rng, asked } = makeScriptedRng(0, 0, 0.9, 0, 0, 0.9, 1, 0, 0, 0.9, 0.9);
+        const mobs = ['mob1', 'mob2', 'mob3'].map(id => makeRestingMob({ id }));
+
+        const result = resolveRaidRound(
+          makeInput({ participants: [makeSharpshooter({ template: [{ actionId: 'cleave', sortOrder: 0 }] })], mobs }),
+          rng,
+        );
+
+        expect(asked).toEqual(['hit', 'damage', 'crit', 'hit', 'damage', 'crit', 'hit', 'hit', 'damage', 'crit', 'hit']);
+        expect(result.mobsAfter.map(mob => mob.hp)).toEqual([484, 500, 492]);
+      });
+
+      it('meets the same defence as the first hit and leaves no second effect', () => {
+        const mob = makeRestingMob({ stats: makeStats({ defence: 100, dodge: 0 }) });
+        const player = makeSharpshooter({
+          stats: makeStats({ damageMin: 20, damageMax: 20 }),
+          template: [{ actionId: 'death_mark', sortOrder: 0 }],
+          setBonuses: makeSetBonuses({ doubleHitPercent: 100 }),
+        });
+
+        const result = resolveRaidRound(makeInput({ participants: [player], mobs: [mob] }), alwaysHitRng);
+
+        // 20 x 2.5 = 50, half of it against 100 defence. The mark lowers the defence from the next attack on.
+        expect(result.roundLog.phases.playerAttacks).toEqual([
+          expect.objectContaining({ totalDamage: 25 }),
+          expect.objectContaining({ totalDamage: 25 }),
+        ]);
+        expect(result.mobsAfter[0].activeEffects.map(effect => effect.name)).toEqual(['Death Mark']);
+      });
+    });
+
+    describe('Vanguard: Counter as a taunt', () => {
+      const attackedPlayers = (actionId: string, counterTaunts: boolean) => {
+        const participants = [
+          makeParticipant({ playerId: 'dealer', template: [{ actionId: 'defend', sortOrder: 0 }] }),
+          makeParticipant({ playerId: 'tank', template: [{ actionId, sortOrder: 0 }], setBonuses: makeSetBonuses({ counterTaunts }) }),
+        ];
+        const threatTable = [
+          { playerId: 'dealer', threat: 900, tauntRoundsRemaining: 0 },
+          { playerId: 'tank', threat: 0, tauntRoundsRemaining: 0 },
+        ];
+        const result = resolveRaidRound(makeInput({ participants, threatTable }), alwaysHitRng);
+        return { targets: result.mobActionResults[0].targetPlayerIds, tank: result.threatTableAfter[1] };
+      };
+
+      it('draws the mobs like Taunt does', () => {
+        const countered = attackedPlayers('counter', true);
+
+        expect(countered).toEqual({ targets: ['tank'], tank: { playerId: 'tank', threat: 500, tauntRoundsRemaining: 1 } });
+        expect(countered).toEqual(attackedPlayers('taunt', false));
+      });
+
+      it.each([['counter', false], ['defend', true]])('leaves them alone after %s with the bonus set to %s', (actionId, counterTaunts) => {
+        expect(attackedPlayers(actionId, counterTaunts)).toEqual({
+          targets: ['dealer'],
+          tank: { playerId: 'tank', threat: 0, tauntRoundsRemaining: 0 },
+        });
+      });
+    });
+
+    describe('Arcanist: the splash of a heal', () => {
+      const makeHealer = (overrides: Partial<RaidParticipant> = {}) => makeParticipant({
+        playerId: 'healer', username: 'Healer',
+        hp: 200, maxHp: 200,
+        mana: 100, maxMana: 100,
+        template: [{ actionId: 'heal_ally', sortOrder: 0 }],
+        healTargetPlayerId: 'healed',
+        setBonuses: makeSetBonuses({ healSplashPercent: 30 }),
+        ...overrides,
+      });
+      const makeAlly = (playerId: string, hp: number, maxHp = 100) => makeParticipant({
+        playerId, username: playerId, hp, maxHp, template: [{ actionId: 'defend', sortOrder: 0 }],
+      });
+      const heal = (...participants: RaidParticipant[]) => {
+        const result = resolveRaidRound(makeInput({ participants, mobs: [makeRestingMob()] }), alwaysHitRng);
+        return {
+          hp: result.participantResults.map(r => r.hpAfter),
+          healingDone: result.participantResults[0].healingDone,
+          threat: result.threatTableAfter[0].threat,
+          log: result.roundLog.phases.healing.map(entry => [entry.actionLabel, entry.amountHealed, entry.targetUsername]),
+        };
+      };
+
+      it('reaches the wounded member with the lowest HP, but not the healed one', () => {
+        const result = heal(
+          makeHealer(), makeAlly('dead', 0), makeAlly('unhurt', 10, 10), makeAlly('healed', 5), makeAlly('weak', 20), makeAlly('strong', 60),
+        );
+
+        // The heal is 30% of 200 = 60, the splash 30% of 60 = 18.
+        expect(result).toEqual({
+          hp: [200, 0, 10, 65, 38, 60],
+          healingDone: 78,
+          threat: 39,
+          log: [['Heal Ally', 60, 'healed'], ['Heal Ally (splash)', 18, 'weak']],
+        });
+      });
+
+      it('counts from the whole heal, also when the healed one needs less', () => {
+        const result = heal(makeHealer(), makeAlly('healed', 100), makeAlly('weak', 90), makeAlly('strong', 95));
+
+        expect(result).toEqual({
+          hp: [200, 100, 100, 95],
+          healingDone: 10,
+          threat: 5,
+          log: [['Heal Ally (splash)', 10, 'weak']],
+        });
+      });
+
+      it('can reach the healer, and the first of two members with the same HP', () => {
+        expect(heal(makeHealer({ hp: 40 }), makeAlly('healed', 5), makeAlly('other', 60)).hp).toEqual([58, 65, 60]);
+        expect(heal(makeHealer(), makeAlly('healed', 5), makeAlly('first', 50), makeAlly('second', 50)).hp).toEqual([200, 65, 68, 50]);
+      });
+
+      it('follows Minor Heal to somebody else than the healer', () => {
+        const healer = makeHealer({ hp: 10, template: [{ actionId: 'minor_heal', sortOrder: 0 }] });
+
+        expect(heal(healer, makeAlly('weak', 50))).toEqual({
+          hp: [50, 62],
+          healingDone: 52,
+          threat: 26,
+          log: [['Minor Heal', 40, 'Healer'], ['Minor Heal (splash)', 12, 'weak']],
+        });
+      });
+
+      it.each([
+        { name: 'nobody else is wounded', healer: makeHealer(), other: 100 },
+        { name: 'the healer has no such bonus', healer: makeHealer({ setBonuses: makeSetBonuses() }), other: 20 },
+        { name: 'the healer has no bonuses at all', healer: makeHealer({ setBonuses: undefined }), other: 20 },
+      ])('stays away when $name', ({ healer, other }) => {
+        expect(heal(healer, makeAlly('healed', 5), makeAlly('other', other))).toEqual({
+          hp: [200, 65, other],
+          healingDone: 60,
+          threat: 30,
+          log: [['Heal Ally', 60, 'healed']],
+        });
+      });
+
+      it('stays away when the heal takes the place of a potion', () => {
+        const healer = makeHealer({
+          hp: 10,
+          template: [{
+            actionId: 'minor_heal', sortOrder: 0,
+            condition: { type: 'resource_below', resource: 'hp', threshold: 50 },
+            thenActionId: 'use_hp_potion',
+          }],
+        });
+
+        expect(heal(healer, makeAlly('weak', 50))).toMatchObject({ hp: [50, 50], log: [['Minor Heal', 40, 'Healer']] });
+      });
     });
   });
 });

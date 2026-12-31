@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
-import type { ExpeditionTheme } from '@pocketrealm/shared';
+import { ORIGINAL_GAME_NUMBERS, type ExpeditionTheme } from '@pocketrealm/shared';
 
 vi.mock('@pocketrealm/database', () => import('../__mocks__/database.js'));
 vi.mock('./staticDataCacheService', () => ({ getCachedExpeditionMobTemplates: vi.fn() }));
+vi.mock('./attributesService', () => ({
+  getPlayerProgressionState: vi.fn().mockResolvedValue({ attributes: { vitality: 5 } }),
+}));
+vi.mock('./equipmentService', () => ({
+  getEquipmentStats: vi.fn().mockResolvedValue({ health: 34 }),
+  getWornSetIds: vi.fn(),
+}));
 
-import { loadExpeditionTheme } from './expeditionHelpers';
+import { getExpeditionFighter, loadExpeditionTheme } from './expeditionHelpers';
+import { getWornSetIds } from './equipmentService';
 import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
 
 type MobTemplateRow = Awaited<ReturnType<typeof getCachedExpeditionMobTemplates>>[number];
@@ -76,5 +84,21 @@ describe('loadExpeditionTheme', () => {
     vi.mocked(getCachedExpeditionMobTemplates).mockResolvedValueOnce([]);
 
     expect(await loadExpeditionTheme(theme, null)).toEqual(theme);
+  });
+});
+
+describe('getExpeditionFighter', () => {
+  // 100 HP, 5 for each of the 5 points of vitality and 34 from gear
+  it.each([
+    { worn: [], percent: 10, maxHp: 159 },
+    { worn: ['vanguard', null], percent: 10, maxHp: 159 },
+    { worn: ['vanguard', 'vanguard'], percent: 10, maxHp: 174 },
+    { worn: ['vanguard', 'vanguard'], percent: 0, maxHp: 159 },
+    { worn: ['vanguard', 'vanguard'], percent: 100, maxHp: 318 },
+  ])('gives $maxHp HP to somebody who wears $worn when the bonus is $percent%', async ({ worn, percent, maxHp }) => {
+    vi.mocked(getWornSetIds).mockResolvedValueOnce(worn);
+    const numbers = { ...ORIGINAL_GAME_NUMBERS, 'EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT': percent };
+
+    expect((await getExpeditionFighter('p1', numbers)).maxHp).toBe(maxHp);
   });
 });

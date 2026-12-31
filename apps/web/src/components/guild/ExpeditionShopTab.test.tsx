@@ -28,14 +28,14 @@ describe('ExpeditionShopTab', () => {
 
   afterEach(cleanup);
 
-  it('shows the stats that an item gives, and that sets give nothing yet', async () => {
+  it('shows the stats that an item gives, and where the set bonuses count', async () => {
     render(<ExpeditionShopTab />);
 
     expect(await screen.findByText('+12 Armor, +30 Health')).toBeTruthy();
     expect(screen.getByText('+12 Accuracy, +5% Crit Chance, +8% Crit Damage')).toBeTruthy();
     expect(screen.getByText('More health')).toBeTruthy();
     expect(screen.getByText('A taunt')).toBeTruthy();
-    expect(screen.getByText(/The set bonuses are not active yet/)).toBeTruthy();
+    expect(screen.getByText(/The set bonuses count in expeditions only/)).toBeTruthy();
   });
 
   it('sells only what the tokens pay for, and loads the shop again after a purchase', async () => {

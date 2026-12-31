@@ -61,6 +61,22 @@ export async function getEquippedItemInSlot(playerId: string, slot: EquipmentSlo
   return row?.item ?? null;
 }
 
+/** Broken gear gives nothing. */
+function isBroken(item: { currentDurability: number | null; template: { maxDurability: number } } | null): boolean {
+  return (item?.currentDurability ?? item?.template?.maxDurability ?? 1) <= 0;
+}
+
+/** The raid set of each worn piece that is not broken, or null for a piece without a set. */
+export async function getWornSetIds(playerId: string): Promise<(string | null)[]> {
+  const equipped = await prisma.playerEquipment.findMany({
+    where: { playerId, itemId: { not: null } },
+    select: {
+      item: { select: { currentDurability: true, template: { select: { setId: true, maxDurability: true } } } },
+    },
+  });
+  return equipped.flatMap(({ item }) => (item && !isBroken(item) ? [item.template.setId] : []));
+}
+
 export async function getEquipmentStats(playerId: string): Promise<EquipmentStats> {
   return cachedQuery(equipmentCacheKey(playerId), () => computeEquipmentStats(playerId), 600);
 }
@@ -99,9 +115,7 @@ async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> 
   let inventorySlots = 0;
 
   for (const slot of equipped) {
-    // Broken gear contributes zero stats
-    const cur = slot.item?.currentDurability ?? slot.item?.template?.maxDurability ?? 1;
-    if (cur <= 0) continue;
+    if (isBroken(slot.item)) continue;
 
     const baseStats = slot.item?.template?.baseStats as Record<string, unknown> | null | undefined;
     const bonusStats = slot.item?.bonusStats as Record<string, unknown> | null | undefined;

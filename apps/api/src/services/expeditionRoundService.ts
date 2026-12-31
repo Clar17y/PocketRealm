@@ -2,7 +2,7 @@ import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditio
 import type { Server } from 'socket.io';
 import { prisma } from '@pocketrealm/database';
 import {
-  EXPEDITION_CONSTANTS, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type RaidRoundInput, type RaidParticipant, type RaidThreatEntry, type ExpeditionMobState, type PotionConsumed } from '@pocketrealm/shared';
+  EXPEDITION_CONSTANTS, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type GameNumbers, type RaidRoundInput, type RaidParticipant, type RaidThreatEntry, type ExpeditionMobState, type PotionConsumed } from '@pocketrealm/shared';
 import {
   resolveRaidRound,
   buildPlayerCombatStats,
@@ -15,11 +15,9 @@ import { deductConsumedPotions } from './potionService';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
 import { getIo } from '../socket';
 import { snapshotCombatData, getCombatSnapshot, type ExpeditionCombatSnapshot } from './expeditionCombatCache';
-import { getEquipmentStats } from './equipmentService';
-import { getPlayerProgressionState } from './attributesService';
-import { calculateMaxHp } from '@pocketrealm/game-engine';
-import { getRoundInterval, getMembers, cleanupExpeditionBots, loadExpeditionTheme } from './expeditionHelpers';
+import { getRoundInterval, getMembers, getExpeditionFighter, cleanupExpeditionBots, loadExpeditionTheme } from './expeditionHelpers';
 import { handleRoomCleared, handleWipe } from './expeditionTransitionService';
+import { getGameNumbers } from './gameNumbersService';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
 type DueExpeditionRef = {
@@ -120,23 +118,21 @@ type BuildParticipantInput = {
 
 async function fetchCombatDataForSnapshot(
   member: BuildParticipantInput,
+  numbers: GameNumbers,
 ): Promise<ExpeditionCombatSnapshot> {
-  const [equipStats, progression] = await Promise.all([
-    getEquipmentStats(member.playerId),
-    getPlayerProgressionState(member.playerId),
-  ]);
-  const maxHp = calculateMaxHp({
-    vitalityLevel: progression.attributes.vitality,
-    equipmentHealthBonus: equipStats.health,
-  });
+  const { equipmentStats, progression, setBonuses, maxHp } = await getExpeditionFighter(member.playerId, numbers);
 
   const prep = await preparePlayerForCombat(member.playerId, {
     maxHp,
-    preloaded: { equipmentStats: equipStats, progression },
+    preloaded: { equipmentStats, progression },
   });
+  const { manaRegenPerRound } = prep.resources;
 
   return {
-    equipmentStats: prep.equipmentStats,
+    equipmentStats: {
+      ...prep.equipmentStats,
+      critChance: prep.equipmentStats.critChance + setBonuses.critChancePercent / 100,
+    },
     attackSkill: prep.attackSkill,
     attackLevel: prep.attackLevel,
     progression: { attributes: prep.progression.attributes },
@@ -146,7 +142,8 @@ async function fetchCombatDataForSnapshot(
     maxStamina: prep.resources.maxStamina,
     staminaRegenPerRound: prep.resources.staminaRegenPerRound,
     maxMana: prep.resources.maxMana,
-    manaRegenPerRound: prep.resources.manaRegenPerRound,
+    manaRegenPerRound: manaRegenPerRound + (manaRegenPerRound * setBonuses.manaRegenPercent) / 100,
+    setBonuses,
   };
 }
 
@@ -179,7 +176,8 @@ async function buildParticipantFromSnapshot(
       sortOrder: s.sortOrder,
     })),
     actionDefinitions: fresh.actionDefinitions,
-    hp: member.currentHp,
+    // Gear that came off since the last room no longer carries HP
+    hp: Math.min(member.currentHp, snapshot.maxHp),
     maxHp: snapshot.maxHp,
     stamina: member.currentStamina,
     maxStamina: snapshot.maxStamina,
@@ -190,6 +188,7 @@ async function buildParticipantFromSnapshot(
     templateRound: member.templateRound,
     activeEffects: effects as RaidParticipant['activeEffects'],
     availablePotions: fresh.potionPool,
+    setBonuses: snapshot.setBonuses,
   };
 }
 
@@ -198,10 +197,11 @@ async function fetchAndStoreSnapshots(
   expeditionId: string,
   roomIndex: number,
 ): Promise<{ playerId: string; snapshot: ExpeditionCombatSnapshot }[]> {
+  const numbers = await getGameNumbers();
   const snapshots = await Promise.all(
     aliveMembers.map(async m => ({
       playerId: m.playerId,
-      snapshot: await fetchCombatDataForSnapshot(m),
+      snapshot: await fetchCombatDataForSnapshot(m, numbers),
     })),
   );
   // Fire-and-forget Redis writes
@@ -219,7 +219,7 @@ async function buildRaidParticipant(
   const snapshot = await getCombatSnapshot(expeditionId, roomIndex, member.playerId);
   if (snapshot) return buildParticipantFromSnapshot(member, snapshot);
 
-  const freshSnapshot = await fetchCombatDataForSnapshot(member);
+  const freshSnapshot = await fetchCombatDataForSnapshot(member, await getGameNumbers());
   return buildParticipantFromSnapshot(member, freshSnapshot);
 }
 
@@ -462,10 +462,12 @@ export async function resolveExpeditionRound(
   await Promise.all(
     result.participantResults.map(pr => {
       const threatEntry = result.threatTableAfter.find(t => t.playerId === pr.playerId);
+      const fighter = participants.find(p => p.playerId === pr.playerId);
       return prisma.guildExpeditionMember.updateMany({
         where: { expeditionId, playerId: pr.playerId },
         data: {
           currentHp: pr.hpAfter,
+          maxHp: fighter?.maxHp, // the rest after the room heals up to it
           currentStamina: pr.staminaAfter,
           currentMana: pr.manaAfter,
           totalDamage: { increment: pr.damageDealt },
@@ -657,6 +659,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
         where: { expeditionId, playerId: p.playerId },
         data: {
           currentHp: p.hp,
+          maxHp: p.maxHp,
           currentStamina: p.stamina,
           currentMana: p.mana,
           totalDamage: { increment: totalDamage },

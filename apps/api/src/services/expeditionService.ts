@@ -4,7 +4,6 @@ import {
   EXPEDITION_CONSTANTS, getExpeditionLevelRequirement, type ExpeditionData, type ExpeditionMemberData, type ExpeditionCooldownInfo, type ExpeditionRoomDefinition } from '@pocketrealm/shared';
 import {
   generateExpeditionRooms,
-  calculateMaxHp,
   calculateMaxStamina,
   calculateMaxMana,
 } from '@pocketrealm/game-engine';
@@ -12,9 +11,7 @@ import { AppError } from '../middleware/errorHandler';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { addGuildLog } from './guildService';
 import { getHpState } from './hpService';
-import { getEquipmentStats } from './equipmentService';
 import { getSkillLevel } from './combatStatsService';
-import { getPlayerProgressionState } from './attributesService';
 import { notifyPlayer } from './playerNotifier';
 import { clearRoomSnapshots } from './expeditionCombatCache';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
@@ -24,6 +21,7 @@ import {
   toExpeditionMemberData,
   getRoundInterval,
   getMembers,
+  getExpeditionFighter,
   cleanupExpeditionBots,
   loadExpeditionTheme,
   buildUpdatedAttemptLogs,
@@ -234,18 +232,13 @@ export async function signUpForExpedition(
     throw new AppError(400, 'Cannot sign up while recovering', 'IS_RECOVERING');
   }
 
-  const [equipStats, progression, meleeLevel, rangedLevel, magicLevel] = await Promise.all([
-    getEquipmentStats(playerId),
-    getPlayerProgressionState(playerId),
+  const [{ progression, maxHp }, meleeLevel, rangedLevel, magicLevel] = await Promise.all([
+    getExpeditionFighter(playerId, gameNumbers),
     getSkillLevel(playerId, 'melee'),
     getSkillLevel(playerId, 'ranged'),
     getSkillLevel(playerId, 'magic'),
   ]);
 
-  const maxHp = calculateMaxHp({
-    vitalityLevel: progression.attributes.vitality,
-    equipmentHealthBonus: equipStats.health,
-  });
   const maxStamina = calculateMaxStamina({
     meleeLevel,
     rangedLevel,
@@ -475,14 +468,7 @@ export async function recoverFromKO(
     throw new AppError(400, 'Not knocked out', 'NOT_KNOCKED_OUT');
   }
 
-  const [equipStats, progression] = await Promise.all([
-    getEquipmentStats(playerId),
-    getPlayerProgressionState(playerId),
-  ]);
-  const maxHp = calculateMaxHp({
-    vitalityLevel: progression.attributes.vitality,
-    equipmentHealthBonus: equipStats.health,
-  });
+  const { maxHp } = await getExpeditionFighter(playerId, await getGameNumbers());
   const restoredHp = Math.floor(maxHp * 0.3);
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -493,6 +479,7 @@ export async function recoverFromKO(
       data: {
         isKnockedOut: false,
         currentHp: restoredHp,
+        maxHp,
       },
       include: { player: { select: { username: true } } },
     });

@@ -19,7 +19,13 @@ import { COMBAT_ACTION_CONSTANTS, mobDisplayName } from '@pocketrealm/shared';
 import { applyDefenceReduction } from '../damageCalculator';
 import { applyResourceCosts, resolveSupportiveActions } from '../combatHelpers';
 import { tickTaunts } from '../threatSystem';
-import { actionLabel, resolvePlayerOffensive, type OffensiveAttackContext, type RaidRoundRng } from '../raidPlayerPhase';
+import {
+  actionLabel,
+  getHealingEntries,
+  resolvePlayerOffensive,
+  type OffensiveAttackContext,
+  type RaidRoundRng,
+} from '../raidPlayerPhase';
 import { resolveMobActions } from '../raidMobPhase';
 import { findStrongestResourcePotionIndex, isResourcePotionType } from '../potionSelection';
 
@@ -334,19 +340,7 @@ export function resolveRaidOutcomePhases({
       logPlayerAttacks.push(...entries);
     } else if (alternateDefinition.actionType === 'heal_self' || alternateDefinition.actionType === 'heal_ally') {
       resolveSupportiveActions([participant], [state], input.threatTable);
-      if (state.healingDone > 0) {
-        const healTargetId = alternateDefinition.actionType === 'heal_ally' && state.healTargetPlayerId
-          ? state.healTargetPlayerId
-          : state.playerId;
-        logHealing.push({
-          playerId: state.playerId,
-          username: getUsername(state.playerId),
-          actionLabel: actionLabel(state.actionId, playerActionDefs),
-          amountHealed: state.healingDone,
-          targetPlayerId: healTargetId,
-          targetUsername: getUsername(healTargetId),
-        });
-      }
+      logHealing.push(...getHealingEntries(state, alternateDefinition, playerActionDefs, getUsername));
     } else if (alternateDefinition.category === 'defensive') {
       logDefences.push({
         entryType: 'defensive',
