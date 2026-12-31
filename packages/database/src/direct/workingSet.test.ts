@@ -17,6 +17,7 @@ const day = (number: number) => new Date(Date.UTC(2026, 0, number, 12, 30, 15, n
 
 /** Everything about Ann, as an action of the game would load it. */
 const plan: MemoryPlan = {
+  owner: ['player', ann],
   own: {
     player: { id: ann },
     turnBank: { playerId: ann },
@@ -433,6 +434,35 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       expect(await direct.combatTemplate.findUnique({ where: first })).toMatchObject({ name: 'mine', isActive: false });
     });
 
+    type Step = (db: Database) => Promise<unknown>;
+    it.each<[string, theirFirst: Step, mine: Step, theirNext: Step]>([
+      [
+        'the player',
+        (db) => db.$queryRaw`SELECT id FROM players WHERE id = ${ann} FOR NO KEY UPDATE`,
+        (db) => db.item.delete({ where: item3 }),
+        (db) => db.$queryRaw`SELECT id FROM items WHERE id = ${item3.id} FOR UPDATE NOWAIT`,
+      ],
+      [
+        'the guild',
+        (db) => db.$queryRaw`SELECT id FROM guilds WHERE id = ${guild} FOR NO KEY UPDATE`,
+        async (db) => {
+          await db.guildMember.update({ where: { playerId: ann }, data: { totalTurnsContributed: { increment: 5 } } });
+          await db.guild.update({ where: { id: guild }, data: { treasuryTurns: { increment: 5 } } });
+        },
+        (db) => db.$queryRaw`SELECT 1 FROM guild_members WHERE player_id = ${ann} FOR UPDATE NOWAIT`,
+      ],
+    ])('waits for those who hold %s, and doesn\'t hold yet what they need next', async (_name, theirFirst, mine, theirNext) => {
+      const waiting = (db: Database) => db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+      let work: Promise<unknown> | undefined;
+      await others.$transaction(async (db) => {
+        await theirFirst(db);
+        work = inMemory(() => mine(direct));
+        await vi.waitFor(async () => expect(await waiting(db)).toHaveLength(1));
+        await theirNext(db);
+      });
+      await work;
+    });
+
     it('adds to the numbers of a guild without reading them again', async () => {
       const give = (db: Database, treasuryTurns: number) => db.guild.update({ where: { id: guild }, data: { treasuryTurns: { increment: treasuryTurns } } });
       await inMemory(async () => {
@@ -562,8 +592,8 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await direct.item.updateMany({ where: { ownerId: ann }, data: { quantity: { increment: 1 } } });
       await direct.item.create({ data: { templateId: ore, ownerId: ann } });
     }));
-    // The templates come from the copy. There is one change for each table, and BEGIN and COMMIT.
-    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 5 });
+    // The templates come from the copy. There is one change for each table, and BEGIN, the lock of the owner and COMMIT.
+    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 6 });
   });
 
   it('asks everything else that it will need together with the rows', async () => {

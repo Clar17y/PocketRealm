@@ -16,6 +16,11 @@ type Rows = { readonly [Name in Accessor]?: Prisma.Args<PrismaClient[Name], 'fin
 
 /** What a piece of work needs from the database. It can ask for anything else as well, but has to wait for the answer. */
 export interface MemoryPlan {
+  /**
+   * The row to which the own rows belong, by its id. The work locks it before it saves anything. If everybody else locks it
+   * first too, two of them can't wait for each other.
+   */
+  readonly owner?: readonly [table: Accessor, id: string];
   /** Rows that hardly anybody else changes at the same time. If it happens, the work fails with P2034 and changes nothing. */
   readonly own: Rows;
   /** Rows that others change all the time, for example those of a guild. In memory the work can only add to their numbers. */
@@ -104,6 +109,7 @@ export class WorkingSet implements Executor {
   private readonly outside: Executor;
   private readonly answers = new Map<string, { readonly about: readonly Model[]; readonly answer: Promise<Answer> }>();
   private transaction: Promise<TransactionExecutor> | undefined;
+  private owner: MemoryPlan['owner'];
   /** The changes that are on their way to the database. */
   private readonly sent: Promise<unknown>[] = [];
   private failure: unknown;
@@ -112,7 +118,8 @@ export class WorkingSet implements Executor {
     this.outside = new PoolExecutor(pool);
   }
 
-  async load({ own, shared = {}, closed = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
+  async load({ owner, own, shared = {}, closed = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
+    this.owner = owner;
     const load = (rows: Rows, use: 'own' | 'shared') => Object.entries(rows).map(async ([name, where]) => {
       const model = models.get(name)!;
       const relation = model.fields.get(closed[name as Accessor] ?? '') as Relation | undefined;
@@ -219,15 +226,27 @@ export class WorkingSet implements Executor {
 
   /** Goes on in a transaction in which all changes have happened. Nothing can come in between. */
   private async afterChanges<T>(goOn: (inside: TransactionExecutor) => Promise<T>): Promise<T> {
-    this.transaction ??= openTransaction(this.pool, { timeout: MOST_OPEN_MS });
+    this.transaction ??= this.begin();
     const inside = await this.transaction;
     const { changed, touched } = this.memory;
-    for (const { text, values } of stepsToSave([...changed])) {
-      this.sent.push(this.send(inside, text, values).catch(() => undefined));
-    }
+    for (const { text, values } of stepsToSave([...changed])) this.sendAhead(inside, text, values);
     this.forgetAnswers(touched);
     this.memory.settle();
     return goOn(inside);
+  }
+
+  private async begin(): Promise<TransactionExecutor> {
+    const inside = await openTransaction(this.pool, { timeout: MOST_OPEN_MS });
+    if (this.owner) {
+      const [table, id] = this.owner;
+      this.sendAhead(inside, `SELECT 1 FROM ${models.get(table)!.table} WHERE id=$1 FOR NO KEY UPDATE`, [id]);
+    }
+    return inside;
+  }
+
+  /** The next statement doesn't have to wait for the answer to this one. */
+  private sendAhead(inside: TransactionExecutor, text: string, values: SqlText[]): void {
+    this.sent.push(this.send(inside, text, values).catch(() => undefined));
   }
 
   /** After a failure PostgreSQL refuses all other statements of the transaction, so the first one gives the reason. */

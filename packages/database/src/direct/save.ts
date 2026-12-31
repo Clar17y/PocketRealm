@@ -30,9 +30,8 @@ export function stepsToSave(tables: readonly Table[]): Step[] {
   return [
     ...sorted.flatMap(removals).reverse(),
     ...sorted.flatMap(insertions),
-    ...sorted.filter(({ use }) => use === 'own').flatMap(updates),
-    // Others wait for these rows until the transaction ends, so they come last.
-    ...sorted.filter(({ use }) => use === 'shared').flatMap(updates),
+    // Everybody else also changes a guild before its members. In another order two could wait for each other.
+    ...sorted.flatMap(updates),
   ];
 }
 

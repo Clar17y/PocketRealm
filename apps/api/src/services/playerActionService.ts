@@ -13,6 +13,7 @@ const MOST_ATTEMPTS = 3;
 function planFor(playerId: string): MemoryPlan {
   const ofPlayer = { playerId };
   return {
+    owner: ['player', playerId],
     own: {
       player: { id: playerId },
       account: { players: { some: { id: playerId } } },
