@@ -220,7 +220,7 @@ export async function registerAccount(input: AnonymousRouteServiceRequest): Prom
 
   // Fire-and-forget: don't block registration on email send
   void createEmailVerificationToken(registration.account.id)
-    .then(({ rawToken }) => sendVerificationEmail(registration.account.email, rawToken, registration.player.username))
+    .then(({ rawToken }) => sendVerificationEmail(registration.account.email, rawToken, registration.player.username, true))
     .catch((err) => logger.error({ err }, 'Failed to send verification email'));
 
   return routeJson(201, {
@@ -750,6 +750,7 @@ export async function resendVerificationEmail(input: AuthenticatedRouteServiceRe
     select: {
       email: true,
       emailVerified: true,
+      premiumTrialClaimed: true,
       activePlayer: { select: { username: true } },
     },
   });
@@ -763,7 +764,12 @@ export async function resendVerificationEmail(input: AuthenticatedRouteServiceRe
   }
 
   const { rawToken } = await createEmailVerificationToken(accountId);
-  await sendVerificationEmail(account.email, rawToken, account.activePlayer?.username ?? 'Adventurer');
+  await sendVerificationEmail(
+    account.email,
+    rawToken,
+    account.activePlayer?.username ?? 'Adventurer',
+    !account.premiumTrialClaimed,
+  );
 
   return routeJson({ message: 'Verification email sent' });
 }
