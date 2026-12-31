@@ -13,7 +13,7 @@ import { addGuildXp } from './guildService';
 import { spendGuildTurnsTx } from './guildTaxService';
 import { invalidateGuildModifiersForGuild } from './guildUpgradeService';
 import { materialsProgressSchema } from '../utils/jsonColumnSchemas';
-import { lockGuild } from '../utils/rowLocks';
+import { lockGuild, lockPlayers } from '../utils/rowLocks';
 import {
   buildInventoryStateUpdates,
   fetchInventoryMeta,
@@ -139,6 +139,18 @@ export async function getGuildProjects(guildId: string) {
 
 type TurnContributionSource = 'player' | 'guild';
 
+/** Holds the project after the player and the guild, in the same order as every other action. */
+async function lockProject(
+  tx: Prisma.TransactionClient,
+  playerId: string,
+  guildId: string,
+  projectId: string,
+): Promise<void> {
+  await lockPlayers(tx, playerId);
+  await lockGuild(tx, guildId);
+  await tx.$queryRaw`SELECT id FROM "guild_projects" WHERE id = ${projectId} AND "guild_id" = ${guildId} AND status = 'active' FOR UPDATE`;
+}
+
 export async function contributeTurns(
   playerId: string,
   guildId: string,
@@ -158,7 +170,7 @@ export async function contributeTurns(
   const source = options.source ?? 'player';
 
   const { project: updated, def } = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    await tx.$queryRaw`SELECT id FROM "guild_projects" WHERE id = ${projectId} AND "guild_id" = ${guildId} AND status = 'active' FOR UPDATE`;
+    await lockProject(tx, playerId, guildId, projectId);
 
     const project = await tx.guildProject.findFirst({
       where: { id: projectId, guildId, status: 'active' },
@@ -252,7 +264,7 @@ export async function contributeMaterials(
   }
 
   const { project: updated, def, consumeResult } = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    await tx.$queryRaw`SELECT id FROM "guild_projects" WHERE id = ${projectId} AND "guild_id" = ${guildId} AND status = 'active' FOR UPDATE`;
+    await lockProject(tx, playerId, guildId, projectId);
 
     const project = await tx.guildProject.findFirst({
       where: { id: projectId, guildId, status: 'active' },

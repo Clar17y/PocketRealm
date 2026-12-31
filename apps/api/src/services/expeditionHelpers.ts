@@ -170,14 +170,17 @@ export async function getExpeditionFighter(playerId: string, numbers: GameNumber
   return { equipmentStats, progression, setBonuses, maxHp: maxHp + percentOf(maxHp, setBonuses.maxHpPercent) };
 }
 
+/** The last step of an expedition that is over. */
 export async function cleanupExpeditionBots(expeditionId: string): Promise<void> {
-  const botMembers = await prisma.guildExpeditionMember.findMany({
-    where: { expeditionId, player: { isBot: true } },
-    select: { playerId: true },
-  });
-  if (botMembers.length === 0) return;
-  await prisma.player.deleteMany({
-    where: { id: { in: botMembers.map((m) => m.playerId) } },
+  await tryStep('bots', { expeditionId }, async () => {
+    const botMembers = await prisma.guildExpeditionMember.findMany({
+      where: { expeditionId, player: { isBot: true } },
+      select: { playerId: true },
+    });
+    if (botMembers.length === 0) return;
+    await prisma.player.deleteMany({
+      where: { id: { in: botMembers.map((m) => m.playerId) } },
+    });
   });
 }
 

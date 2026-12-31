@@ -25,6 +25,7 @@ import {
   loadExpeditionTheme,
   buildUpdatedAttemptLogs,
   setExpeditionCooldowns,
+  tryStep,
 } from './expeditionHelpers';
 import { startExpedition } from './expeditionTransitionService';
 import { getGameNumbers } from './gameNumbersService';
@@ -415,14 +416,14 @@ export async function abandonExpedition(expeditionId: string, playerId: string):
   }
   roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
-  await addGuildLog(
+  await tryStep('cooldowns', { expeditionId }, () => setExpeditionCooldowns(expeditionId, expedition.tier));
+
+  await tryStep('guild log', { expeditionId }, () => addGuildLog(
     expedition.guildId,
     'expedition_failed',
     'Expedition abandoned by officer',
     { expeditionId },
-  );
-
-  await setExpeditionCooldowns(expeditionId, expedition.tier);
+  ));
 
   await cleanupExpeditionBots(expeditionId);
 }
@@ -463,7 +464,7 @@ export async function recoverFromKO(
   const updated = await prisma.$transaction(async (tx) => {
     await spendPlayerTurnsTx(tx, playerId, EXPEDITION_CONSTANTS.KO_RECOVERY_TURN_COST);
 
-    // Changes nothing, but holds the expedition, so that no round can be fought in the same moment
+    // Changes nothing, but holds the expedition, so that no round is saved in between
     const held = await tx.guildExpedition.updateMany({
       where: { id: expeditionId, status: 'in_progress', roundNumber: 0 },
       data: { roundNumber: 0 },

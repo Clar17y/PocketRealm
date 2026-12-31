@@ -118,11 +118,6 @@ describe('useConsumable', () => {
       isRecovering: false,
       recoveryCost: null,
     });
-    mockPrisma.player.findUnique.mockResolvedValue({
-      currentHp: 50,
-      lastHpRegenAt: now,
-      isRecovering: false,
-    });
     mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.item.update.mockResolvedValue({ quantity: 2 });
 
@@ -134,6 +129,39 @@ describe('useConsumable', () => {
       where: { id: 'item-1' },
       data: { quantity: { decrement: 1 } },
     });
+  });
+
+  it('keeps the potion when the HP has changed since it was read', async () => {
+    mockPrisma.item.findUnique.mockResolvedValue({
+      id: 'item-1',
+      ownerId: 'p1',
+      quantity: 2,
+      template: {
+        itemType: 'consumable',
+        name: 'Health Potion',
+        consumableEffect: { type: 'heal_flat', value: 50 },
+      },
+    });
+    const lastHpRegenAt = new Date('2025-06-01T11:59:00Z');
+    mockGetHpState.mockResolvedValue({
+      currentHp: 10,
+      maxHp: 100,
+      regenPerSecond: 0.4,
+      lastHpRegenAt: lastHpRegenAt.toISOString(),
+      isRecovering: false,
+      recoveryCost: null,
+    });
+    mockPrisma.player.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(useConsumable('p1', 'item-1', now)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'HP_STATE_CHANGED',
+    });
+    expect(mockPrisma.player.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'p1', lastHpRegenAt, isRecovering: false },
+      data: { currentHp: 60, lastHpRegenAt: now },
+    });
+    expect(mockPrisma.item.update).not.toHaveBeenCalled();
   });
 
   describe('when a raid round drinks from the same stack at this moment', () => {
@@ -159,11 +187,6 @@ describe('useConsumable', () => {
         lastHpRegenAt: now.toISOString(),
         isRecovering: false,
         recoveryCost: null,
-      });
-      mockPrisma.player.findUnique.mockResolvedValue({
-        currentHp: 50,
-        lastHpRegenAt: now,
-        isRecovering: false,
       });
       mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
     };
@@ -230,11 +253,6 @@ describe('useConsumable', () => {
       lastHpRegenAt: now.toISOString(),
       isRecovering: false,
       recoveryCost: null,
-    });
-    mockPrisma.player.findUnique.mockResolvedValue({
-      currentHp: 10,
-      lastHpRegenAt: now,
-      isRecovering: false,
     });
     mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.item.delete.mockResolvedValue({});

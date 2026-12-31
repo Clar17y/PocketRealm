@@ -308,12 +308,12 @@ async function resolveRecruitingWindowForExpedition(
   if (updated.count === 0) return;
   roundTimerRegistry.cancel('guildExpedition', exp.id);
 
-  await addGuildLog(
+  await tryStep('guild log', { expeditionId: exp.id }, () => addGuildLog(
     exp.guildId,
     'expedition_failed',
     `Tier ${exp.tier} expedition failed - not enough participants (${memberCount}/${minParticipants})`,
     { expeditionId: exp.id },
-  );
+  ));
 
   await cleanupExpeditionBots(exp.id);
 }
@@ -334,7 +334,8 @@ export async function checkAndResolveExpeditionRounds(io: Server | null): Promis
   const dueExpeditions = await prisma.guildExpedition.findMany({
     where: {
       status: { in: ['recruiting', 'in_progress'] },
-      nextRoundAt: { lte: now },
+      // Without a time a server can have stopped between two rooms
+      OR: [{ nextRoundAt: { lte: now } }, { nextRoundAt: null }],
     },
     include: { _count: { select: { members: true } } },
   });
@@ -354,22 +355,19 @@ export async function resolveDueExpeditionStep(
 ): Promise<void> {
   const expedition = await prisma.guildExpedition.findUnique({
     where: { id: expeditionId },
-    select: { id: true, status: true, nextRoundAt: true },
+    select: { status: true },
   });
-  const nextRoundAt = expedition?.nextRoundAt;
-  if (nextRoundAt && nextRoundAt > new Date()) {
-    // Another server was faster, or an error came after the next step was scheduled. Nobody else would wait for it.
-    roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
-    return;
-  }
-  if (!isExpeditionStepDue(expedition)) return;
+  if (expedition?.status === 'recruiting') await resolveRecruitingWindowForExpedition(expeditionId);
+  if (expedition?.status === 'in_progress') await resolveCombatRoundForExpedition(expeditionId, io);
 
-  if (expedition.status === 'recruiting') {
-    await resolveRecruitingWindowForExpedition(expedition.id);
-    return;
+  // Another server can have been faster, but it can also stop before the next step. So this one waits for it as well.
+  const next = await prisma.guildExpedition.findUnique({
+    where: { id: expeditionId },
+    select: { nextRoundAt: true },
+  });
+  if (next?.nextRoundAt && next.nextRoundAt > new Date()) {
+    roundTimerRegistry.schedule('guildExpedition', expeditionId, next.nextRoundAt, getIo);
   }
-
-  await resolveCombatRoundForExpedition(expedition.id, io);
 }
 
 // ---------------------------------------------------------------------------
@@ -389,7 +387,8 @@ export async function resolveExpeditionRound(
     },
   });
   if (!expedition || expedition.status !== 'in_progress') return;
-  if (options.requireDue && !isExpeditionStepDue(expedition)) return;
+  // Without a time the room has ended, but the next one is not open yet
+  if (options.requireDue && expedition.nextRoundAt && !isExpeditionStepDue(expedition)) return;
 
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
   const currentRoomDef = rooms[expedition.currentRoom];
@@ -407,6 +406,9 @@ export async function resolveExpeditionRound(
     await handleWipe(expedition);
     return;
   }
+
+  // Both sides still stand, so somebody resolves the whole room at this moment
+  if (!expedition.nextRoundAt) return;
 
   let participants: RaidParticipant[];
   if (expedition.roundNumber === 0) {
@@ -495,7 +497,11 @@ export async function resolveExpeditionRound(
       };
     }),
   );
-  if (!saved) return;
+  if (!saved) {
+    // Another request was faster. If its round has ended the room, whoever comes first opens the next one.
+    await resolveCombatRoundForExpedition(expeditionId, io);
+    return;
+  }
 
   if (nextRoundAt) {
     roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
@@ -511,10 +517,11 @@ export async function resolveExpeditionRound(
     ));
   }
 
+  const fought = { ...expedition, roundNumber: nextRound };
   if (result.roomCleared) {
-    await handleRoomCleared(expedition);
+    await handleRoomCleared(fought);
   } else if (result.allPlayersDead) {
-    await handleWipe(expedition);
+    await handleWipe(fought);
   }
 }
 
@@ -692,15 +699,26 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
     await tryStep('kills', { expeditionId }, () => recordExpeditionKills(themeId, survivorIds, initialMobs, mobs));
   }
 
+  const fought = { ...expedition, roundNumber };
   let tokensAwarded = 0;
   if (outcome === 'wiped') {
-    await handleWipe(expedition);
-  } else if (await handleRoomCleared(expedition)) {
-    const normalTokens = getRoomTokens(currentRoomDef.roomType, expedition.tier);
-    const bonusTokens = Math.floor(normalTokens * EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT);
-    tokensAwarded = normalTokens + bonusTokens;
+    await handleWipe(fought);
+  } else {
+    await handleRoomCleared(fought);
 
-    if (bonusTokens > 0) await addTokens(expedition.members.map(m => m.playerId), bonusTokens);
+    // Somebody else can have left the room first. It is cleared all the same, unless an officer has given up.
+    const left = await prisma.guildExpedition.findUnique({ where: { id: expeditionId }, select: { status: true } });
+    if (left && left.status !== 'failed') {
+      const normalTokens = getRoomTokens(currentRoomDef.roomType, expedition.tier);
+      const bonusTokens = Math.floor(normalTokens * EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT);
+      tokensAwarded = normalTokens + bonusTokens;
+
+      if (bonusTokens > 0) {
+        await tryStep('auto-resolve bonus', { expeditionId }, () => (
+          addTokens(expedition.members.map(m => m.playerId), bonusTokens)
+        ));
+      }
+    }
   }
 
   return { outcome, roundsResolved: roundNumber, roundLogs: allRoundLogs, tokensAwarded };

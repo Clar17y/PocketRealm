@@ -72,22 +72,11 @@ export async function useConsumable(
     const stack = await tx.item.findUnique({ where: { id: item.id }, select: { quantity: true } });
     if (!stack) throw new AppError(404, 'Item not found', 'NOT_FOUND');
 
-    // Fetch fresh player row for optimistic lock
-    const player = await tx.player.findUnique({
-      where: { id: playerId },
-      select: { currentHp: true, lastHpRegenAt: true, isRecovering: true },
-    });
-
-    if (!player) {
-      throw new AppError(404, 'Player not found', 'NOT_FOUND');
-    }
-
-    // Apply HP update with optimistic locking
+    // Apply HP update with optimistic locking. Every change of the HP also sets lastHpRegenAt
     const updated = await tx.player.updateMany({
       where: {
         id: playerId,
-        currentHp: player.currentHp,
-        lastHpRegenAt: player.lastHpRegenAt,
+        lastHpRegenAt: new Date(hpState.lastHpRegenAt),
         isRecovering: false,
       },
       data: {

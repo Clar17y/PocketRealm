@@ -175,6 +175,22 @@ describe('getGuildProjects', () => {
   });
 });
 
+describe('a contribution', () => {
+  it.each([
+    ['turns', () => contributeTurns(PLAYER_ID, GUILD_ID, 'proj-1', 5_000)],
+    ['materials', () => contributeMaterials(PLAYER_ID, GUILD_ID, 'proj-1', 'tmpl-iron-ore', 1)],
+  ])('of %s holds the player, the guild and the project before it reads what is left', async (_what, contribute) => {
+    db.guildMember.findUnique.mockResolvedValue(makeMember('member'));
+    db.guildProject.findFirst.mockResolvedValue(null);
+
+    await expect(contribute()).rejects.toThrow('Project not found or not active');
+
+    const tables = db.$queryRaw.mock.calls.map(([sql]: [string[]]) => /FROM "(\w+)"/.exec(sql.join(''))?.[1]);
+    expect(tables).toEqual(['players', 'guilds', 'guild_projects']);
+    expect(db.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(db.guildProject.findFirst.mock.invocationCallOrder[0]);
+  });
+});
+
 describe('contributeTurns', () => {
   it('contributes turns from player turn bank to project', async () => {
     db.guildMember.findUnique.mockResolvedValue({

@@ -1,6 +1,7 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import type { CombatPotion, CombatTemplateSlotData, ConsumableEffect, ConsumableEffectType, PotionConsumed } from '@pocketrealm/shared';
 import { consumableEffectSchema } from '../utils/jsonColumnSchemas';
+import { lockPlayers } from '../utils/rowLocks';
 
 const POTION_ACTION_IDS = new Set([
   'use_hp_potion', 'use_stamina_potion', 'use_mana_potion',
@@ -78,6 +79,7 @@ export interface PotionDeductResult {
   partiallyConsumedIds: string[];
 }
 
+/** `tx` must hold the player. Without it, this is a transaction of its own. */
 export async function deductConsumedPotions(
   playerId: string,
   consumed: PotionConsumed[],
@@ -86,7 +88,12 @@ export async function deductConsumedPotions(
   const result: PotionDeductResult = { fullyConsumedIds: [], partiallyConsumedIds: [] };
   if (consumed.length === 0) return result;
 
-  const db = tx ?? prisma;
+  if (!tx) {
+    return prisma.$transaction(async (own) => {
+      await lockPlayers(own, playerId);
+      return deductConsumedPotions(playerId, consumed, own);
+    });
+  }
 
   const counts = new Map<string, number>();
   for (const p of consumed) {
@@ -94,7 +101,7 @@ export async function deductConsumedPotions(
   }
 
   for (const [templateId, count] of counts) {
-    const items = await db.item.findMany({
+    const items = await tx.item.findMany({
       where: { ownerId: playerId, templateId, inStash: false },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, quantity: true },
@@ -105,7 +112,7 @@ export async function deductConsumedPotions(
       if (remaining <= 0) break;
 
       if (item.quantity > remaining) {
-        await db.item.update({
+        await tx.item.update({
           where: { id: item.id },
           data: { quantity: { decrement: remaining } },
         });
@@ -113,7 +120,7 @@ export async function deductConsumedPotions(
         remaining = 0;
       } else {
         remaining -= item.quantity;
-        await db.item.delete({ where: { id: item.id } });
+        await tx.item.delete({ where: { id: item.id } });
         result.fullyConsumedIds.push(item.id);
       }
     }
