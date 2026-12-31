@@ -19,6 +19,7 @@
 - Player chooses turn investment via slider (10-10,000 turns)
 - Room-based encounter sites with tier scaling
 - Outcomes: ambush encounters, encounter sites (small/medium/large), resource nodes, treasure chests, zone exits
+- All or nothing: load once, work it out in memory, save once (see "Actions in One Go" in `deployment.md`)
 
 ### Crafting & Items
 - Crit system: base chance + skill level + luck stat

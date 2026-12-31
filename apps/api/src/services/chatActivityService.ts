@@ -4,6 +4,7 @@ import {
   CHAT_ACTIVITY_CONSTANTS, CHAT_ACTIVITY_EVENT_TYPES, CHAT_ACTIVITY_SCOPES, CHAT_CONSTANTS, ITEM_RARITY_CONSTANTS, formatChatActivityMessage, getNpcActivityReactionLine, getNpcActivityRelevance, isRarityAtLeast, type ChatActivityEventType, type ChatActivityRecord, type ChatActivityScope, type ChatChannelType, type ChatNpcActivityReactionResponse } from '@pocketrealm/shared';
 import { redis } from '../redis';
 import { getIo } from '../socket';
+import { announce } from '../utils/inOneGo';
 import { emitSystemMessage } from './systemMessageService';
 
 export interface LootActivityItem {
@@ -169,6 +170,10 @@ async function broadcastAndPersistActivity(activity: ActivityCreateInput): Promi
     throw new Error('zoneId is required for zone chat activity');
   }
 
+  await announce(() => sendAndPersistActivity(activity));
+}
+
+async function sendAndPersistActivity(activity: ActivityCreateInput): Promise<void> {
   if (!(await canBroadcastActivity(activity.actorPlayerId, activity.eventType))) {
     return;
   }

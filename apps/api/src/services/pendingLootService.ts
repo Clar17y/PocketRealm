@@ -4,6 +4,7 @@ import { INVENTORY_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { redis } from '../redis';
 import { getInventoryState } from './inventoryService';
+import { afterCommit } from '../utils/inOneGo';
 import { pendingLootArraySchema, safeParseRedisJson } from '../utils/jsonColumnSchemas';
 
 export interface PendingLootItem {
@@ -48,7 +49,7 @@ export async function storePendingLoot(playerId: string, items: PendingLootItem[
   const sessionId = randomUUID();
   const key = lootKey(playerId, sessionId);
   const aggregated = aggregateOverflow(items);
-  await redis.set(key, JSON.stringify(aggregated), 'EX', INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS);
+  await afterCommit(() => redis.set(key, JSON.stringify(aggregated), 'EX', INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS));
   return sessionId;
 }
 

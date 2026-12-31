@@ -1,4 +1,4 @@
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   WORLD_EVENT_CONSTANTS,
   type ActiveZoneModifiers,
@@ -9,6 +9,7 @@ import {
   type WorldEventType,
 } from '@pocketrealm/shared';
 import { logger } from '../logger';
+import { atOnce } from '../utils/inOneGo';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
 /**
@@ -264,7 +265,7 @@ export async function spawnWorldEvent(params: {
   const expiresAt = new Date(now.getTime() + params.durationHours * 60 * 60 * 1000);
 
   // Wrap check+create in a transaction to prevent duplicate events from concurrent spawns
-  const row = await prisma.$transaction(async (tx) => {
+  const row = await atOnce(() => prisma.$transaction(async (tx) => {
     // Per-zone total cap (applies to all spawn paths)
     if (params.zoneId) {
       const activeInZone = await tx.worldEvent.count({
@@ -313,13 +314,15 @@ export async function spawnWorldEvent(params: {
       },
       include: ZONE_INCLUDE,
     });
-  }, { isolationLevel: 'Serializable' });
+  }, { isolationLevel: 'Serializable' }));
 
   if (!row) return null;
   const event = toWorldEventData(row);
   logger.info({ eventId: event.id, title: event.title, zoneId: event.zoneId }, 'World event spawned');
   return event;
 }
+
+type WorldEventRow = Prisma.WorldEventGetPayload<{ include: typeof ZONE_INCLUDE }>;
 
 export async function expireStaleEvents(): Promise<WorldEventData[]> {
   const now = new Date();
@@ -331,9 +334,11 @@ export async function expireStaleEvents(): Promise<WorldEventData[]> {
     include: ZONE_INCLUDE,
   });
 
-  if (stale.length === 0) return [];
+  return stale.length > 0 ? atOnce(() => expireEvents(stale)) : [];
+}
 
-  const transitioned = [] as typeof stale;
+async function expireEvents(stale: WorldEventRow[]): Promise<WorldEventData[]> {
+  const transitioned: WorldEventRow[] = [];
   const bossEncountersToCancel: Array<{ id: string }> = [];
 
   await prisma.$transaction(async (tx) => {

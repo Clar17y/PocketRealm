@@ -10,7 +10,8 @@ import {
 } from '@pocketrealm/shared';
 import { logger } from '../logger';
 import { AppError } from '../middleware/errorHandler';
-import { requireRole } from './guildService';
+import { isInMemory } from '../utils/inOneGo';
+import { getPlayerGuildId, requireRole } from './guildService';
 import { isActiveWithinWindow } from './guildService';
 import { cachedQuery, invalidateCache } from './cacheService';
 
@@ -226,10 +227,12 @@ const EFFECT_TO_MODIFIER: Record<string, keyof PlayerGuildModifiers> = {
 };
 
 export async function getPlayerGuildModifiers(playerId: string): Promise<PlayerGuildModifiers> {
+  if (isInMemory() && !(await getPlayerGuildId(playerId))) return { ...NO_MODIFIERS };
   return cachedQuery(
     `guild:modifiers:${playerId}`,
     () => computePlayerGuildModifiers(playerId),
     CACHE_TTL_CONSTANTS.GUILD_MODIFIERS_TTL,
+    true,
   );
 }
 
@@ -264,19 +267,17 @@ async function computePlayerGuildModifiers(playerId: string): Promise<PlayerGuil
   // Check boost eligibility (active within 48h window)
   if (!isActiveWithinWindow(membership.lastActiveAt)) return { ...NO_MODIFIERS };
 
-  const now = new Date();
-  const activeUpgrades = await prisma.guildUpgrade.findMany({
-    where: { guildId: membership.guildId, expiresAt: { gt: now } },
-  });
+  const { guildId } = membership;
+  const [activeUpgrades, members, completedProjects] = await Promise.all([
+    prisma.guildUpgrade.findMany({ where: { guildId, expiresAt: { gt: new Date() } } }),
+    prisma.guildMember.findMany({ where: { guildId }, select: { lastActiveAt: true } }),
+    prisma.guildProject.findMany({ where: { guildId, status: 'completed' }, select: { projectKey: true } }),
+  ]);
 
   const mods: PlayerGuildModifiers = { ...NO_MODIFIERS };
 
   // Apply scaled upgrade bonuses if any are active
   if (activeUpgrades.length > 0) {
-    const members = await prisma.guildMember.findMany({
-      where: { guildId: membership.guildId },
-      select: { lastActiveAt: true },
-    });
     const activeCount = members.filter((m) => isActiveWithinWindow(m.lastActiveAt)).length;
 
     const scale = Math.min(
@@ -303,11 +304,6 @@ async function computePlayerGuildModifiers(playerId: string): Promise<PlayerGuil
   }
 
   // --- Project perks (permanent, highest per effectType wins, then added to mods) ---
-  const completedProjects = await prisma.guildProject.findMany({
-    where: { guildId: membership.guildId, status: 'completed' },
-    select: { projectKey: true },
-  });
-
   const projectPerks: Partial<Record<keyof PlayerGuildModifiers, number>> = {};
   for (const project of completedProjects) {
     const def = GUILD_PROJECT_DEFINITIONS.find((d) => d.key === project.projectKey);
@@ -327,7 +323,7 @@ async function computePlayerGuildModifiers(playerId: string): Promise<PlayerGuil
 
   // --- Specialization bonuses (additive on top) ---
   const guild = await prisma.guild.findUnique({
-    where: { id: membership.guildId },
+    where: { id: guildId },
     select: { specialization: true, level: true },
   });
 

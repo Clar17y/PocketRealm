@@ -22,6 +22,7 @@ import { applyGuildTaxTx, taxInfoFromResult } from '../../services/guildTaxServi
 import { trackProgress } from '../../services/progressService';
 import { setAllResources } from '../../services/resourceService';
 import { toGatheringSkillType } from '../../services/resourceProspectingService';
+import { inOneGo } from '../../utils/inOneGo';
 import { assertCanAct, assertInZone, trackAchievements } from '../../utils/routeHelpers.js';
 import { preparePlayerForCombat } from '../../services/combatOrchestrationService';
 import { getEquipmentStats } from '../../services/equipmentService';
@@ -76,6 +77,10 @@ function getHighestEligibleFamilyTier(
 }
 
 export async function startExploration(input: AuthenticatedRouteServiceRequest): Promise<RouteServiceResponse> {
+  return inOneGo(input.player.playerId, () => explore(input));
+}
+
+async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteServiceResponse> {
     const playerId = input.player.playerId;
     await checkActivityLockout(playerId);
     const body = startSchema.parse(input.body);

@@ -3,6 +3,7 @@ import { WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
 import { prisma } from '@pocketrealm/database';
 import { broadcastZoneDiscoveryActivity } from './chatActivityService';
 import { logger } from '../logger';
+import { atOnce } from '../utils/inOneGo';
 import { discoverZone } from './zoneDiscoveryService';
 import { createBossEncounter } from './bossEncounterService';
 import { spawnWorldEvent, computeZoneModifiers, filterEventModifiers } from './worldEventService';
@@ -311,7 +312,7 @@ export async function processExplorationOutcomes(
             const bossHp = bossMob.bossBaseHp ?? bossMob.hp;
 
             // Create a boss world event with no expiry (lasts until defeated)
-            const bossEvent = await prisma.worldEvent.create({
+            const bossEvent = await atOnce(() => prisma.worldEvent.create({
               data: {
                 type: 'boss',
                 zoneId,
@@ -324,9 +325,9 @@ export async function processExplorationOutcomes(
                 createdBy: 'player_discovery',
               },
               include: { zone: { select: { name: true } } },
-            });
+            }));
 
-            const bossEncounter = await createBossEncounter(bossEvent.id, bossMob.id, bossHp);
+            const bossEncounter = await atOnce(() => createBossEncounter(bossEvent.id, bossMob.id, bossHp));
 
             await emitSystemMessage(
               getIo(),

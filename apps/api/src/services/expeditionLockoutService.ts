@@ -46,16 +46,18 @@ export async function clearStaleEncounterSiteLockout(
   return result.count > 0;
 }
 
-export async function checkExpeditionLockout(playerId: string): Promise<void> {
-  const activeMembership = await prisma.guildExpeditionMember.findFirst({
+export function findActiveExpeditionMembership(playerId: string): Promise<{ expeditionId: string } | null> {
+  return prisma.guildExpeditionMember.findFirst({
     where: {
       playerId,
       expedition: { status: 'in_progress' },
     },
     select: { expeditionId: true },
   });
+}
 
-  if (activeMembership) {
+export async function checkExpeditionLockout(playerId: string): Promise<void> {
+  if (await findActiveExpeditionMembership(playerId)) {
     throw new AppError(400, 'Cannot perform this action while on an active expedition', 'EXPEDITION_LOCKED');
   }
 }
@@ -78,10 +80,7 @@ export async function checkActivityLockout(playerId: string): Promise<void> {
       where: { id: playerId },
       select: { activeEncounterSiteId: true, currentZoneId: true },
     }),
-    prisma.guildExpeditionMember.findFirst({
-      where: { playerId, expedition: { status: 'in_progress' } },
-      select: { expeditionId: true },
-    }),
+    findActiveExpeditionMembership(playerId),
   ]);
   const staleLockoutCleared = await clearStaleEncounterSiteLockout(playerId, player);
   if (player?.activeEncounterSiteId && !staleLockoutCleared) {

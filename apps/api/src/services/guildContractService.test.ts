@@ -187,8 +187,21 @@ describe('incrementContractProgress', () => {
     expect(addGuildXp).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { name: 'adds up several amounts', before: 80, amounts: [5, 5, 5], after: 95, status: 'active' },
+    { name: 'loses the amounts after the completion', before: 90, amounts: [5, 7, 5, 5], after: 102, status: 'completed' },
+    { name: 'counts an amount that is more than enough', before: 90, amounts: [30, 5], after: 120, status: 'completed' },
+  ])('$name', async ({ before, amounts, after, status }) => {
+    const contract = storedContract(before, 100);
+
+    await incrementContractProgress(GUILD_ID, 'kill_count', ...amounts);
+
+    expect(contract).toMatchObject({ currentValue: after, status });
+    expect(db.guildContract.update).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing for zero or negative amount', async () => {
-    await incrementContractProgress(GUILD_ID, 'kill_count', 0);
+    await incrementContractProgress(GUILD_ID, 'kill_count', 0, -5);
     expect(db.guildContract.findFirst).not.toHaveBeenCalled();
   });
 

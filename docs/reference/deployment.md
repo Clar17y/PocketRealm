@@ -219,6 +219,17 @@ What to know about the direct client:
 - It opens at least two connections, whatever `connection_limit` says. Reads share up to four connections, so a very slow read holds up others that are sent together with it or after it. Every write and every transaction borrows a connection of its own.
 - A call in a form that it doesn't know goes to Prisma, and a warning in the log names it. Inside of a transaction it throws `UnsupportedQuery` instead. `packages/database/src/direct/client.test.ts` compares every form with Prisma. A new form belongs there.
 
+### Actions in One Go
+
+An exploration loads everything about its player at once, works in memory and saves all changes at once. Before, it asked the database 40 to 150 times in a row and waited for every answer. `inOneGo` in `apps/api/src/utils/inOneGo.ts` does that. The services inside of it make the same `prisma` calls as everywhere else.
+
+- **All or nothing:** An action that fails or is cut off changes nothing. It takes no turns, and no loot is lost.
+- **Others at the same time:** The changes are saved only if the rows still have the values that the action has read. Otherwise it starts again, at most three times in all. Then the API answers 409 `PLAYER_STATE_CHANGED`, or `TURN_STATE_CHANGED` if it was about the turn bank.
+- **Effects:** Whatever others notice waits until the changes are saved. `afterCommit` is for caches and rows that aren't in memory, `announce` for messages to players. `atOnce` is for what belongs to the whole world, such as a new world event. That stays, even if the action fails.
+- **New calls:** One that memory can't answer goes to the database, just as inside of a transaction. That is correct, but costs a round trip. So a table that an action needs every time belongs in the plan in `inOneGo.ts`. If the plan keeps a copy of a whole table, the table needs a trigger that raises `STATIC_DATA_REVISION`.
+- **Waiting:** An action has to wait for every change that it makes. One that comes after its end is saved by itself, and the log warns: "A change came after the end of the work that it belongs to".
+- If Prisma answers all calls, actions run step by step as before.
+
 ---
 
 ## Explorations and Journeys
@@ -228,7 +239,7 @@ They run in worker threads: one on a server with up to two processors, at most f
 - Each thread runs up to 16 at once, because they mostly wait for the database. But never two for the same player, because they could overwrite each other's HP, zone or loot.
 - If all places are taken or the player's previous one still runs, a request waits up to two seconds. Then the API answers "busy". If 64 requests already wait, it does so at once.
 - Each thread needs 50 to 60 MB of memory and its own database connections, up to `connection_limit`.
-- `ACTIVITY_WORKER_MODE=off` runs them on the main thread. That saves the memory, but then nothing limits how many run at once, not even for one player.
+- `ACTIVITY_WORKER_MODE=off` runs them on the main thread. That saves the memory, but then nothing limits how many run at once. Only the explorations of one player still wait for each other.
 
 ---
 

@@ -8,6 +8,7 @@ import type { GrantedItemIds } from './stateUpdateHelpers';
 import type { PendingLootItem } from './pendingLootService';
 import { grantSkillXp, type GrantXpResult } from './xpService';
 import { recordBestiaryKill } from '../utils/routeHelpers.js';
+import { togetherAfterCommit } from '../utils/inOneGo';
 import { addGuildXp, getPlayerGuildId } from './guildService';
 import { trackProgress } from './progressService';
 import { getPlayerGuildModifiers, type PlayerGuildModifiers } from './guildUpgradeService';
@@ -257,7 +258,10 @@ export async function processCombatVictoryRewards(
     params.includeBestiary !== false
       ? recordBestiaryKill(playerId, mob.id, mob.mobPrefix)
       : Promise.resolve(undefined),
-    guildId ? addGuildXp(guildId, GUILD_CONSTANTS.XP_PER_MOB_KILL) : Promise.resolve(),
+    guildId
+      ? togetherAfterCommit<number>(`guildXp:${guildId}`, GUILD_CONSTANTS.XP_PER_MOB_KILL, (amounts) =>
+          addGuildXp(guildId, amounts.reduce((sum, amount) => sum + amount)))
+      : Promise.resolve(),
     trackProgress(playerId, 'kill_count', 1, undefined, guildId),
     trackProgress(playerId, 'kill_family', 1, undefined, guildId),
     mob.mobPrefix

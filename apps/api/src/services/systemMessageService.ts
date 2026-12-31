@@ -2,6 +2,7 @@ import type { Server as SocketServer } from 'socket.io';
 import type { ChatChannelType, ChatMessageEvent, ChatMessageType } from '@pocketrealm/shared';
 import { saveMessage } from './chatService';
 import { publishChatMessageFromWorker } from './realtimeBridge';
+import { atOnce } from '../utils/inOneGo';
 
 const SYSTEM_PLAYER_ID = '00000000-0000-0000-0000-000000000000';
 const SYSTEM_USERNAME = 'System';
@@ -13,14 +14,14 @@ export async function emitSystemMessage(
   message: string,
   messageType: Extract<ChatMessageType, 'system' | 'activity'> = 'system',
 ): Promise<{ id: string; createdAt: Date }> {
-  const row = await saveMessage({
+  const row = await atOnce(() => saveMessage({
     channelType,
     channelId,
     playerId: SYSTEM_PLAYER_ID,
     username: SYSTEM_USERNAME,
     message,
     messageType,
-  });
+  }));
 
   const event: ChatMessageEvent = {
     id: row.id,

@@ -9,6 +9,7 @@ import { createBossEncounter, checkAndResolveDueBossRounds } from './bossEncount
 import { emitSystemMessage } from './systemMessageService';
 import { broadcastDiscordNotification } from './discordNotificationService';
 import { sendPush } from './pushNotificationService';
+import { atOnce } from '../utils/inOneGo';
 import { pickWeighted } from '../utils/pickWeighted.js';
 
 let lastRunAt = 0;
@@ -379,9 +380,11 @@ export async function checkAndSpawnEvents(io: SocketServer | null): Promise<void
   const now = Date.now();
   if (now - lastRunAt < MIN_INTERVAL_MS) return;
   lastRunAt = now;
+  await atOnce(() => runDueSteps(io, now));
+}
 
-  // Each scheduler step is isolated so a failure in one doesn't skip the rest.
-
+/** Each scheduler step is isolated so a failure in one doesn't skip the rest. */
+async function runDueSteps(io: SocketServer | null, now: number): Promise<void> {
   // Step 2: Resolve any due boss rounds
   try {
     await checkAndResolveDueBossRounds(io);
