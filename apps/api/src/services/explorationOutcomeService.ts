@@ -3,7 +3,7 @@ import { WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
 import { prisma } from '@pocketrealm/database';
 import { broadcastZoneDiscoveryActivity } from './chatActivityService';
 import { logger } from '../logger';
-import { atOnce } from '../utils/inOneGo';
+import { atOnce } from '../utils/actionEffects';
 import { discoverZone } from './zoneDiscoveryService';
 import { createBossEncounter } from './bossEncounterService';
 import { spawnWorldEvent, computeZoneModifiers, filterEventModifiers } from './worldEventService';

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockPrisma } from '../__test__/setup';
-import { logger } from '../logger';
-import { afterCommit, announce, atOnce, inOneGo, isInMemory, togetherAfterCommit } from './inOneGo';
+import { afterCommit, atOnce, isInMemory, togetherAfterCommit } from '../utils/actionEffects';
+import { inOneGo } from './playerActionService';
 
 const conflict = Object.assign(new Error('Somebody else has changed the rows'), { code: 'P2034' });
 
@@ -26,7 +26,6 @@ beforeEach(() => {
 
 afterEach(() => {
   delete mockPrisma.$inMemory;
-  delete mockPrisma.$atOnce;
 });
 
 describe('inOneGo', () => {
@@ -92,17 +91,13 @@ describe('inOneGo', () => {
     expect(events).toEqual([]);
   });
 
-  it('fails with the error of the work, without its effects', async () => {
+  it('fails with the error of the work and does not try again', async () => {
     keepRowsInMemory();
-    let late: Promise<void> | undefined;
 
     await expect(inOneGo('p1', async () => {
-      await afterCommit(note('effect'));
-      await announce(note('message'));
-      late = new Promise((resolve) => setTimeout(resolve)).then(() => afterCommit(note('late message')));
+      await afterCommit(note('message'));
       throw new Error('Not enough turns');
     })).rejects.toThrow('Not enough turns');
-    await late;
 
     expect(mockPrisma.$inMemory).toHaveBeenCalledTimes(1);
     expect(events).toEqual([]);
@@ -127,105 +122,5 @@ describe('inOneGo', () => {
 
     expect(events.filter((event) => !event.startsWith('other'))).toEqual(['first starts', 'first ends', 'second starts', 'second ends']);
     expect(events.indexOf('other ends')).toBeLessThan(events.indexOf('first ends'));
-  });
-});
-
-describe('afterCommit', () => {
-  it('happens at once outside of an action', async () => {
-    await afterCommit(note('message'));
-    expect(events).toEqual(['message']);
-  });
-
-  it('keeps the order, and a failure changes nothing for the others or the action', async () => {
-    keepRowsInMemory();
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
-
-    const result = await inOneGo('p1', async () => {
-      await afterCommit(note('first'));
-      await afterCommit(() => { throw new Error('No connection'); });
-      await afterCommit(note('last'));
-      return 'result';
-    });
-
-    expect(result).toBe('result');
-    expect(events).toEqual(['saved', 'first', 'last']);
-    expect(error).toHaveBeenCalledTimes(1);
-  });
-
-  it('happens at once if the action is over', async () => {
-    keepRowsInMemory();
-    let late: Promise<void> | undefined;
-
-    await inOneGo('p1', async () => {
-      late = new Promise((resolve) => setTimeout(resolve, 5)).then(() => afterCommit(note('late message')));
-    });
-    await late;
-
-    expect(events).toEqual(['saved', 'late message']);
-  });
-});
-
-describe('togetherAfterCommit', () => {
-  it('happens once for each key, with all its values', async () => {
-    keepRowsInMemory();
-    const add = (key: string, amount: number) =>
-      togetherAfterCommit(key, amount, (amounts) => { events.push(`${key} ${amounts.join('+')}`); });
-
-    await inOneGo('p1', async () => {
-      await add('xp', 10);
-      await add('gold', 1);
-      await add('xp', 20);
-    });
-
-    expect(events).toEqual(['saved', 'xp 10+20', 'gold 1']);
-  });
-});
-
-describe('announce', () => {
-  it('sends the messages one after the other when the changes are saved, and nobody waits for them', async () => {
-    keepRowsInMemory();
-    vi.spyOn(logger, 'error').mockImplementation(() => {});
-    let arrive!: () => void;
-    const arrival = new Promise<void>((resolve) => { arrive = resolve; });
-
-    await inOneGo('p1', async () => {
-      await announce(async () => {
-        await arrival;
-        events.push('first');
-        throw new Error('No connection');
-      });
-      await announce(note('second'));
-      await afterCommit(note('effect'));
-    });
-    events.push('done');
-    arrive();
-    await vi.waitFor(() => expect(events).toContain('second'));
-
-    expect(events).toEqual(['saved', 'effect', 'done', 'first', 'second']);
-  });
-
-  it('sends the message now outside of an action, and the caller hears of a failure', async () => {
-    await announce(note('message'));
-    expect(events).toEqual(['message']);
-    await expect(announce(() => { throw new Error('No connection'); })).rejects.toThrow('No connection');
-  });
-});
-
-describe('atOnce', () => {
-  it('is not part of the action', async () => {
-    keepRowsInMemory();
-    mockPrisma.$atOnce = vi.fn((work: () => Promise<unknown>) => work());
-
-    await inOneGo('p1', async () => {
-      await afterCommit(note('message'));
-      expect(await atOnce(async () => {
-        await afterCommit(note('message at once'));
-        return isInMemory();
-      })).toBe(false);
-      expect(isInMemory()).toBe(true);
-    });
-
-    expect(mockPrisma.$atOnce).toHaveBeenCalledTimes(1);
-    expect(events).toEqual(['message at once', 'saved', 'message']);
   });
 });

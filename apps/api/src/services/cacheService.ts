@@ -1,5 +1,5 @@
 import { redis } from '../redis';
-import { isInMemory, togetherAfterCommit } from '../utils/inOneGo';
+import { isInMemory, togetherAfterCommit } from '../utils/actionEffects';
 
 /**
  * An action that has its rows in memory asks them instead of the cache, because they are newer and nearer. With `needsMore`

@@ -2,7 +2,7 @@ import { prisma } from '@pocketrealm/database';
 import type { SkillType, SkillXpResult } from '@pocketrealm/shared';
 import { SKILL_CONSTANTS, SKILL_POINT_CONSTANTS } from '@pocketrealm/shared';
 import { applyXpGain, calculateCharacterXpGain, characterLevelFromXp, levelFromXp, shouldResetWindowCap } from '@pocketrealm/game-engine';
-import { isInMemory } from '../utils/inOneGo';
+import { isInMemory } from '../utils/actionEffects';
 import { getPlayerGuildModifiers } from './guildUpgradeService';
 import { consumeBuffIfActive } from './buffService';
 

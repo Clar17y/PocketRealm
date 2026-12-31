@@ -4,7 +4,7 @@ import { INVENTORY_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { redis } from '../redis';
 import { getInventoryState } from './inventoryService';
-import { afterCommit } from '../utils/inOneGo';
+import { afterCommit } from '../utils/actionEffects';
 import { pendingLootArraySchema, safeParseRedisJson } from '../utils/jsonColumnSchemas';
 
 export interface PendingLootItem {

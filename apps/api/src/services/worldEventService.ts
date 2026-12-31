@@ -9,7 +9,7 @@ import {
   type WorldEventType,
 } from '@pocketrealm/shared';
 import { logger } from '../logger';
-import { atOnce } from '../utils/inOneGo';
+import { atOnce } from '../utils/actionEffects';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
 /**

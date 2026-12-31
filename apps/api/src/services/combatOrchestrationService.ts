@@ -8,7 +8,7 @@ import type { GrantedItemIds } from './stateUpdateHelpers';
 import type { PendingLootItem } from './pendingLootService';
 import { grantSkillXp, type GrantXpResult } from './xpService';
 import { recordBestiaryKill } from '../utils/routeHelpers.js';
-import { togetherAfterCommit } from '../utils/inOneGo';
+import { togetherAfterCommit } from '../utils/actionEffects';
 import { addGuildXp, getPlayerGuildId } from './guildService';
 import { trackProgress } from './progressService';
 import { getPlayerGuildModifiers, type PlayerGuildModifiers } from './guildUpgradeService';

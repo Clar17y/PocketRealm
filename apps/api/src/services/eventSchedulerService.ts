@@ -9,7 +9,7 @@ import { createBossEncounter, checkAndResolveDueBossRounds } from './bossEncount
 import { emitSystemMessage } from './systemMessageService';
 import { broadcastDiscordNotification } from './discordNotificationService';
 import { sendPush } from './pushNotificationService';
-import { atOnce } from '../utils/inOneGo';
+import { atOnce } from '../utils/actionEffects';
 import { pickWeighted } from '../utils/pickWeighted.js';
 
 let lastRunAt = 0;

@@ -3,7 +3,7 @@ import type { GuildContractType } from '@pocketrealm/shared';
 import { getPlayerGuildId } from './guildService';
 import { incrementContractProgress } from './guildContractService';
 import { incrementQuestProgress } from './questService';
-import { togetherAfterCommit } from '../utils/inOneGo';
+import { togetherAfterCommit } from '../utils/actionEffects';
 import { logger } from '../logger';
 
 const GUILD_CONTRACT_TYPES = new Set<string>([

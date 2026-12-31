@@ -8,7 +8,7 @@ import { prisma } from '@pocketrealm/database';
 import { refundPlayerTurnsTx } from './turnBankService';
 import type { AchievementDef, PlayerAchievementProgress } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { announce } from '../utils/inOneGo';
+import { announce } from '../utils/actionEffects';
 import { logger } from '../logger';
 import { getIo } from '../socket';
 import { broadcastAchievementActivity } from './chatActivityService';

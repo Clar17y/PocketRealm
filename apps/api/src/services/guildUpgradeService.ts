@@ -10,7 +10,7 @@ import {
 } from '@pocketrealm/shared';
 import { logger } from '../logger';
 import { AppError } from '../middleware/errorHandler';
-import { isInMemory } from '../utils/inOneGo';
+import { isInMemory } from '../utils/actionEffects';
 import { getPlayerGuildId, requireRole } from './guildService';
 import { isActiveWithinWindow } from './guildService';
 import { cachedQuery, invalidateCache } from './cacheService';

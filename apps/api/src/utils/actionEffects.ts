@@ -1,0 +1,91 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { prisma } from '@pocketrealm/database';
+import { logger } from '../logger';
+
+type Effect = () => unknown;
+
+interface Action {
+  /** What waits until the changes are saved. */
+  readonly effects: Effect[];
+  /** The values that wait together for one effect. */
+  readonly collected: Map<string, unknown[]>;
+  /** The messages that are sent when the changes are saved, in this order. */
+  readonly messages: Effect[];
+  /** Work that goes on after the end of the action doesn't belong to it any more. */
+  isOpen: boolean;
+}
+
+const current = new AsyncLocalStorage<Action | undefined>();
+
+/**
+ * Runs an action of a player that keeps its rows in memory and saves all changes at its end. What it leaves to `afterCommit`,
+ * `togetherAfterCommit` and `announce` happens then, or not at all if it fails.
+ */
+export async function runAction<T>(playerId: string, act: () => Promise<T>): Promise<T> {
+  const action: Action = { effects: [], collected: new Map(), messages: [], isOpen: true };
+  const result = await current.run(action, act);
+  action.isOpen = false;
+  void sendInOrder(action.messages, playerId);
+  await Promise.all(action.effects.map((effect) => happen(effect, playerId)));
+  return result;
+}
+
+/** The action is saved, whatever becomes of its effects. */
+async function happen(effect: Effect, playerId: string): Promise<void> {
+  try {
+    await effect();
+  } catch (error) {
+    logger.error({ err: error, playerId }, 'An effect of a saved action failed');
+  }
+}
+
+async function sendInOrder(messages: readonly Effect[], playerId: string): Promise<void> {
+  for (const message of messages) await happen(message, playerId);
+}
+
+/** Whether the rows of the player are in memory. Then nobody else can change them under the action's hands. */
+export function isInMemory(): boolean {
+  return current.getStore()?.isOpen ?? false;
+}
+
+/**
+ * For what can't be taken back, such as a change of a cache or of rows that aren't in memory. It happens when the changes of
+ * the current action are saved, and not at all if they aren't. Outside of an action it happens now.
+ */
+export async function afterCommit(effect: Effect): Promise<void> {
+  const action = current.getStore();
+  if (action?.isOpen) action.effects.push(effect);
+  else await effect();
+}
+
+/** Like `afterCommit`, but the effect happens only once, with the values of all calls with the same key. */
+export async function togetherAfterCommit<T>(key: string, value: T, effect: (values: readonly T[]) => unknown): Promise<void> {
+  const action = current.getStore();
+  if (!action?.isOpen) {
+    await effect([value]);
+    return;
+  }
+  const waiting = action.collected.get(key) as T[] | undefined;
+  if (waiting) {
+    waiting.push(value);
+    return;
+  }
+  const values = [value];
+  action.collected.set(key, values);
+  action.effects.push(() => effect(values));
+}
+
+/** For messages to players. Like `afterCommit`, but the action doesn't wait for them, and they are sent one after the other. */
+export async function announce(message: Effect): Promise<void> {
+  const action = current.getStore();
+  if (action?.isOpen) action.messages.push(message);
+  else await message();
+}
+
+/**
+ * For a part of an action that others see at once, whatever becomes of the rest, for example a new world event. It must not
+ * touch the rows that the action changes.
+ */
+export function atOnce<T>(work: () => Promise<T>): Promise<T> {
+  return current.run(undefined, () => (prisma.$atOnce ? prisma.$atOnce(work) : work()));
+}

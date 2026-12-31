@@ -22,7 +22,7 @@ import { applyGuildTaxTx, taxInfoFromResult } from '../../services/guildTaxServi
 import { trackProgress } from '../../services/progressService';
 import { setAllResources } from '../../services/resourceService';
 import { toGatheringSkillType } from '../../services/resourceProspectingService';
-import { inOneGo } from '../../utils/inOneGo';
+import { inOneGo } from '../../services/playerActionService';
 import { assertCanAct, assertInZone, trackAchievements } from '../../utils/routeHelpers.js';
 import { preparePlayerForCombat } from '../../services/combatOrchestrationService';
 import { getEquipmentStats } from '../../services/equipmentService';
