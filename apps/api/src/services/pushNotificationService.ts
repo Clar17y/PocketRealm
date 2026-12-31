@@ -91,7 +91,20 @@ export async function getSubscriptionStatus(playerId: string): Promise<boolean> 
   return sub !== null;
 }
 
+/** Never throws: nobody waits for it, so an error would stop the server or the worker thread. */
 export async function sendPush(
+  playerId: string,
+  notificationType: NotificationType,
+  payload: PushPayload,
+): Promise<void> {
+  try {
+    await deliverPush(playerId, notificationType, payload);
+  } catch (err) {
+    logger.error({ err, playerId, notificationType }, 'Push notification failed');
+  }
+}
+
+async function deliverPush(
   playerId: string,
   notificationType: NotificationType,
   payload: PushPayload,

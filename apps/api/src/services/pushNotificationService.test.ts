@@ -127,5 +127,11 @@ describe('pushNotificationService', () => {
 
       expect(prisma.pushSubscription.delete).toHaveBeenCalledWith({ where: { id: 's1' } });
     });
+
+    it('does not throw when the database fails', async () => {
+      vi.mocked(prisma.player.findUnique).mockRejectedValue(new Error('no connection'));
+
+      await expect(sendPush(PLAYER_ID, 'bossAppeared', { title: 'Test', body: 'Hello' })).resolves.toBeUndefined();
+    });
   });
 });

@@ -142,15 +142,20 @@ export async function incrementContractProgress(
 
   if (!contract) return;
 
-  const newValue = contract.currentValue + amount;
+  // The database adds the amount, because several members can make progress at the same time.
+  const { currentValue } = await prisma.guildContract.update({
+    where: { id: contract.id },
+    data: { currentValue: { increment: amount } },
+    select: { currentValue: true },
+  });
 
-  if (newValue >= contract.targetValue) {
+  if (currentValue >= contract.targetValue) {
     // Contract completed — use optimistic locking to prevent double-completion
     const completed = await prisma.$transaction(async (tx) => {
       // Only complete if still active (guards against concurrent completion)
       const { count } = await tx.guildContract.updateMany({
         where: { id: contract.id, status: 'active' },
-        data: { currentValue: newValue, status: 'completed' },
+        data: { status: 'completed' },
       });
       if (count === 0) return false; // Another call already completed it
 
@@ -182,12 +187,6 @@ export async function incrementContractProgress(
       // Fire-and-forget: check contract completion achievements for all members
       void checkGuildAchievementsForAllMembers(guildId, ['guildContractsCompleted']);
     }
-  } else {
-    // Just increment
-    await prisma.guildContract.update({
-      where: { id: contract.id },
-      data: { currentValue: newValue },
-    });
   }
 }
 

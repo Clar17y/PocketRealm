@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mockPrisma as db } from '../__test__/setup';
 import { generateWeeklyContracts, getActiveContracts, incrementContractProgress, getWeekStart } from './guildContractService';
+import type { Prisma } from '@pocketrealm/database';
 import { GUILD_CONTRACT_CONSTANTS } from '@pocketrealm/shared';
 
 // Also mock guildService since incrementContractProgress calls addGuildXp and checkGuildAchievementsForAllMembers
@@ -123,45 +124,44 @@ describe('getActiveContracts', () => {
   });
 });
 
+/** A contract that changes as in the database. */
+function storedContract(currentValue: number, targetValue: number) {
+  const contract = {
+    id: 'c1',
+    guildId: GUILD_ID,
+    contractKey: 'kill_count',
+    targetValue,
+    currentValue,
+    status: 'active',
+    rewardGuildXp: 300,
+    rewardTreasuryTurns: 1000,
+    rewardRenown: 100,
+  };
+  db.guildContract.findFirst.mockImplementation(async () => (contract.status === 'active' ? { ...contract } : null));
+  db.guildContract.update.mockImplementation(async ({ data }: { data: { currentValue: { increment: number } } }) => {
+    contract.currentValue += data.currentValue.increment;
+    return { ...contract };
+  });
+  db.guildContract.updateMany.mockImplementation(async ({ where, data }: Prisma.GuildContractUpdateManyArgs) => {
+    if (where?.status !== contract.status) return { count: 0 };
+    Object.assign(contract, data);
+    return { count: 1 };
+  });
+  db.guild.update.mockResolvedValue({});
+  db.guildLog.create.mockResolvedValue({});
+  return contract;
+}
+
 describe('incrementContractProgress', () => {
   it('increments progress on matching active contract', async () => {
-    db.guildContract.findFirst.mockResolvedValue({
-      id: 'c1',
-      guildId: GUILD_ID,
-      contractKey: 'kill_count',
-      targetValue: 2000,
-      currentValue: 100,
-      status: 'active',
-      rewardGuildXp: 300,
-      rewardTreasuryTurns: 1000,
-      rewardRenown: 100,
-    });
-    db.guildContract.update.mockResolvedValue({});
+    const contract = storedContract(100, 2000);
 
     await incrementContractProgress(GUILD_ID, 'kill_count', 50);
-    expect(db.guildContract.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'c1' },
-        data: { currentValue: 150 },
-      }),
-    );
+    expect(contract).toMatchObject({ currentValue: 150, status: 'active' });
   });
 
   it('completes contract when threshold reached', async () => {
-    db.guildContract.findFirst.mockResolvedValue({
-      id: 'c1',
-      guildId: GUILD_ID,
-      contractKey: 'kill_count',
-      targetValue: 100,
-      currentValue: 95,
-      status: 'active',
-      rewardGuildXp: 300,
-      rewardTreasuryTurns: 1000,
-      rewardRenown: 100,
-    });
-    db.guildContract.updateMany.mockResolvedValue({ count: 1 });
-    db.guild.update.mockResolvedValue({});
-    db.guildLog.create.mockResolvedValue({});
+    const contract = storedContract(95, 100);
 
     const { addGuildXp } = await import('./guildService.js');
     await incrementContractProgress(GUILD_ID, 'kill_count', 10);
@@ -173,7 +173,18 @@ describe('incrementContractProgress', () => {
         where: { id: 'c1', status: 'active' },
       }),
     );
+    expect(contract).toMatchObject({ currentValue: 105, status: 'completed' });
     expect(addGuildXp).toHaveBeenCalledWith(GUILD_ID, 300);
+  });
+
+  it('keeps all progress that members make at the same time, and completes once', async () => {
+    const contract = storedContract(80, 100);
+
+    const { addGuildXp } = await import('./guildService.js');
+    await Promise.all(Array.from({ length: 5 }, () => incrementContractProgress(GUILD_ID, 'kill_count', 10)));
+
+    expect(contract).toMatchObject({ currentValue: 130, status: 'completed' });
+    expect(addGuildXp).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing for zero or negative amount', async () => {
