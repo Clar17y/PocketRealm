@@ -26,9 +26,11 @@ describe('BackendSwitch', () => {
     render(<BackendSwitch />);
     const details = screen.getByRole<HTMLDetailsElement>('group');
     const summary = screen.getByText('Backend: TypeScript');
+    const list = screen.getByRole('navigation');
     details.open = true;
 
-    fireEvent.blur(summary, { relatedTarget: screen.getByRole('navigation') });
+    expect(list.getAttribute('tabindex')).toBe('-1');
+    fireEvent.blur(summary, { relatedTarget: list });
     expect(details.open).toBe(true);
 
     fireEvent.blur(summary);

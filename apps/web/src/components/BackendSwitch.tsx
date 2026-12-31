@@ -19,7 +19,7 @@ export function BackendSwitch() {
         }
       }}
     >
-      <summary className="flex cursor-pointer gap-1 text-[var(--rpg-text-secondary)] transition-colors hover:text-[var(--rpg-gold)] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer gap-1 whitespace-nowrap text-[var(--rpg-text-secondary)] transition-colors hover:text-[var(--rpg-gold)] [&::-webkit-details-marker]:hidden">
         Backend: {current.name}
         <span aria-hidden="true">▾</span>
       </summary>

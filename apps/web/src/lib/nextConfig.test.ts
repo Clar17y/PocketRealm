@@ -36,6 +36,7 @@ describe("next config", () => {
     const [rule] = (await config.headers?.()) ?? [];
     const hiddenHost = new RegExp(`^${rule.has?.[0].value}$`);
 
+    expect(rule.source).toBe("/:path*");
     expect(rule.headers).toEqual([{ key: "X-Robots-Tag", value: "noindex" }]);
     expect(BACKENDS.filter(({ host }) => hiddenHost.test(host))).toEqual(
       BACKENDS.filter(({ apiUrl }) => apiUrl),
