@@ -10,8 +10,8 @@ import { turnBankChanged } from './turnBankService';
 /** How often an action is tried if somebody else changes the same rows in the meantime. */
 const MOST_ATTEMPTS = 3;
 
-/** Everything that an action of this player may need. */
-function planFor(playerId: string): MemoryPlan {
+/** Everything that an action of this player may need, with or without a fight in it. */
+function planFor(playerId: string, hasFights: boolean): MemoryPlan {
   const ofPlayer = { playerId };
   return {
     owner: ['player', playerId],
@@ -20,23 +20,26 @@ function planFor(playerId: string): MemoryPlan {
       account: { players: { some: { id: playerId } } },
       turnBank: ofPlayer,
       playerSkill: ofPlayer,
-      skillPointAllocation: ofPlayer,
-      combatTemplate: ofPlayer,
-      combatTemplateSlot: { template: ofPlayer },
       playerEquipment: ofPlayer,
-      item: { ownerId: playerId },
-      playerBuff: ofPlayer,
-      shopItem: { buffs: { some: ofPlayer } },
+      // The stash can be large. Only the answer to a win counts it.
+      item: hasFights ? { ownerId: playerId } : { ownerId: playerId, inStash: false },
       playerZoneDiscovery: ofPlayer,
-      playerZoneExploration: ofPlayer,
-      persistedMob: ofPlayer,
-      playerBestiary: ofPlayer,
-      playerBestiaryPrefix: ofPlayer,
       playerStats: ofPlayer,
       playerAchievement: ofPlayer,
       playerQuest: { playerId, status: 'active' },
       guildMember: ofPlayer,
-      worldEvent: { status: 'active' },
+      ...(hasFights && {
+        skillPointAllocation: ofPlayer,
+        combatTemplate: ofPlayer,
+        combatTemplateSlot: { template: ofPlayer },
+        playerBuff: ofPlayer,
+        shopItem: { buffs: { some: ofPlayer } },
+        playerZoneExploration: ofPlayer,
+        persistedMob: ofPlayer,
+        playerBestiary: ofPlayer,
+        playerBestiaryPrefix: ofPlayer,
+        worldEvent: { status: 'active' },
+      }),
     },
     shared: { guild: { members: { some: ofPlayer } } },
     closed: { playerEquipment: 'item', combatTemplateSlot: 'template' },
@@ -53,6 +56,18 @@ function planFor(playerId: string): MemoryPlan {
   };
 }
 
+interface Options {
+  /**
+   * Most actions of this kind go without a fight, so at first they load nothing that only a fight needs. As soon as `work`
+   * knows that there can be one, and before it decides anything by chance, it has to call `expectFights`. Then it starts
+   * again with everything.
+   */
+  readonly fightsAreRare?: boolean;
+}
+
+/** The action needs the rows for fights after all. */
+class FightsExpected extends Error {}
+
 /**
  * Does everything that belongs to an action of a player in one go: loads the player's rows at once, lets `work` read and
  * change them in memory, and saves all changes at once. If somebody else has changed the same rows in the meantime, nothing
@@ -61,15 +76,25 @@ function planFor(playerId: string): MemoryPlan {
  *
  * Only the direct database client can do this. With Prisma the work runs step by step, and each step is saved at once.
  */
-export async function inOneGo<T>(playerId: string, work: () => Promise<T>): Promise<T> {
-  if (!prisma.$inMemory || isInMemory()) return work();
+export async function inOneGo<T>(
+  playerId: string,
+  work: (expectFights: () => void) => Promise<T>,
+  { fightsAreRare = false }: Options = {},
+): Promise<T> {
+  if (!prisma.$inMemory || isInMemory()) return work(() => undefined);
   return inLine(playerId, async () => {
-    for (let attempt = 1; ; attempt++) {
+    let hasFights = !fightsAreRare;
+    let conflicts = 0;
+    const expectFights = () => {
+      if (!hasFights) throw new FightsExpected();
+    };
+    for (;;) {
       try {
-        return await runAction(playerId, () => prisma.$inMemory!(planFor(playerId), work));
+        return await runAction(playerId, () => prisma.$inMemory!(planFor(playerId, hasFights), () => work(expectFights)));
       } catch (error) {
-        if (!hasPrismaErrorCode(error, 'P2034')) throw error;
-        if (attempt === MOST_ATTEMPTS) throw stateChanged(error.meta?.modelName);
+        if (error instanceof FightsExpected) hasFights = true;
+        else if (!hasPrismaErrorCode(error, 'P2034')) throw error;
+        else if (++conflicts === MOST_ATTEMPTS) throw stateChanged(error.meta?.modelName);
       }
     }
   });
