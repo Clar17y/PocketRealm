@@ -12,6 +12,7 @@ export default defineConfig({
     include: ['prisma/seed-data/**/*.test.ts', 'src/**/*.test.ts'],
     exclude: ['dist/**', 'node_modules/**'],
     pool: 'forks',
-    maxWorkers: 3,
+    // The tests of the direct client share a database, and some of them count all rows of a table.
+    fileParallelism: false,
   },
 });

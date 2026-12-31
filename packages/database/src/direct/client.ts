@@ -1,51 +1,49 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Answer, Pool, readSettings } from './connection';
 import { notFound, toPrismaError, toRawQueryError, unsupported, UnsupportedQuery } from './errors';
 import { type Executor, inTransaction, PoolExecutor, type TransactionLimits } from './executor';
-import { type Model, readModels } from './model';
+import { type Model, models } from './model';
 import { checkUnique, count, findMany, findOne, groupBy } from './read';
 import { FIELD_ARGUMENTS, FIND_ARGUMENTS, FIND_ONE_ARGUMENTS, type Row } from './rows';
 import { type Args, checkArguments } from './statement';
 import { encodeRaw, rawDecoder, rawType } from './values';
+import { Copies, type MemoryPlan, Outside, warnAboutLateChange, WorkingSet } from './workingSet';
 import { create, createMany, createManyAndReturn, remove, removeMany, update, updateMany, upsert } from './write';
 
-/** What the game may use of Prisma's client. */
-export type DatabaseClient = Omit<PrismaClient, '$on' | '$use' | '$extends'>;
+export type { MemoryPlan } from './workingSet';
+
+/** What the game may use of Prisma's client, and what only the direct client can do. */
+export type DatabaseClient = Omit<PrismaClient, '$on' | '$use' | '$extends'> & Partial<Pick<DirectClient, '$inMemory' | '$atOnce'>>;
 
 type Action = (executor: Executor, model: Model, args: Args) => Promise<unknown>;
+type MemoryAction = 'findOne' | 'findMany' | 'count' | 'groupBy' | 'create' | 'createMany' | 'createManyAndReturn'
+  | 'update' | 'updateMany' | 'upsert' | 'remove' | 'removeMany';
 
-async function findUnique(executor: Executor, model: Model, args: Args): Promise<Row | null> {
-  checkUnique(model, args.where);
-  return findOne(executor, model, args);
-}
-
-const orThrow = (find: typeof findOne): Action => async (executor, model, args) => {
-  const row = await find(executor, model, args);
-  if (!row) throw notFound(model.name, 'a query');
-  return row;
-};
-
-/** What each call does, and the arguments that it knows. */
-const actions: Record<string, [action: Action, known: readonly string[]]> = {
-  findUnique: [findUnique, ['where', ...FIELD_ARGUMENTS]],
-  findUniqueOrThrow: [orThrow(findUnique), ['where', ...FIELD_ARGUMENTS]],
-  findFirst: [findOne, FIND_ONE_ARGUMENTS],
-  findFirstOrThrow: [orThrow(findOne), FIND_ONE_ARGUMENTS],
-  findMany: [findMany, FIND_ARGUMENTS],
-  count: [count, ['where', 'orderBy']],
-  groupBy: [groupBy, ['by', 'where', 'orderBy', '_count', '_sum', '_min', '_max']],
-  create: [create, ['data', ...FIELD_ARGUMENTS]],
-  createMany: [createMany, ['data', 'skipDuplicates']],
-  createManyAndReturn: [createManyAndReturn, ['data', 'skipDuplicates', ...FIELD_ARGUMENTS]],
-  update: [update, ['where', 'data', ...FIELD_ARGUMENTS]],
-  updateMany: [updateMany, ['where', 'data']],
-  upsert: [upsert, ['where', 'create', 'update', ...FIELD_ARGUMENTS]],
-  delete: [remove, ['where', ...FIELD_ARGUMENTS]],
-  deleteMany: [removeMany, ['where']],
+/** What each call does, the arguments that it knows, and what it does if the rows are in memory. */
+const actions: Record<string, [action: Action, known: readonly string[], inMemory?: MemoryAction]> = {
+  findUnique: [findOne, ['where', ...FIELD_ARGUMENTS], 'findOne'],
+  findUniqueOrThrow: [findOne, ['where', ...FIELD_ARGUMENTS], 'findOne'],
+  findFirst: [findOne, FIND_ONE_ARGUMENTS, 'findOne'],
+  findFirstOrThrow: [findOne, FIND_ONE_ARGUMENTS, 'findOne'],
+  findMany: [findMany, FIND_ARGUMENTS, 'findMany'],
+  count: [count, ['where', 'orderBy'], 'count'],
+  groupBy: [groupBy, ['by', 'where', 'orderBy', '_count', '_sum', '_min', '_max'], 'groupBy'],
+  create: [create, ['data', ...FIELD_ARGUMENTS], 'create'],
+  createMany: [createMany, ['data', 'skipDuplicates'], 'createMany'],
+  createManyAndReturn: [createManyAndReturn, ['data', 'skipDuplicates', ...FIELD_ARGUMENTS], 'createManyAndReturn'],
+  update: [update, ['where', 'data', ...FIELD_ARGUMENTS], 'update'],
+  updateMany: [updateMany, ['where', 'data'], 'updateMany'],
+  upsert: [upsert, ['where', 'create', 'update', ...FIELD_ARGUMENTS], 'upsert'],
+  delete: [remove, ['where', ...FIELD_ARGUMENTS], 'remove'],
+  deleteMany: [removeMany, ['where'], 'removeMany'],
   // The game doesn't use these two.
   aggregate: [() => unsupported('aggregate'), []],
   updateManyAndReturn: [() => unsupported('updateManyAndReturn'), []],
 };
+
+/** The calls for one row. */
+const BY_KEY = ['findUnique', 'findUniqueOrThrow', 'update', 'upsert', 'delete'];
 
 /** Like a promise of Prisma, it starts only when somebody waits for it. That is how `$transaction([...])` can take it over. */
 class Query<T> implements Prisma.PrismaPromise<T> {
@@ -74,20 +72,26 @@ class Query<T> implements Prisma.PrismaPromise<T> {
 
 /** The calls for one table, for example `prisma.player`. */
 class Delegate {
-  constructor(readonly executor: Executor, readonly model: Model, readonly prisma: PrismaClient | undefined) {}
+  constructor(readonly session: Session, readonly model: Model) {}
 }
 
-for (const [name, [action, known]] of Object.entries(actions)) {
+for (const [name, [action, known, inMemory]] of Object.entries(actions)) {
   Object.defineProperty(Delegate.prototype, name, {
     value(this: Delegate, args: Args = {}) {
-      const { executor, model, prisma } = this;
+      const { session: { executor, prisma }, model } = this;
       return new Query(executor, async (chosen) => {
         try {
           checkArguments(args, known, `${model.name}.${name}`);
-          return await action(chosen, model, args);
+          if (BY_KEY.includes(name)) checkUnique(model, args.where);
+          const fromDatabase = () => action(chosen, model, args);
+          const answer = inMemory && chosen instanceof WorkingSet
+            ? await chosen.answer((memory) => memory[inMemory](model, args), fromDatabase)
+            : await fromDatabase();
+          if (answer === null && name.endsWith('OrThrow')) throw notFound(model.name, 'a query');
+          return answer;
         } catch (error) {
-          // Prisma can't step in within a transaction, because it has connections of its own.
-          if (!(error instanceof UnsupportedQuery) || !prisma || chosen !== executor) throw toPrismaError(error, model.name);
+          // Prisma has connections of its own, so it can't step in for a part of a transaction or of a work in memory.
+          if (!(error instanceof UnsupportedQuery) || !prisma || !(chosen instanceof PoolExecutor)) throw toPrismaError(error, model.name);
           console.warn(`${error.message} Prisma answers ${model.name}.${name} instead.`);
           return askPrisma(prisma, model, name, args);
         }
@@ -96,11 +100,9 @@ for (const [name, [action, known]] of Object.entries(actions)) {
   });
 }
 
-const accessorOf = (model: Model) => model.name[0].toLowerCase() + model.name.slice(1);
-
 async function askPrisma(prisma: PrismaClient, model: Model, action: string, args: Args): Promise<unknown> {
   const delegates = prisma as unknown as Record<string, Record<string, (args: Args) => Promise<unknown>>>;
-  return delegates[accessorOf(model)][action](args);
+  return delegates[model.accessor][action](args);
 }
 
 type RawArguments = [query: TemplateStringsArray | Prisma.Sql, ...values: unknown[]];
@@ -127,7 +129,12 @@ async function runRaw(executor: Executor, query: RawArguments): Promise<Answer> 
 /** The client inside of a transaction, and the part that both clients have in common. */
 class Session {
   /** Only outside of a transaction there is a Prisma client that answers what this one doesn't know. */
-  constructor(protected readonly executor: Executor, protected readonly prisma?: PrismaClient) {}
+  constructor(private readonly ownExecutor: Executor, readonly prisma?: PrismaClient) {}
+
+  /** Where the next call goes. */
+  get executor(): Executor {
+    return this.ownExecutor;
+  }
 
   $queryRaw(...query: RawArguments): Query<Row[]> {
     return new Query(this.executor, async (executor) => {
@@ -154,11 +161,11 @@ class Session {
   }
 }
 
-for (const model of readModels().values()) {
-  Object.defineProperty(Session.prototype, accessorOf(model), {
-    get(this: Session & { executor: Executor; prisma?: PrismaClient }) {
-      const delegate = new Delegate(this.executor, model, this.prisma);
-      Object.defineProperty(this, accessorOf(model), { value: delegate });
+for (const [accessor, model] of models) {
+  Object.defineProperty(Session.prototype, accessor, {
+    get(this: Session) {
+      const delegate = new Delegate(this, model);
+      Object.defineProperty(this, accessor, { value: delegate });
       return delegate;
     },
   });
@@ -167,8 +174,17 @@ for (const model of readModels().values()) {
 type Work = readonly Query<unknown>[] | ((transaction: Session) => Promise<unknown>);
 
 class DirectClient extends Session {
+  /** Where the calls of the current work go instead of the pool. */
+  private readonly current = new AsyncLocalStorage<WorkingSet | Outside>();
+  private readonly copies: Copies;
+
   constructor(private readonly pool: Pool, prisma: PrismaClient) {
     super(new PoolExecutor(pool), prisma);
+    this.copies = new Copies(pool);
+  }
+
+  override get executor(): Executor {
+    return this.current.getStore() ?? super.executor;
   }
 
   async $connect(): Promise<void> {
@@ -180,14 +196,61 @@ class DirectClient extends Session {
   }
 
   async $transaction(work: Work, { isolationLevel, maxWait = 2000, timeout = 5000 }: TransactionLimits = {}): Promise<unknown> {
-    if (typeof work === 'function') {
-      return inTransaction(this.pool, (executor) => work(new Session(executor)), { isolationLevel, maxWait, timeout });
-    }
-    return inTransaction(this.pool, async (executor) => {
+    const run = async (executor: Executor): Promise<unknown> => {
+      if (typeof work === 'function') return work(new Session(executor));
       const results: unknown[] = [];
       for (const query of work) results.push(await query.run(executor));
       return results;
-    }, { isolationLevel });
+    };
+    const current = this.current.getStore();
+    if (current instanceof WorkingSet) {
+      if (current.isOpen) {
+        if (isolationLevel) unsupported('an isolation level for a part of a work in memory, except in $atOnce');
+        try {
+          return await run(current);
+        } catch (error) {
+          current.fail(error);
+          throw error;
+        }
+      }
+      warnAboutLateChange('a transaction');
+    }
+    return inTransaction(
+      this.pool,
+      (executor) => run(current instanceof Outside ? new Outside(executor, current.set) : executor),
+      typeof work === 'function' ? { isolationLevel, maxWait, timeout } : { isolationLevel },
+    );
+  }
+
+  /**
+   * Loads the rows of the plan at once, lets the work read and change them in memory, and saves its changes at once: either
+   * all of them or none. All calls that the work makes belong to it, also those of the functions that it calls. It has to
+   * wait for all of them.
+   */
+  async $inMemory<T>(plan: MemoryPlan, work: () => Promise<T>): Promise<T> {
+    if (this.current.getStore()) return work();
+    const set = new WorkingSet(this.pool, this.copies);
+    try {
+      const result = await this.current.run(set, async () => {
+        await set.load(plan);
+        return work();
+      });
+      await set.save();
+      return result;
+    } catch (error) {
+      await set.discard();
+      throw toPrismaError(error);
+    }
+  }
+
+  /**
+   * For a part of a work in memory that happens at once, whatever becomes of the rest. It must not touch a row that the rest
+   * changes.
+   */
+  async $atOnce<T>(work: () => Promise<T>): Promise<T> {
+    const current = this.current.getStore();
+    if (!(current instanceof WorkingSet)) return work();
+    return this.current.run(new Outside(super.executor, current), work);
   }
 }
 

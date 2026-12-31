@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { type Database, isLocal, RolledBack, show, showError, url } from './__test__/database';
 import { createDirectClient, type DatabaseClient } from './client';
 
 /**
@@ -7,15 +8,7 @@ import { createDirectClient, type DatabaseClient } from './client';
  * machine in DATABASE_URL and leave nothing behind, because everything happens in transactions that are rolled back. In a
  * transaction the direct client can't hand a call over to Prisma, so a form that it doesn't know would fail here.
  */
-const given = process.env.DATABASE_URL ?? 'postgresql://nowhere';
-const isLocal = ['localhost', '127.0.0.1'].includes(new URL(given).hostname);
-/** The clients are created even if the tests are skipped. They don't connect then, but would warn about some addresses. */
-const url = isLocal ? given : 'postgresql://localhost';
-
-type Database = Prisma.TransactionClient;
 type Work = (db: Database) => Promise<unknown>;
-
-class RolledBack extends Error {}
 
 const day = (number: number) => new Date(Date.UTC(2026, 0, number, 12, 30, 15, 250));
 
@@ -92,24 +85,6 @@ async function createWorld(db: Database): Promise<void> {
       reporterAccountId: 'account-1', reporterDisplayName: 'Ann', realmLabel: 'Main', sensitivityFlags: ['a b', 'c,"d"', '\\', ''],
     },
   });
-}
-
-const MADE_UP_ID = /^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|c[0-9a-z]{24})$/;
-
-/** Shows the types and the order of fields as well. Ids and times that were made up in this run all look the same. */
-function show(value: unknown): unknown {
-  if (value instanceof Date) return Math.abs(value.getTime() - Date.now()) < 60_000 ? 'Date: now' : `Date: ${value.toISOString()}`;
-  if (Prisma.Decimal.isDecimal(value)) return `Decimal: ${value.toString()}`;
-  if (typeof value === 'bigint') return `BigInt: ${value}`;
-  if (typeof value === 'string') return MADE_UP_ID.test(value) ? 'made-up id' : value;
-  if (Array.isArray(value)) return value.map(show);
-  if (typeof value === 'object' && value !== null) return Object.entries(value).map(([name, item]) => [name, show(item)]);
-  return value;
-}
-
-function showError(error: unknown): unknown {
-  const { constructor, code, meta } = error as Prisma.PrismaClientKnownRequestError;
-  return { error: constructor.name, code, meta };
 }
 
 describe.skipIf(!isLocal)('the direct client', () => {

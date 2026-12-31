@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isLocal, url } from './__test__/database';
 import { createDirectClient, type DatabaseClient } from './client';
 import { UnsupportedQuery } from './errors';
 
@@ -8,10 +9,6 @@ import { UnsupportedQuery } from './errors';
  * have to behave the same. They need a migrated database on this machine in DATABASE_URL and use a table that no other
  * table refers to.
  */
-const given = process.env.DATABASE_URL ?? 'postgresql://nowhere';
-const isLocal = ['localhost', '127.0.0.1'].includes(new URL(given).hostname);
-/** The clients are created even if the tests are skipped. They don't connect then, but would warn about some addresses. */
-const url = isLocal ? given : 'postgresql://localhost';
 const discordGuildId = 'direct-client-test';
 const profile = (discordUserId: string) => ({ discordGuildId, discordUserId });
 

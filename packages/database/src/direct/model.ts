@@ -5,6 +5,8 @@ export interface Column {
   readonly kind: 'column';
   /** The name in the Prisma schema. */
   readonly name: string;
+  /** Its place among the columns of its table. */
+  readonly index: number;
   /** The quoted name in the database. */
   readonly sql: string;
   /** Prisma's type, or `enum`. */
@@ -36,6 +38,8 @@ export interface Relation {
 
 export interface Model {
   readonly name: string;
+  /** How the client calls it, for example `playerSkill`. */
+  readonly accessor: string;
   /** The quoted name in the database, with the schema. A pooler can hand over a connection on which the search path was changed. */
   readonly table: string;
   readonly columns: readonly Column[];
@@ -57,7 +61,7 @@ const SQL_TYPES: Record<string, string> = {
 };
 
 /** Reads tables, columns and relations from the generated Prisma client, so the Prisma schema stays the only source. */
-export function readModels(): ReadonlyMap<string, Model> {
+function readModels(): Iterable<Model> {
   const { models: sources, enums } = Prisma.dmmf.datamodel;
   const enumNames = new Map(enums.map((source) => [source.name, `"public"."${source.dbName ?? source.name}"`]));
   const models = new Map<string, Model & { fields: Map<string, Column | Relation> }>();
@@ -71,6 +75,7 @@ export function readModels(): ReadonlyMap<string, Model> {
       columns.push({
         kind: 'column',
         name: field.name,
+        index: columns.length,
         sql: `"${field.dbName ?? field.name}"`,
         type: isEnum ? 'enum' : field.type,
         sqlType: isDate ? 'date' : enumNames.get(field.type) ?? SQL_TYPES[field.type],
@@ -94,6 +99,7 @@ export function readModels(): ReadonlyMap<string, Model> {
     const key = source.primaryKey?.fields ?? source.fields.filter((field) => field.isId).map((field) => field.name);
     models.set(source.name, {
       name: source.name,
+      accessor: source.name[0].toLowerCase() + source.name.slice(1),
       table: `"public"."${source.dbName ?? source.name}"`,
       columns,
       key: named(key),
@@ -130,5 +136,8 @@ export function readModels(): ReadonlyMap<string, Model> {
       });
     }
   }
-  return models;
+  return models.values();
 }
+
+/** All tables by their accessors. */
+export const models: ReadonlyMap<string, Model> = new Map([...readModels()].map((model) => [model.accessor, model]));
