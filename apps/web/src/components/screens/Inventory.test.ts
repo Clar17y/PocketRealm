@@ -1,7 +1,10 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PLAYER_ATTRIBUTES } from '@pocketrealm/shared';
 import { Inventory } from './Inventory';
+
+const wearer = { characterLevel: 1, attributes: DEFAULT_PLAYER_ATTRIBUTES, skills: [] };
 
 const { getStash } = vi.hoisted(() => ({
   getStash: vi.fn(),
@@ -52,6 +55,7 @@ describe('Inventory', () => {
         usedSlots: 1,
         gold: 100,
         isInTown: true,
+        wearer,
         onSellBatch,
         showNpcDialogue: false,
       })
@@ -96,6 +100,7 @@ describe('Inventory', () => {
         usedSlots: 1,
         gold: 100,
         isInTown: true,
+        wearer,
         onWithdraw,
         showNpcDialogue: false,
       })
@@ -159,6 +164,7 @@ describe('Inventory', () => {
         usedSlots: 1,
         gold: 100,
         isInTown: true,
+        wearer,
         showNpcDialogue: false,
       })
     );
@@ -204,6 +210,7 @@ describe('Inventory', () => {
         usedSlots: 1,
         gold: 100,
         isInTown: true,
+        wearer,
         onSell,
         showNpcDialogue: false,
       })

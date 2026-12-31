@@ -6,6 +6,7 @@ import {
   GUILD_CONTRACT_DEFINITIONS,
   GUILD_CONTRACT_CONSTANTS,
   getAllMobPrefixes,
+  ORIGINAL_GAME_NUMBERS,
 } from '@pocketrealm/shared';
 
 vi.mock('./achievementService', () => ({
@@ -28,7 +29,16 @@ vi.mock('./inventoryService', () => ({
   assertNotOverEncumbered: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('./gameNumbersService', async () => {
+  const { ORIGINAL_GAME_NUMBERS } = await vi.importActual<typeof import('@pocketrealm/shared')>('@pocketrealm/shared');
+  return { getGameNumbers: vi.fn().mockResolvedValue(ORIGINAL_GAME_NUMBERS) };
+});
+
+vi.mock('./cacheService', () => ({ invalidateCache: vi.fn() }));
+
 import { emitAchievementNotifications } from './achievementService';
+import { invalidateCache } from './cacheService';
+import { getGameNumbers } from './gameNumbersService';
 import { assertNotOverEncumbered } from './inventoryService';
 import { randomIntInclusive } from '../utils/random';
 
@@ -56,6 +66,7 @@ function makeTx() {
     playerShopPurchase: mockModel(),
     playerBuff: mockModel(),
     player: mockModel(),
+    playerEquipment: { ...mockModel(), findMany: vi.fn().mockResolvedValue([]) },
     skillPointAllocation: mockModel(),
     playerSkill: mockModel(),
     zone: mockModel(),
@@ -72,6 +83,7 @@ function makeTx() {
     shopItem: mockModel(),
     playerAchievement: mockModel(),
     guildExpeditionMember: mockModel(),
+    $queryRaw: vi.fn(),
   };
 }
 
@@ -416,6 +428,17 @@ describe('purchaseItem — attribute_reset_scroll', () => {
     });
   });
 
+  it('locks the player before it reads the points and what the player wears', async () => {
+    const tx = setupTx(makeItem({ key: 'attribute_reset_scroll', cost: 8 }));
+    tx.player.findUnique.mockResolvedValue({ attributes: { strength: 15 }, attributePoints: 0 });
+
+    await purchaseItem(PLAYER_ID, SHOP_ITEM_ID);
+
+    expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), PLAYER_ID);
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.player.findUnique);
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.playerEquipment.findMany);
+  });
+
   it('throws when player not found', async () => {
     const item = makeItem({ key: 'attribute_reset_scroll', cost: 8 });
 
@@ -437,6 +460,48 @@ describe('purchaseItem — attribute_reset_scroll', () => {
 
     const result = await purchaseItem(PLAYER_ID, SHOP_ITEM_ID);
     expect(result.effect).toEqual({ type: 'attribute_reset', refundedPoints: 0 });
+  });
+
+  describe('while wearing gear that asks for attributes', () => {
+    const worn = [
+      { slot: 'chest', item: { template: { itemType: 'armor', slot: 'chest', weightClass: 'heavy', requiredLevel: 20 } } },
+      { slot: 'head', item: { template: { itemType: 'armor', slot: 'head', weightClass: 'heavy', requiredLevel: 1 } } },
+      { slot: 'off_hand', item: { template: { itemType: 'armor', slot: 'off_hand', weightClass: 'heavy', requiredLevel: 20 } } },
+      { slot: 'main_hand', item: { template: { itemType: 'weapon', slot: 'main_hand', requiredSkill: 'magic', requiredLevel: 20 } } },
+    ];
+
+    function setupWornGear() {
+      const tx = setupTx(makeItem({ key: 'attribute_reset_scroll', cost: 8 }));
+      tx.player.findUnique.mockResolvedValue({ attributes: { strength: 15 }, attributePoints: 0 });
+      tx.playerEquipment.findMany.mockResolvedValue(worn);
+      return tx;
+    }
+
+    it('takes off every piece that asks for points', async () => {
+      vi.mocked(getGameNumbers).mockResolvedValueOnce({
+        ...ORIGINAL_GAME_NUMBERS,
+        'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': 0.75,
+        'EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL': 0.5,
+      });
+      const tx = setupWornGear();
+
+      const result = await purchaseItem(PLAYER_ID, SHOP_ITEM_ID);
+
+      expect(result.effect).toEqual({ type: 'attribute_reset', refundedPoints: 15 });
+      expect(tx.playerEquipment.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { playerId: PLAYER_ID, slot: { in: ['chest', 'main_hand'] } },
+        data: { itemId: null },
+      });
+      expect(invalidateCache).toHaveBeenCalledWith(`equipment:stats:${PLAYER_ID}`);
+    });
+
+    it('leaves everything on with the original numbers', async () => {
+      const tx = setupWornGear();
+
+      await purchaseItem(PLAYER_ID, SHOP_ITEM_ID);
+
+      expect(tx.playerEquipment.updateMany).not.toHaveBeenCalled();
+    });
   });
 });
 

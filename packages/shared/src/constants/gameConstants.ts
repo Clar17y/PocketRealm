@@ -209,6 +209,21 @@ export const CHEST_CONSTANTS = {
 } as const;
 
 // =============================================================================
+// EQUIPMENT
+// =============================================================================
+
+export const EQUIPMENT_CONSTANTS = {
+  /**
+   * Attribute points a piece of armor asks for, per required level: strength for heavy, dexterity for medium,
+   * intelligence for light. 0 asks for none.
+   */
+  ARMOR_ATTRIBUTE_PER_LEVEL: 0,
+
+  /** The same for weapons: strength for melee, dexterity for ranged, intelligence for magic */
+  WEAPON_ATTRIBUTE_PER_LEVEL: 0,
+} as const;
+
+// =============================================================================
 // DURABILITY
 // =============================================================================
 

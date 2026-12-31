@@ -10,8 +10,11 @@ import { titleCaseFromSnake, fmtDur } from '@/lib/format';
 import { repairTurnCost } from '@pocketrealm/shared';
 import { getStaggerDelay } from '@/lib/animations';
 import { numStat, formatSignedStatValue, prettyStatName, prettyWeightClass, statDisplayMeta, type StatDisplayMeta } from '@/lib/statFormat';
+import { getGearRequirements, type GearWearer } from '@/lib/gearRequirements';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { ModalOverlay } from '@/components/common/ModalOverlay';
 import { Divider } from '@/components/common/Divider';
+import { GearRequirements } from '@/components/common/GearRequirements';
 import { ItemIcon } from '@/components/common/ItemIcon';
 import { StatLine } from '@/components/common/StatLine';
 import { StatBlock } from '@/components/common/StatBlock';
@@ -46,13 +49,17 @@ interface EquipmentProps {
     icon?: string;
     imageSrc?: string;
     rarity: Rarity;
+    itemType: string;
     slot: string;
     weightClass?: 'heavy' | 'medium' | 'light' | null;
+    requiredSkill?: string | null;
+    requiredLevel?: number;
     equippedSlot: string | null;
     durability: { current: number; max: number } | null;
     baseStats?: Record<string, unknown>;
     bonusStats?: Record<string, unknown> | null;
   }>;
+  wearer: GearWearer;
   onEquip?: (itemId: string, slot: string) => void | Promise<void>;
   onUnequip?: (slot: string) => void | Promise<void>;
   onRepairItem?: (itemId: string) => void | Promise<void>;
@@ -113,7 +120,8 @@ function repairCost(item: EquippedItem): number {
   return repairTurnCost(item.tier, item.durability <= 0);
 }
 
-export function Equipment({ slots, inventoryItems, onEquip, onUnequip, onRepairItem, onRepairAll, turns, stats }: EquipmentProps) {
+export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, onRepairItem, onRepairAll, turns, stats }: EquipmentProps) {
+  const gameNumbers = useGameNumbers();
   const slotPositions: Record<string, { gridColumn: string; gridRow: string; label: string }> = {
     head: { gridColumn: '2', gridRow: '1', label: 'Head' },
     neck: { gridColumn: '2', gridRow: '2', label: 'Neck' },
@@ -400,6 +408,9 @@ export function Equipment({ slots, inventoryItems, onEquip, onUnequip, onRepairI
                       })).filter((d) => d.diff !== 0);
 
                       const isEquippedHere = item.equippedSlot === activeSlotId;
+                      const missing = isEquippedHere
+                        ? []
+                        : getGearRequirements(item, wearer, gameNumbers).filter(({ isMet }) => !isMet);
                       const durability = item.durability;
 
                       return (
@@ -423,7 +434,7 @@ export function Equipment({ slots, inventoryItems, onEquip, onUnequip, onRepairI
                                 <PixelButton
                                   variant={isEquippedHere ? 'secondary' : 'primary'}
                                   size="sm"
-                                  disabled={busy || !onEquip || isEquippedHere}
+                                  disabled={busy || !onEquip || isEquippedHere || missing.length > 0}
                                   onClick={async () => {
                                     if (!activeSlotId || !onEquip) return;
                                     setBusy(true);
@@ -450,6 +461,7 @@ export function Equipment({ slots, inventoryItems, onEquip, onUnequip, onRepairI
                                   <div className="mt-1 text-xs text-[var(--rpg-red)]">Evasion penalty: {itemDodge}</div>
                                 );
                               })()}
+                              <GearRequirements requirements={missing} />
 
                               {durability && durability.max > 0 && (
                                 <div className="mt-2">

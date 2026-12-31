@@ -37,6 +37,7 @@ export * from './constants/tutorialConstants';
 
 // Utils
 export * from './utils/achievementChains';
+export * from './utils/gearRequirements';
 export * from './utils/tierUtils';
 export * from './utils/mobUtils';
 export * from './utils/repairUtils';

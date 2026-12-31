@@ -383,7 +383,7 @@ async function seedShopItems() {
 
   const items = [
     // Reset Scrolls
-    { key: 'attribute_reset_scroll', name: 'Attribute Reset Scroll', description: 'Reset all attribute points for reallocation', cost: 40, category: 'reset', weeklyLimit: 1, lifetimeLimit: null, buffType: null, buffValue: null, buffUses: null, sortOrder: 10 },
+    { key: 'attribute_reset_scroll', name: 'Attribute Reset Scroll', description: 'Reset all attribute points for reallocation. Takes off gear that requires them', cost: 40, category: 'reset', weeklyLimit: 1, lifetimeLimit: null, buffType: null, buffValue: null, buffUses: null, sortOrder: 10 },
     { key: 'talent_reset_scroll', name: 'Talent Reset Scroll', description: 'Reset all skill point allocations without turn cost', cost: 40, category: 'reset', weeklyLimit: 1, lifetimeLimit: null, buffType: null, buffValue: null, buffUses: null, sortOrder: 11 },
     { key: 'efficiency_reset_scroll', name: 'Efficiency Reset Scroll', description: 'Reset all skill XP efficiencies to 100%', cost: 35, category: 'reset', weeklyLimit: 2, lifetimeLimit: null, buffType: null, buffValue: null, buffUses: null, sortOrder: 12 },
     // Upgrade Scrolls

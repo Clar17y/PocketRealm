@@ -4,8 +4,11 @@ import { PixelButton } from '@/components/PixelButton';
 import { PixelCard } from '@/components/PixelCard';
 import { StatBar } from '@/components/StatBar';
 import { ModalOverlay } from '@/components/common/ModalOverlay';
+import { GearRequirements } from '@/components/common/GearRequirements';
 import { ItemIcon } from '@/components/common/ItemIcon';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { fmtDur, titleCaseFromSnake } from '@/lib/format';
+import { getGearRequirements, type GearWearer } from '@/lib/gearRequirements';
 import { formatSignedStatValue, numStat, prettyWeightClass, signedClass, statDisplayMeta, statEntries } from '@/lib/statFormat';
 import type { InventoryItem } from './inventory.types';
 
@@ -16,8 +19,7 @@ interface InventoryItemModalProps {
   busy: boolean;
   isInTown: boolean;
   noFacility: boolean;
-  characterLevel?: number;
-  skillLevels?: Map<string, number>;
+  wearer: GearWearer;
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
   onTryAction: (type: InventoryModalAction, item: InventoryItem) => void;
@@ -55,8 +57,7 @@ export function InventoryItemModal({
   busy,
   isInTown,
   noFacility,
-  characterLevel,
-  skillLevels,
+  wearer,
   onClose,
   onBusyChange,
   onTryAction,
@@ -69,6 +70,7 @@ export function InventoryItemModal({
   onSell,
   onDeposit,
 }: InventoryItemModalProps) {
+  const gameNumbers = useGameNumbers();
   const baseEntries = statEntries(item.baseStats as Record<string, unknown> | undefined)
     .filter(([stat]) => stat !== 'inventorySlots');
   const inventorySlots = numStat((item.baseStats as Record<string, unknown> | undefined)?.inventorySlots);
@@ -81,19 +83,7 @@ export function InventoryItemModal({
   const isEquippable = Boolean(item.slot && isEquipment);
   const isEquipped = Boolean(item.equippedSlot);
 
-  const meetsRequirements = (() => {
-    const requiredLevel = item.requiredLevel ?? 0;
-    if (requiredLevel <= 0) {
-      return true;
-    }
-    if (item.type === 'armor') {
-      return (characterLevel ?? 1) >= requiredLevel;
-    }
-    if (item.requiredSkill) {
-      return (skillLevels?.get(item.requiredSkill) ?? 1) >= requiredLevel;
-    }
-    return true;
-  })();
+  const requirements = getGearRequirements({ ...item, itemType: item.type }, wearer, gameNumbers);
 
   const canRepair = Boolean(
     onRepair
@@ -101,7 +91,7 @@ export function InventoryItemModal({
       && item.durability
       && item.durability.current < item.durability.max
   );
-  const canEquip = Boolean(onEquip && isEquippable && !isEquipped && meetsRequirements);
+  const canEquip = Boolean(onEquip && isEquippable && !isEquipped && requirements.every(({ isMet }) => isMet));
   const canUnequip = Boolean(onUnequip && isEquippable && isEquipped);
   const canSalvage = Boolean(onSalvage && isEquipment && !isEquipped && !noFacility);
   const canDrop = Boolean(onDrop && !isEquipped);
@@ -150,7 +140,7 @@ export function InventoryItemModal({
           item.description !== item.type ? 'italic' : ''
         }`}>{item.description}</p>
 
-        {(item.durability || hasAnyStats || hasAnyBonusStats || item.requiredSkill || (item.type === 'armor' && (item.requiredLevel ?? 0) > 0)) && (
+        {(item.durability || hasAnyStats || hasAnyBonusStats || requirements.length > 0) && (
           <div className="space-y-3 mb-4">
             {item.durability && item.durability.max > 0 && (
               <div>
@@ -232,15 +222,7 @@ export function InventoryItemModal({
               </div>
             )}
 
-            {item.requiredSkill ? (
-              <div className={`text-xs ${meetsRequirements ? 'text-[var(--rpg-text-secondary)]' : 'text-[var(--rpg-red)]'}`}>
-                Requires {item.requiredSkill} level {item.requiredLevel ?? 1}
-              </div>
-            ) : item.type === 'armor' && (item.requiredLevel ?? 0) > 0 ? (
-              <div className={`text-xs ${meetsRequirements ? 'text-[var(--rpg-text-secondary)]' : 'text-[var(--rpg-red)]'}`}>
-                Requires character level {item.requiredLevel}
-              </div>
-            ) : null}
+            <GearRequirements requirements={requirements} />
           </div>
         )}
 

@@ -12,6 +12,7 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 | `CHARACTER_CONSTANTS` | XP ratio, damage per stat, evasion-to-speed divisor |
 | `EXPLORATION_CONSTANTS` | Ambush/encounter/resource/cache chances, turn bounds |
 | `CHEST_CONSTANTS` | Recipe/material roll chances by chest size |
+| `EQUIPMENT_CONSTANTS` | Attribute points that gear asks for |
 | `DURABILITY_CONSTANTS` | Degradation, repair costs, broken penalties |
 | `GATHERING_CONSTANTS` | Turn cost, base yield, yield scaling |
 | `GEM_CONSTANTS` / `GEM_CRIT_CONSTANTS` | Gem drops and crit bonuses |
@@ -46,6 +47,7 @@ Some of these values are read from the `game_numbers` table while the server run
 |---|---|
 | `EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN` | 0 to 0.15 |
 | `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | whole numbers from 1 to 95 |
+| `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
 
 Change one with SQL. Every server on the database uses it within ten seconds. The website asks when a page with such a number opens, at most once a minute, so a page that is already open keeps the old one:
 
