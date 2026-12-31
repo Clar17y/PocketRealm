@@ -309,6 +309,9 @@ export async function completeExpedition(expeditionId: string): Promise<void> {
     guildId: expedition.guildId,
   }, 'Expedition completed');
 
+  // Set per-player-per-tier cooldowns, before anything that could fail is paid
+  await setExpeditionCooldowns(expeditionId, expedition.tier);
+
   await rewardRoom(expedition);
 
   // Award completion bonus tokens
@@ -328,9 +331,6 @@ export async function completeExpedition(expeditionId: string): Promise<void> {
     `Tier ${expedition.tier} expedition completed!`,
     { expeditionId },
   );
-
-  // Set per-player-per-tier cooldowns
-  await setExpeditionCooldowns(expeditionId, expedition.tier);
 
   // Notify expedition members
   for (const member of expedition.members) {

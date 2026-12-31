@@ -7,20 +7,15 @@ import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 
 interface InventoryClient {
   $queryRaw?: Prisma.TransactionClient['$queryRaw'];
-  itemTemplate: {
-    findUnique: Prisma.TransactionClient['itemTemplate']['findUnique'];
-  };
   item: {
-    findFirst: Prisma.TransactionClient['item']['findFirst'];
     findMany: Prisma.TransactionClient['item']['findMany'];
     update: Prisma.TransactionClient['item']['update'];
-    create: Prisma.TransactionClient['item']['create'];
     delete: Prisma.TransactionClient['item']['delete'];
   };
 }
 
-async function addStackableItemWithClient(
-  client: InventoryClient,
+export async function addStackableItemTx(
+  tx: Prisma.TransactionClient,
   playerId: string,
   itemTemplateId: string,
   quantity: number,
@@ -30,7 +25,7 @@ async function addStackableItemWithClient(
     throw new AppError(400, 'Quantity must be a positive integer', 'INVALID_QUANTITY');
   }
 
-  const template = await client.itemTemplate.findUnique({
+  const template = await tx.itemTemplate.findUnique({
     where: { id: itemTemplateId },
     select: { stackable: true },
   });
@@ -42,13 +37,13 @@ async function addStackableItemWithClient(
     throw new AppError(400, 'Template is not stackable', 'NOT_STACKABLE');
   }
 
-  const existing = await client.item.findFirst({
+  const existing = await tx.item.findFirst({
     where: { ownerId: playerId, templateId: itemTemplateId, inStash },
     select: { id: true },
   });
 
   if (existing) {
-    const updated = await client.item.update({
+    const updated = await tx.item.update({
       where: { id: existing.id },
       data: { quantity: { increment: quantity } },
       select: { id: true, quantity: true },
@@ -56,7 +51,7 @@ async function addStackableItemWithClient(
     return { itemId: updated.id, quantity: updated.quantity, created: false };
   }
 
-  const newItem = await client.item.create({
+  const newItem = await tx.item.create({
     data: {
       ownerId: playerId,
       templateId: itemTemplateId,
@@ -80,18 +75,8 @@ export async function addStackableItem(
   return prisma.$transaction(async (tx) => {
     // This is loot of a boss or a gift, and its owner can sell or store the same stack at this moment
     await lockPlayers(tx, playerId);
-    return addStackableItemWithClient(tx, playerId, itemTemplateId, quantity, inStash);
+    return addStackableItemTx(tx, playerId, itemTemplateId, quantity, inStash);
   });
-}
-
-export async function addStackableItemTx(
-  tx: Prisma.TransactionClient,
-  playerId: string,
-  itemTemplateId: string,
-  quantity: number,
-  inStash = false,
-): Promise<{ itemId: string; quantity: number; created: boolean }> {
-  return addStackableItemWithClient(tx, playerId, itemTemplateId, quantity, inStash);
 }
 
 export async function getTotalQuantityByTemplate(

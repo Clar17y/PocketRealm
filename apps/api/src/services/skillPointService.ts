@@ -26,6 +26,11 @@ async function getTotalPointsEarned(playerId: string): Promise<number> {
   return computeTotalSkillPoints(skills);
 }
 
+/** Pure helper: a missing or broken value counts as no points spent. */
+function parseAllocations(value: unknown): Record<string, number> {
+  return skillPointAllocationsSchema.catch({}).parse(value ?? {});
+}
+
 /** Get the player's allocation record, creating one if it doesn't exist. */
 async function getOrCreateAllocation(playerId: string): Promise<{ allocations: Record<string, number> }> {
   const record = await prisma.skillPointAllocation.findUnique({ where: { playerId } })
@@ -34,7 +39,7 @@ async function getOrCreateAllocation(playerId: string): Promise<{ allocations: R
       update: {},
       create: { playerId, allocations: {} },
     }));
-  return { allocations: skillPointAllocationsSchema.catch({}).parse(record.allocations ?? {}) };
+  return { allocations: parseAllocations(record.allocations) };
 }
 
 /** Pure helper: derive unlocked action ids from allocated talent nodes. */
@@ -81,10 +86,9 @@ export async function allocatePoints(playerId: string, nodeId: string): Promise<
     });
     const totalPointsEarned = computeTotalSkillPoints(skills);
 
-    const record = await tx.skillPointAllocation.findUnique({ where: { playerId } });
-    const allocations: Record<string, number> = record
-      ? skillPointAllocationsSchema.catch({}).parse(record.allocations ?? {})
-      : skillPointAllocationsSchema.catch({}).parse((await tx.skillPointAllocation.create({ data: { playerId, allocations: {} } })).allocations ?? {});
+    const record = await tx.skillPointAllocation.findUnique({ where: { playerId } })
+      ?? await tx.skillPointAllocation.create({ data: { playerId, allocations: {} } });
+    const allocations = parseAllocations(record.allocations);
 
     const totalPointsSpent = Object.values(allocations).reduce((sum: number, v: number) => sum + v, 0);
     const availablePoints = totalPointsEarned - totalPointsSpent;
@@ -141,8 +145,7 @@ export async function respecPoints(
     await lockPlayers(tx, playerId);
 
     const record = await tx.skillPointAllocation.findUnique({ where: { playerId } });
-    const allocations = skillPointAllocationsSchema.catch({}).parse(record?.allocations ?? {});
-    if (Object.keys(allocations).length === 0) {
+    if (Object.keys(parseAllocations(record?.allocations)).length === 0) {
       throw new AppError(400, 'No points to respec', 'NOTHING_TO_RESPEC');
     }
 

@@ -17,7 +17,7 @@ import { lockPlayers } from '../utils/rowLocks';
 import { getIo } from '../socket';
 import { snapshotCombatData, getCombatSnapshot, type ExpeditionCombatSnapshot } from './expeditionCombatCache';
 import { getRoundInterval, getExpeditionFighter, cleanupExpeditionBots, loadExpeditionTheme } from './expeditionHelpers';
-import { addTokens } from './expeditionLootService';
+import { addTokens, getRoomTokens } from './expeditionLootService';
 import { handleRoomCleared, handleWipe, startExpedition } from './expeditionTransitionService';
 import { getGameNumbers } from './gameNumbersService';
 import { roundTimerRegistry } from './roundTimerRegistry';
@@ -685,10 +685,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   if (outcome === 'cleared') {
     await handleRoomCleared(expeditionId, expedition.currentRoom);
 
-    const roomType = currentRoomDef.roomType;
-    const baseTokens = EXPEDITION_CONSTANTS.TOKENS_PER_ROOM[roomType];
-    const tierMultiplier = EXPEDITION_CONSTANTS.TOKEN_TIER_MULTIPLIER[expedition.tier - 1] ?? 1;
-    const normalTokens = baseTokens * tierMultiplier;
+    const normalTokens = getRoomTokens(currentRoomDef.roomType, expedition.tier);
     const bonusTokens = Math.floor(normalTokens * EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT);
     tokensAwarded = normalTokens + bonusTokens;
 

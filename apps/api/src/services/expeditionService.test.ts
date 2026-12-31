@@ -1293,6 +1293,7 @@ describe('expeditionService', () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({ status: 'in_progress', currentRoom: 2, members: [makeMemberRow()] }),
       );
+      mockPrisma.guildExpeditionMember.findMany.mockResolvedValue([{ playerId: PLAYER_ID }]);
 
       await handleRoomCleared(EXPEDITION_ID, 2);
 
@@ -1300,7 +1301,9 @@ describe('expeditionService', () => {
         where: { id: EXPEDITION_ID, status: 'in_progress' },
         data: expect.objectContaining({ status: 'completed' }),
       });
-      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(mockPrisma.player.updateMany);
+      // If a payment fails, the members still have to wait before their next expedition
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledBefore(mockPrisma.expeditionCooldown.createMany);
+      expect(mockPrisma.expeditionCooldown.createMany).toHaveBeenCalledBefore(mockPrisma.player.updateMany);
       // The final boss, then the bonus of 5 + 8 + 20
       for (const [i, tokens] of [20, 33].entries()) {
         expect(mockPrisma.player.updateMany).toHaveBeenNthCalledWith(i + 1, {

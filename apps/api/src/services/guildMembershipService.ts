@@ -274,7 +274,7 @@ export async function kickMember(requesterId: string, targetId: string): Promise
   }
 
   await prisma.$transaction(async (tx) => {
-    await removeMemberTx(tx, requester.guildId, targetId, requester.role === 'officer' ? 'member' : undefined);
+    await removeMemberTx(tx, requester.guildId, targetId, requester.role === 'officer' ? 'member' : { not: 'leader' });
     await addGuildLog(requester.guildId, 'member_kicked', `${target.player.username} was kicked`, undefined, tx);
   });
 
