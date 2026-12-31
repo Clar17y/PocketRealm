@@ -307,7 +307,7 @@ Rollbacks depend on migration type:
   1. Stop everything that writes: suspend the API and the [other backends](#other-backends-render) at Render. "Maintenance mode" only stops the traffic, and their timers would go on writing.
   2. Restore the database to the moment just before the migration, or to the snapshot from pre-deploy step 5 if instant restore can't go back there — see [Backup Verification & Restore](#backup-verification--restore). **Everything written after that moment is lost** — communicate this.
   3. Revert the PR on `main`. If another backend was changed for this migration too, revert that in its own repository.
-  4. Resume the services. Check at Render that the API runs the commit of the revert, or else deploy it with **Manual Deploy**. Do the same for another backend only if its code was reverted too. The others may have newer commits that shouldn't go live yet.
+  4. Resume the services. Check at Render that the API runs the commit of the revert, or else deploy it with **Manual Deploy**. For another backend that was changed for this migration too, deploy the commit that was live before that change. Its `main` may have newer commits that shouldn't go live yet, and the revert would bring them along. Leave the others as they are.
 - **Code-only regression** (no migration): revert the PR on `main` and let Render/Vercel rebuild. No DB action needed.
 
 Never hand-edit `_prisma_migrations` unless you are recovering from a failed partial migration and have a Neon restore point ready.
@@ -351,9 +351,9 @@ A restore replaces the data of the branch `production` in place. The address of 
 1. **Stop everything that writes:** suspend the API and the [other backends](#other-backends-render) at Render. Whatever they write after the restore point is lost, and their timers write even without players.
 2. **Pick the moment** on the **Backup & Restore** page of `production`: a time just before the incident, or a snapshot if instant restore can't go back that far.
 3. **Preview the data** and check 2–3 records that existed before the incident. For a time, **Preview data** is part of the restore dialog. For a snapshot, choose **Multi-step restore**, which first makes a branch of its own to look at.
-4. **Restore**, or for a snapshot **Migrate connections and settings** on the new branch. Neon keeps the state from before as another branch, `production_old_<time>` or `production (old)`. Delete it when nobody needs it any more, because it costs storage.
+4. **Restore**, or for a snapshot **Migrate connections and settings** on the new branch. Neon keeps the state from before as another branch, `production_old_<time>` or `production (old)`. It costs storage, so delete it when nobody needs it or its snapshots any more.
 
-   After a restore from a snapshot, instant restore doesn't work on `production` any more, and the older snapshots stay with `production (old)`. So keep that branch while you may need them, click **Create snapshot** right away, and look whether the daily schedule is still on.
+   After a restore from a snapshot, instant restore doesn't work on `production` any more, and the older snapshots stay with `production (old)`. So click **Create snapshot** right away, and look whether the daily schedule is still on.
 
 5. **Add the missing migrations** if the restore point is older than one that stays on `main`: run `npm run db:migrate:deploy` from the newest `main`, with production's `DATABASE_URL` and `DIRECT_DATABASE_URL`. In a [rollback](#rollback-plan) revert the code first, so that the reverted migration doesn't come back.
 6. **Tell the API to read the static rows again.** Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
