@@ -352,7 +352,7 @@ describe('promoteMember', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'member', player: { username: 'Promoted' } });
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.guildLog.create.mockResolvedValue({});
 
     await expect(promoteMember('leader1', 'p2')).resolves.toBeUndefined();
@@ -376,7 +376,7 @@ describe('demoteMember', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'officer', player: { username: 'Demoted' } });
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.guildLog.create.mockResolvedValue({});
 
     await expect(demoteMember('leader1', 'p2')).resolves.toBeUndefined();

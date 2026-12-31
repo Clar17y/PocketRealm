@@ -211,6 +211,8 @@ describe('respecPoints', () => {
       where: { playerId: PLAYER_ID },
       data: { allocations: {} },
     });
+    // Otherwise a point that is spent at the same moment could bring the old allocations back
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.skillPointAllocation.update);
     expect(result.totalPointsSpent).toBe(0);
     // (11-1)*1 leveling points + STARTING_SKILL_POINTS = 15 available after respec
     expect(result.availablePoints).toBe(10 + CHARACTER_CONSTANTS.STARTING_SKILL_POINTS);

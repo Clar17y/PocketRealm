@@ -116,7 +116,7 @@ describe('depositItem', () => {
 
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'stash-item' },
-      data: { quantity: 8 },
+      data: { quantity: { increment: 5 } },
     });
     expect(mockPrisma.item.delete).toHaveBeenCalledWith({
       where: { id: 'item-1' },
@@ -136,7 +136,7 @@ describe('depositItem', () => {
     // Reduce original stack
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { quantity: 7 },
+      data: { quantity: { decrement: 3 } },
     });
     // Create new stash stack
     expect(mockPrisma.item.create).toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe('depositItem', () => {
     // Merge into existing stash stack
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'stash-item' },
-      data: { quantity: 8 },
+      data: { quantity: { increment: 3 } },
     });
   });
 });
@@ -200,7 +200,7 @@ describe('withdrawItem', () => {
 
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'bp-item' },
-      data: { quantity: 10 },
+      data: { quantity: { increment: 3 } },
     });
     expect(mockPrisma.item.delete).toHaveBeenCalledWith({
       where: { id: 'item-1' },
@@ -219,7 +219,7 @@ describe('withdrawItem', () => {
 
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { quantity: 6 },
+      data: { quantity: { decrement: 4 } },
     });
     expect(mockPrisma.item.create).toHaveBeenCalled();
   });
@@ -235,7 +235,7 @@ describe('withdrawItem', () => {
 
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'bp-item' },
-      data: { quantity: 8 },
+      data: { quantity: { increment: 5 } },
     });
   });
 });

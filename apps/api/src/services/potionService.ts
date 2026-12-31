@@ -107,7 +107,7 @@ export async function deductConsumedPotions(
       if (item.quantity > remaining) {
         await db.item.update({
           where: { id: item.id },
-          data: { quantity: item.quantity - remaining },
+          data: { quantity: { decrement: remaining } },
         });
         result.partiallyConsumedIds.push(item.id);
         remaining = 0;

@@ -73,14 +73,14 @@ interface ActiveRound {
 const RESULT_KEY = 'roulette:resolved_round';
 const RESULT_DISPLAY_SECONDS = 5;
 
-async function getOrCreateRound(): Promise<{ roundId: string; startedAt: number; isNew: boolean }> {
+async function getOrCreateRound(): Promise<ActiveRound> {
   const existing = await redis.get(ROUND_KEY);
   if (existing) {
     const parsed = safeParseRedisJson(existing, activeRoundSchema, null, 'roulette:current_round');
     if (parsed) {
       const elapsed = Date.now() - parsed.startedAt;
       if (elapsed >= CASINO_CONSTANTS.ROUND_DURATION_SECONDS * 1000) await resolveRound(parsed.roundId);
-      return { ...parsed, isNew: false };
+      return parsed;
     }
     await redis.del(ROUND_KEY);
   }
@@ -90,7 +90,7 @@ async function getOrCreateRound(): Promise<{ roundId: string; startedAt: number;
   if (resolved) {
     const parsed = safeParseRedisJson(resolved, resolvedRoundSchema, null, 'roulette:resolved_round');
     if (parsed) {
-      return { roundId: parsed.roundId, startedAt: parsed.startedAt, isNew: false };
+      return { roundId: parsed.roundId, startedAt: parsed.startedAt };
     }
   }
 
@@ -108,7 +108,7 @@ async function getOrCreateRound(): Promise<{ roundId: string; startedAt: number;
     await prisma.rouletteRound.delete({ where: { id: round.id } });
     return getOrCreateRound();
   }
-  return { ...active, isNew: true };
+  return active;
 }
 
 async function resolveRound(roundId: string): Promise<number> {
@@ -161,6 +161,8 @@ async function resolveRound(roundId: string): Promise<number> {
         winnerTotals.set(u.playerId, (winnerTotals.get(u.playerId) ?? 0) + u.payout);
       }
     }
+    // In the order of the bets this could deadlock with a fight between two winners
+    await lockPlayers(tx, ...winnerTotals.keys());
     for (const [playerId, total] of winnerTotals) {
       await tx.player.update({
         where: { id: playerId },

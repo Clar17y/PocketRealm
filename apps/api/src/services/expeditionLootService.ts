@@ -1,5 +1,6 @@
 import { prisma } from '@pocketrealm/database';
 import { EXPEDITION_CONSTANTS, type ExpeditionRoomType } from '@pocketrealm/shared';
+import { lockPlayers } from '../utils/rowLocks';
 import { rollAndGrantLoot, enrichLootWithNames } from './lootService';
 
 // ---------------------------------------------------------------------------
@@ -98,6 +99,17 @@ async function trackTokensEarned(expeditionId: string | undefined, playerIds: st
   });
 }
 
+/** Holds the members in the usual order first. In an order of its own this could deadlock with a fight between two of them. */
+export async function addTokens(playerIds: string[], amount: number): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, ...playerIds);
+    await tx.player.updateMany({
+      where: { id: { in: playerIds } },
+      data: { expeditionTokens: { increment: amount } },
+    });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Room Token Awards
 // ---------------------------------------------------------------------------
@@ -117,10 +129,7 @@ export async function awardRoomTokens(
   const tokens = baseTokens * tierMultiplier;
 
   const playerIds = members.map((m) => m.playerId);
-  await prisma.player.updateMany({
-    where: { id: { in: playerIds } },
-    data: { expeditionTokens: { increment: tokens } },
-  });
+  await addTokens(playerIds, tokens);
   await trackTokensEarned(expeditionId, playerIds, tokens);
 
   return tokens;
@@ -155,10 +164,7 @@ export async function awardCompletionBonus(
   if (bonusTokens <= 0) return 0;
 
   const playerIds = members.map((m) => m.playerId);
-  await prisma.player.updateMany({
-    where: { id: { in: playerIds } },
-    data: { expeditionTokens: { increment: bonusTokens } },
-  });
+  await addTokens(playerIds, bonusTokens);
   await trackTokensEarned(expeditionId, playerIds, bonusTokens);
 
   return bonusTokens;

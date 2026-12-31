@@ -702,7 +702,7 @@ describe('contributeMaterials', () => {
 
     expect(db.item.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { quantity: 90 },
+      data: { quantity: { decrement: 10 } },
     });
     expect(db.guildProject.update).toHaveBeenCalledWith({
       where: { id: 'proj-1' },

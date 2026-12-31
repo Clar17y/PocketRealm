@@ -216,7 +216,7 @@ describe('potionService', () => {
 
       expect(mockPrisma.item.update).toHaveBeenCalledWith({
         where: { id: 'item-1' },
-        data: { quantity: 4 },
+        data: { quantity: { decrement: 1 } },
       });
     });
 
@@ -253,7 +253,7 @@ describe('potionService', () => {
       });
       expect(mockPrisma.item.update).toHaveBeenCalledWith({
         where: { id: 'item-2' },
-        data: { quantity: 2 },
+        data: { quantity: { decrement: 1 } },
       });
       expect(result).toEqual({
         fullyConsumedIds: ['item-1'],
@@ -277,7 +277,7 @@ describe('potionService', () => {
       expect(mockPrisma.item.findMany).toHaveBeenCalledTimes(1);
       expect(mockPrisma.item.update).toHaveBeenCalledWith({
         where: { id: 'item-1' },
-        data: { quantity: 7 },
+        data: { quantity: { decrement: 3 } },
       });
     });
 

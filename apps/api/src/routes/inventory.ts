@@ -93,7 +93,7 @@ inventoryRouter.delete('/:id', asyncHandler(async (req, res) => {
   if (item.template.stackable && query.quantity && query.quantity < item.quantity) {
     const updated = await prisma.item.update({
       where: { id: item.id },
-      data: { quantity: item.quantity - query.quantity },
+      data: { quantity: { decrement: query.quantity } },
     });
     const [inventoryMeta, updatedDTOs, materialTotals] = await Promise.all([
       fetchInventoryMeta(playerId),

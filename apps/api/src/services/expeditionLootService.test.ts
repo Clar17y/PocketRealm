@@ -179,6 +179,9 @@ describe('awardRoomTokens', () => {
       where: { id: { in: ['p1', 'p2', 'p3'] } },
       data: { expeditionTokens: { increment: expect.any(Number) } },
     });
+    // All members are held first, in the usual order
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1', 'p2', 'p3']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.updateMany);
   });
 
   it('scales tokens by tier multiplier', async () => {

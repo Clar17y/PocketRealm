@@ -1,10 +1,10 @@
-import { prisma, type Prisma } from '@pocketrealm/database';
+import { prisma } from '@pocketrealm/database';
 import type { BlockedPlayer } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockPlayers } from '../utils/rowLocks';
 
-async function getAccountIdForPlayer(client: Prisma.TransactionClient, playerId: string): Promise<string | null> {
-  const player = await client.player.findUnique({
+async function getAccountIdForPlayer(playerId: string): Promise<string | null> {
+  const player = await prisma.player.findUnique({
     where: { id: playerId },
     select: { accountId: true },
   });
@@ -12,21 +12,17 @@ async function getAccountIdForPlayer(client: Prisma.TransactionClient, playerId:
   return player?.accountId ?? null;
 }
 
-export async function isBlocked(
-  blockerId: string,
-  blockedId: string,
-  client: Prisma.TransactionClient = prisma,
-): Promise<boolean> {
+export async function isBlocked(blockerId: string, blockedId: string): Promise<boolean> {
   const [blockerAccountId, blockedAccountId] = await Promise.all([
-    getAccountIdForPlayer(client, blockerId),
-    getAccountIdForPlayer(client, blockedId),
+    getAccountIdForPlayer(blockerId),
+    getAccountIdForPlayer(blockedId),
   ]);
 
   if (!blockerAccountId || !blockedAccountId) {
     return false;
   }
 
-  const block = await client.playerBlock.findUnique({
+  const block = await prisma.playerBlock.findUnique({
     where: { blockerId_blockedId: { blockerId: blockerAccountId, blockedId: blockedAccountId } },
     select: { id: true },
   });

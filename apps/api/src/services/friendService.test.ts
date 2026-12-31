@@ -14,12 +14,6 @@ import {
   findPlayerByUsername,
 } from './friendService';
 
-vi.mock('./blockService', () => ({
-  isBlocked: vi.fn().mockResolvedValue(false),
-}));
-
-import { isBlocked } from './blockService';
-
 const PLAYER_ID = 'player-1';
 const TARGET_ID = 'player-2';
 const FRIENDSHIP_ID = 'friendship-1';
@@ -29,7 +23,7 @@ const TARGET_ACCOUNT_ID = 'account-2';
 describe('friendService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(isBlocked).mockResolvedValue(false);
+    mockPrisma.playerBlock.findMany.mockResolvedValue([]);
     mockPrisma.player.findUnique.mockImplementation(({ where }: { where: { id: string } }) => {
       if (where.id === PLAYER_ID) {
         return Promise.resolve({
@@ -77,7 +71,7 @@ describe('friendService', () => {
       await sendFriendRequest(PLAYER_ID, TARGET_ID);
 
       expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [PLAYER_ID, TARGET_ID]);
-      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(vi.mocked(isBlocked));
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerBlock.findMany);
       expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.friendship.findFirst);
     });
 
@@ -100,26 +94,31 @@ describe('friendService', () => {
     });
 
     it('throws BLOCKED when sender has blocked target', async () => {
-      vi.mocked(isBlocked).mockResolvedValue(true);
+      mockPrisma.playerBlock.findMany.mockResolvedValue([{ blockerId: TARGET_ACCOUNT_ID }, { blockerId: PLAYER_ACCOUNT_ID }]);
 
-      await expect(sendFriendRequest(PLAYER_ID, TARGET_ID)).rejects.toThrow(AppError);
       await expect(sendFriendRequest(PLAYER_ID, TARGET_ID)).rejects.toMatchObject({
         statusCode: 400,
         code: 'BLOCKED',
+        message: 'Cannot send friend request to a blocked player',
+      });
+      expect(mockPrisma.playerBlock.findMany).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { blockerId: PLAYER_ACCOUNT_ID, blockedId: TARGET_ACCOUNT_ID },
+            { blockerId: TARGET_ACCOUNT_ID, blockedId: PLAYER_ACCOUNT_ID },
+          ],
+        },
+        select: { blockerId: true },
       });
     });
 
     it('throws BLOCKED when target has blocked sender', async () => {
-      // isBlocked(sender, target) = false, isBlocked(target, sender) = true
-      // Need 4 values because we call sendFriendRequest twice (two assertions)
-      vi.mocked(isBlocked)
-        .mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      mockPrisma.playerBlock.findMany.mockResolvedValue([{ blockerId: TARGET_ACCOUNT_ID }]);
 
-      await expect(sendFriendRequest(PLAYER_ID, TARGET_ID)).rejects.toThrow(AppError);
       await expect(sendFriendRequest(PLAYER_ID, TARGET_ID)).rejects.toMatchObject({
         statusCode: 400,
         code: 'BLOCKED',
+        message: 'Cannot send friend request to this player',
       });
     });
 
@@ -200,13 +199,24 @@ describe('friendService', () => {
         senderId: TARGET_ACCOUNT_ID,
       });
       mockPrisma.friendship.count.mockResolvedValue(0);
-      mockPrisma.friendship.update.mockResolvedValue({});
+      mockPrisma.friendship.updateMany.mockResolvedValue({ count: 1 });
 
       await acceptFriendRequest(PLAYER_ID, FRIENDSHIP_ID);
 
-      expect(mockPrisma.friendship.update).toHaveBeenCalledWith({
-        where: { id: FRIENDSHIP_ID },
+      expect(mockPrisma.friendship.updateMany).toHaveBeenCalledWith({
+        where: { id: FRIENDSHIP_ID, status: 'pending' },
         data: { status: 'accepted', acceptedAt: expect.any(Date) },
+      });
+    });
+
+    it('throws NOT_FOUND when the sender takes the request back at the same moment', async () => {
+      mockPrisma.friendship.findFirst.mockResolvedValue({ id: FRIENDSHIP_ID, senderId: TARGET_ACCOUNT_ID });
+      mockPrisma.friendship.count.mockResolvedValue(0);
+      mockPrisma.friendship.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(acceptFriendRequest(PLAYER_ID, FRIENDSHIP_ID)).rejects.toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
       });
     });
 
@@ -258,46 +268,36 @@ describe('friendService', () => {
   // ---------------------------------------------------------------------------
   describe('declineFriendRequest', () => {
     it('deletes pending request when receiver declines', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({ id: FRIENDSHIP_ID });
-      mockPrisma.friendship.delete.mockResolvedValue({});
+      mockPrisma.friendship.deleteMany.mockResolvedValue({ count: 1 });
 
       await declineFriendRequest(PLAYER_ID, FRIENDSHIP_ID);
 
-      expect(mockPrisma.friendship.findFirst).toHaveBeenCalledWith({
+      expect(mockPrisma.friendship.deleteMany).toHaveBeenCalledWith({
         where: {
           id: FRIENDSHIP_ID,
           status: 'pending',
           OR: [{ senderId: PLAYER_ACCOUNT_ID }, { receiverId: PLAYER_ACCOUNT_ID }],
         },
-        select: { id: true },
-      });
-      expect(mockPrisma.friendship.delete).toHaveBeenCalledWith({
-        where: { id: FRIENDSHIP_ID },
       });
     });
 
     it('deletes pending request when sender cancels', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({ id: FRIENDSHIP_ID });
-      mockPrisma.friendship.delete.mockResolvedValue({});
+      mockPrisma.friendship.deleteMany.mockResolvedValue({ count: 1 });
 
       // Sender cancels their own outgoing request
       await declineFriendRequest(TARGET_ID, FRIENDSHIP_ID);
 
-      expect(mockPrisma.friendship.findFirst).toHaveBeenCalledWith({
+      expect(mockPrisma.friendship.deleteMany).toHaveBeenCalledWith({
         where: {
           id: FRIENDSHIP_ID,
           status: 'pending',
           OR: [{ senderId: TARGET_ACCOUNT_ID }, { receiverId: TARGET_ACCOUNT_ID }],
         },
-        select: { id: true },
-      });
-      expect(mockPrisma.friendship.delete).toHaveBeenCalledWith({
-        where: { id: FRIENDSHIP_ID },
       });
     });
 
     it('throws NOT_FOUND when request does not exist', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue(null);
+      mockPrisma.friendship.deleteMany.mockResolvedValue({ count: 0 });
 
       await expect(declineFriendRequest(PLAYER_ID, 'bad-id')).rejects.toThrow(AppError);
       await expect(declineFriendRequest(PLAYER_ID, 'bad-id')).rejects.toMatchObject({
@@ -312,18 +312,21 @@ describe('friendService', () => {
   // ---------------------------------------------------------------------------
   describe('unfriend', () => {
     it('deletes accepted friendship', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({ id: FRIENDSHIP_ID });
-      mockPrisma.friendship.delete.mockResolvedValue({});
+      mockPrisma.friendship.deleteMany.mockResolvedValue({ count: 1 });
 
       await unfriend(PLAYER_ID, FRIENDSHIP_ID);
 
-      expect(mockPrisma.friendship.delete).toHaveBeenCalledWith({
-        where: { id: FRIENDSHIP_ID },
+      expect(mockPrisma.friendship.deleteMany).toHaveBeenCalledWith({
+        where: {
+          id: FRIENDSHIP_ID,
+          status: 'accepted',
+          OR: [{ senderId: PLAYER_ACCOUNT_ID }, { receiverId: PLAYER_ACCOUNT_ID }],
+        },
       });
     });
 
     it('throws NOT_FOUND when friendship does not exist', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue(null);
+      mockPrisma.friendship.deleteMany.mockResolvedValue({ count: 0 });
 
       await expect(unfriend(PLAYER_ID, 'bad-id')).rejects.toThrow(AppError);
       await expect(unfriend(PLAYER_ID, 'bad-id')).rejects.toMatchObject({

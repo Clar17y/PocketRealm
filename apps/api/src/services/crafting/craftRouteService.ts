@@ -208,13 +208,13 @@ export async function craftItem(input: AuthenticatedRouteServiceRequest): Promis
       if (recipe.resultTemplate.stackable) {
         const existing = await tx.item.findFirst({
           where: { ownerId: playerId, templateId: recipe.resultTemplateId, inStash: false },
-          select: { id: true, quantity: true },
+          select: { id: true },
         });
 
         if (existing) {
           const updated = await tx.item.update({
             where: { id: existing.id },
-            data: { quantity: existing.quantity + quantity },
+            data: { quantity: { increment: quantity } },
             select: { id: true },
           });
           updatedItemIds.push(updated.id);

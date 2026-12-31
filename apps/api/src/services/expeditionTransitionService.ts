@@ -22,6 +22,56 @@ import {
 } from './expeditionHelpers';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
+/** Enough for everything that follows a cleared room. If the server stops meanwhile, the next look at the expedition continues it. */
+const CLEARING_MS = 60_000;
+
+/** Returns false if somebody else has just ended the expedition or the room. */
+async function updateActiveExpedition(
+  client: Prisma.TransactionClient,
+  expeditionId: string,
+  data: Prisma.GuildExpeditionUpdateManyMutationInput,
+  where: Prisma.GuildExpeditionWhereInput = {},
+): Promise<boolean> {
+  const { count } = await client.guildExpedition.updateMany({
+    where: { ...where, id: expeditionId, status: 'in_progress' },
+    data,
+  });
+  return count > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+/**
+ * Begins the first room of a recruiting expedition. The timer passes the present time, so that it can't start one that
+ * recruits again after a wipe. Returns false if somebody else was faster.
+ */
+export async function startExpedition(
+  expedition: { id: string; roomDefinitions: unknown },
+  dueAt?: Date,
+): Promise<boolean> {
+  const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
+  const snapshot = {
+    mobs: rooms[0]?.mobs ?? [],
+    members: await getMembers(expedition.id),
+  };
+  const nextRoundAt = new Date(Date.now() + getRoundInterval(rooms, 0));
+
+  const { count } = await prisma.guildExpedition.updateMany({
+    where: { id: expedition.id, status: 'recruiting', ...(dueAt && { nextRoundAt: { lte: dueAt } }) },
+    data: {
+      status: 'in_progress',
+      roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)),
+      nextRoundAt,
+    },
+  });
+  if (count === 0) return false;
+
+  roundTimerRegistry.schedule('guildExpedition', expedition.id, nextRoundAt, getIo);
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Handle Room Cleared
 // ---------------------------------------------------------------------------
@@ -32,6 +82,16 @@ export async function handleRoomCleared(expeditionId: string): Promise<void> {
     include: { members: true },
   });
   if (!expedition) return;
+
+  // An officer who forces a round at this moment finds no mob left and comes here too
+  const now = Date.now();
+  const isFirst = await updateActiveExpedition(
+    prisma,
+    expeditionId,
+    { nextRoundAt: new Date(now + CLEARING_MS) },
+    { currentRoom: expedition.currentRoom, OR: [{ nextRoundAt: null }, { nextRoundAt: { lte: new Date(now) } }] },
+  );
+  if (!isFirst) return;
 
   // Clear combat snapshots for the completed room
   await clearRoomSnapshots(expeditionId, expedition.currentRoom);
@@ -105,15 +165,13 @@ export async function handleRoomCleared(expeditionId: string): Promise<void> {
   };
   const nextRoundAt = new Date(Date.now() + EXPEDITION_CONSTANTS.REST_DURATION_MS);
 
-  await prisma.guildExpedition.update({
-    where: { id: expeditionId },
-    data: {
-      currentRoom: nextRoom,
-      roundNumber: 0,
-      roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)),
-      nextRoundAt,
-    },
+  const resting = await updateActiveExpedition(prisma, expeditionId, {
+    currentRoom: nextRoom,
+    roundNumber: 0,
+    roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)),
+    nextRoundAt,
   });
+  if (!resting) return;
   roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
 }
 
@@ -139,16 +197,14 @@ export async function handleWipe(expeditionId: string): Promise<void> {
 
   if (newWipeCount >= EXPEDITION_CONSTANTS.MAX_ATTEMPTS) {
     // Auto-abandon: max attempts reached
-    await prisma.guildExpedition.update({
-      where: { id: expeditionId },
-      data: {
-        wipeCount: newWipeCount,
-        expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
-        status: 'failed',
-        completedAt: new Date(),
-        nextRoundAt: null,
-      },
+    const failed = await updateActiveExpedition(prisma, expeditionId, {
+      wipeCount: newWipeCount,
+      expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
+      status: 'failed',
+      completedAt: new Date(),
+      nextRoundAt: null,
     });
+    if (!failed) return;
     roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
     await addGuildLog(
@@ -192,25 +248,23 @@ export async function handleWipe(expeditionId: string): Promise<void> {
   });
   const nextRoundAt = new Date(Date.now() + EXPEDITION_CONSTANTS.SIGNUP_WINDOW_MS);
 
-  await prisma.$transaction(async (tx) => {
-    await tx.guildExpeditionMember.deleteMany({ where: { expeditionId } });
-
-    await tx.guildExpedition.update({
-      where: { id: expeditionId },
-      data: {
-        wipeCount: newWipeCount,
-        expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
-        status: 'recruiting',
-        currentRoom: 0,
-        totalRooms: rooms.length,
-        roomDefinitions: JSON.parse(JSON.stringify(rooms)),
-        roomStartSnapshot: Prisma.DbNull,
-        roundNumber: 0,
-        roundSummaries: Prisma.DbNull,
-        nextRoundAt,
-      },
+  const recruiting = await prisma.$transaction(async (tx) => {
+    const reset = await updateActiveExpedition(tx, expeditionId, {
+      wipeCount: newWipeCount,
+      expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
+      status: 'recruiting',
+      currentRoom: 0,
+      totalRooms: rooms.length,
+      roomDefinitions: JSON.parse(JSON.stringify(rooms)),
+      roomStartSnapshot: Prisma.DbNull,
+      roundNumber: 0,
+      roundSummaries: Prisma.DbNull,
+      nextRoundAt,
     });
+    if (reset) await tx.guildExpeditionMember.deleteMany({ where: { expeditionId } });
+    return reset;
   });
+  if (!recruiting) return;
   roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
 
   // Delete bot Player records after members are removed
@@ -243,15 +297,13 @@ export async function completeExpedition(expeditionId: string): Promise<void> {
   const finalAttemptLogs = buildUpdatedAttemptLogs(expedition, { outcome: 'completed' });
 
   // Set status completed
-  await prisma.guildExpedition.update({
-    where: { id: expeditionId },
-    data: {
-      status: 'completed',
-      completedAt: new Date(),
-      nextRoundAt: null,
-      expeditionAttemptLogs: JSON.parse(JSON.stringify(finalAttemptLogs)),
-    },
+  const completed = await updateActiveExpedition(prisma, expeditionId, {
+    status: 'completed',
+    completedAt: new Date(),
+    nextRoundAt: null,
+    expeditionAttemptLogs: JSON.parse(JSON.stringify(finalAttemptLogs)),
   });
+  if (!completed) return;
   roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
   logger.info({

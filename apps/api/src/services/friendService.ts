@@ -8,7 +8,6 @@ import {
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockPlayers } from '../utils/rowLocks';
-import { isBlocked } from './blockService';
 
 const EQUIPMENT_SLOTS = [
   'head', 'neck', 'chest', 'gloves', 'belt',
@@ -68,10 +67,19 @@ export async function sendFriendRequest(
     await lockPlayers(tx, senderId, targetId);
 
     // Check blocks in both directions
-    if (await isBlocked(senderId, targetId, tx)) {
+    const blocks = await tx.playerBlock.findMany({
+      where: {
+        OR: [
+          { blockerId: sender.accountId, blockedId: target.accountId },
+          { blockerId: target.accountId, blockedId: sender.accountId },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (blocks.some((block) => block.blockerId === sender.accountId)) {
       throw new AppError(400, 'Cannot send friend request to a blocked player', 'BLOCKED');
     }
-    if (await isBlocked(targetId, senderId, tx)) {
+    if (blocks.length > 0) {
       throw new AppError(400, 'Cannot send friend request to this player', 'BLOCKED');
     }
 
@@ -129,13 +137,12 @@ export async function acceptFriendRequest(
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
+  const notFound = new AppError(404, 'Friend request not found', 'NOT_FOUND');
   const friendship = await prisma.friendship.findFirst({
     where: { id: friendshipId, receiverId: player.accountId, status: 'pending' },
     select: { id: true, senderId: true },
   });
-  if (!friendship) {
-    throw new AppError(404, 'Friend request not found', 'NOT_FOUND');
-  }
+  if (!friendship) throw notFound;
 
   // Recheck friend caps
   const receiverFriends = await countAcceptedFriends(player.accountId);
@@ -148,10 +155,12 @@ export async function acceptFriendRequest(
     throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
   }
 
-  await prisma.friendship.update({
-    where: { id: friendshipId },
+  // The sender can take it back at the same moment
+  const { count } = await prisma.friendship.updateMany({
+    where: { id: friendshipId, status: 'pending' },
     data: { status: 'accepted', acceptedAt: new Date() },
   });
+  if (count === 0) throw notFound;
 }
 
 export async function declineFriendRequest(
@@ -164,19 +173,16 @@ export async function declineFriendRequest(
   }
 
   // Allow either sender (cancel) or receiver (decline) to remove a pending request
-  const friendship = await prisma.friendship.findFirst({
+  const { count } = await prisma.friendship.deleteMany({
     where: {
       id: friendshipId,
       status: 'pending',
       OR: [{ senderId: player.accountId }, { receiverId: player.accountId }],
     },
-    select: { id: true },
   });
-  if (!friendship) {
+  if (count === 0) {
     throw new AppError(404, 'Friend request not found', 'NOT_FOUND');
   }
-
-  await prisma.friendship.delete({ where: { id: friendshipId } });
 }
 
 export async function unfriend(
@@ -188,19 +194,16 @@ export async function unfriend(
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const friendship = await prisma.friendship.findFirst({
+  const { count } = await prisma.friendship.deleteMany({
     where: {
       id: friendshipId,
       status: 'accepted',
       OR: [{ senderId: player.accountId }, { receiverId: player.accountId }],
     },
-    select: { id: true },
   });
-  if (!friendship) {
+  if (count === 0) {
     throw new AppError(404, 'Friendship not found', 'NOT_FOUND');
   }
-
-  await prisma.friendship.delete({ where: { id: friendshipId } });
 }
 
 export async function getFriends(

@@ -130,6 +130,10 @@ describe('useConsumable', () => {
     expect(result.healedAmount).toBe(50);
     expect(result.currentHp).toBe(100);
     expect(result.remainingQuantity).toBe(2);
+    expect(mockPrisma.item.update).toHaveBeenCalledWith({
+      where: { id: 'item-1' },
+      data: { quantity: { decrement: 1 } },
+    });
   });
 
   it('rejects cleanse potions outside combat', async () => {

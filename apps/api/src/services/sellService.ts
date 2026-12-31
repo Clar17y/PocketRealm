@@ -45,7 +45,7 @@ export async function sellItem(
     if (sellQty >= item.quantity) {
       await tx.item.delete({ where: { id: itemId } });
     } else {
-      await tx.item.update({ where: { id: itemId }, data: { quantity: item.quantity - sellQty } });
+      await tx.item.update({ where: { id: itemId }, data: { quantity: { decrement: sellQty } } });
     }
 
     const player = await tx.player.update({

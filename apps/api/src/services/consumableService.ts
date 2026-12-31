@@ -99,7 +99,7 @@ export async function useConsumable(
     if (item.quantity > 1) {
       const updatedItem = await tx.item.update({
         where: { id: item.id },
-        data: { quantity: item.quantity - 1 },
+        data: { quantity: { decrement: 1 } },
       });
       remainingQuantity = updatedItem.quantity;
     } else {

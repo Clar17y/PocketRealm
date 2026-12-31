@@ -23,7 +23,7 @@ async function moveStackableItem(
     if (existingTarget) {
       await tx.item.update({
         where: { id: existingTarget.id },
-        data: { quantity: existingTarget.quantity + item.quantity },
+        data: { quantity: { increment: item.quantity } },
       });
       await tx.item.delete({ where: { id: item.id } });
     } else {
@@ -35,7 +35,7 @@ async function moveStackableItem(
   // Partial stack split: reduce source, merge into or create target
   await tx.item.update({
     where: { id: item.id },
-    data: { quantity: item.quantity - moveQty },
+    data: { quantity: { decrement: moveQty } },
   });
 
   const existingTarget = await tx.item.findFirst({
@@ -45,7 +45,7 @@ async function moveStackableItem(
   if (existingTarget) {
     await tx.item.update({
       where: { id: existingTarget.id },
-      data: { quantity: existingTarget.quantity + moveQty },
+      data: { quantity: { increment: moveQty } },
     });
   } else {
     await tx.item.create({
@@ -92,7 +92,7 @@ export async function withdrawItem(
   itemId: string,
   quantity?: number
 ): Promise<void> {
-  // Capacity check before transaction (low-concurrency single-player context)
+  // Before the transaction: loot of a raid can fill the last place meanwhile, then the backpack is over its limit by one
   const { usedSlots, capacity } = await getInventoryState(playerId);
 
   if (usedSlots >= capacity) {

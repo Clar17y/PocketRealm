@@ -1526,6 +1526,19 @@ describe('bossEncounterService', () => {
       // findMany called once for the due check, no further calls
       expect(mockPrisma.bossEncounter.findMany).toHaveBeenCalledTimes(1);
     });
+
+    it('plays no second round when the timer has just played the due one', async () => {
+      mockPrisma.bossEncounter.findMany.mockResolvedValue([{ id: 'b1' }]);
+      mockPrisma.bossEncounter.findUnique.mockResolvedValue(
+        makeEncounterRow({ id: 'b1', status: 'in_progress', nextRoundAt: new Date(Date.now() + 60_000) }),
+      );
+
+      await checkAndResolveDueBossRounds(null);
+
+      expect(mockPrisma.bossEncounter.findUnique).toHaveBeenCalled();
+      expect(mockPrisma.bossParticipant.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.bossEncounter.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('getActiveBossEncounters', () => {

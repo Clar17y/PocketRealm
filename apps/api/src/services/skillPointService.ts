@@ -143,6 +143,7 @@ export async function respecPoints(
   }
 
   await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
     await spendPlayerTurnsTx(tx, playerId, SKILL_POINT_CONSTANTS.RESPEC_TURN_COST, now);
     await tx.skillPointAllocation.update({
       where: { playerId },

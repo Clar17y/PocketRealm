@@ -376,6 +376,9 @@ describe('resolveRound (via getCurrentRound)', () => {
         data: { gold: { increment: 200 } },
       })
     );
+    // All winners are held before the first one is paid
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.update);
   });
 
   it('aggregates payouts for same player with multiple winning bets', async () => {

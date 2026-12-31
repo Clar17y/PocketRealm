@@ -98,11 +98,12 @@ export async function rollAndGrantLootWithCapacity(
         });
         continue;
       }
-      if (existingStack) {
-        await prisma.item.update({
-          where: { id: existingStack.id },
-          data: { quantity: { increment: quantity } },
-        });
+      // When a raid or boss falls, its fighters can sell or store the whole stack at this moment. Then a new one begins.
+      const isAdded = existingStack && (await prisma.item.updateMany({
+        where: { id: existingStack.id },
+        data: { quantity: { increment: quantity } },
+      })).count > 0;
+      if (isAdded) {
         existingStack.quantity += quantity; // update local state for subsequent same-template drops
         updatedItemIds.push(existingStack.id);
       } else {
@@ -111,7 +112,7 @@ export async function rollAndGrantLootWithCapacity(
           select: { id: true, templateId: true, quantity: true },
         });
         stackMap.set(entry.itemTemplateId, newItem);
-        slotsUsed++;
+        if (!existingStack) slotsUsed++;
         newItemIds.push(newItem.id);
       }
       drops.push({ itemTemplateId: entry.itemTemplateId, quantity, rarity: 'common' });

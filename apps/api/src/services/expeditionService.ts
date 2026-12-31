@@ -20,14 +20,13 @@ import { getIo } from '../socket';
 import {
   toExpeditionData,
   toExpeditionMemberData,
-  getRoundInterval,
-  getMembers,
   getExpeditionFighter,
   cleanupExpeditionBots,
   loadExpeditionTheme,
   buildUpdatedAttemptLogs,
   setExpeditionCooldowns,
 } from './expeditionHelpers';
+import { startExpedition } from './expeditionTransitionService';
 import { getGameNumbers } from './gameNumbersService';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
@@ -315,25 +314,8 @@ export async function forceStartExpedition(
     throw new AppError(400, 'No participants signed up', 'NO_PARTICIPANTS');
   }
 
-  const rooms = parseJsonArray<ExpeditionRoomDefinition>(expedition.roomDefinitions, 'roomDefinitions');
-  const snapshot = {
-    mobs: rooms[0]?.mobs ?? [],
-    members: await getMembers(expeditionId),
-  };
-  const nextRoundAt = new Date(Date.now() + getRoundInterval(rooms, 0));
-
   // Another officer or the timer can start it at the same moment
-  const started = await prisma.guildExpedition.updateMany({
-    where: { id: expeditionId, status: 'recruiting' },
-    data: {
-      status: 'in_progress',
-      roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)),
-      nextRoundAt,
-    },
-  });
-  if (started.count === 0) throw notRecruiting;
-
-  roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
+  if (!await startExpedition(expedition)) throw notRecruiting;
 
   await addGuildLog(
     expedition.guildId,

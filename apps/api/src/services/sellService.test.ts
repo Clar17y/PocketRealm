@@ -97,7 +97,7 @@ describe('sellItem', () => {
     expect(result.goldEarned).toBe(30); // 10 base * 1 rarity * 3 qty
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { quantity: 7 },
+      data: { quantity: { decrement: 3 } },
     });
   });
 

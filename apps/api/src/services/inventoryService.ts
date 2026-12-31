@@ -2,6 +2,7 @@ import { Prisma, prisma } from '@pocketrealm/database';
 import { getInventoryCapacity } from '@pocketrealm/game-engine';
 import type { ItemRarity } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 
 interface InventoryClient {
@@ -43,13 +44,13 @@ async function addStackableItemWithClient(
 
   const existing = await client.item.findFirst({
     where: { ownerId: playerId, templateId: itemTemplateId, inStash },
-    select: { id: true, quantity: true },
+    select: { id: true },
   });
 
   if (existing) {
     const updated = await client.item.update({
       where: { id: existing.id },
-      data: { quantity: existing.quantity + quantity },
+      data: { quantity: { increment: quantity } },
       select: { id: true, quantity: true },
     });
     return { itemId: updated.id, quantity: updated.quantity, created: false };
@@ -76,7 +77,11 @@ export async function addStackableItem(
   quantity: number,
   inStash = false,
 ): Promise<{ itemId: string; quantity: number; created: boolean }> {
-  return addStackableItemWithClient(prisma, playerId, itemTemplateId, quantity, inStash);
+  return prisma.$transaction(async (tx) => {
+    // This is loot of a boss or a gift, and its owner can sell or store the same stack at this moment
+    await lockPlayers(tx, playerId);
+    return addStackableItemWithClient(tx, playerId, itemTemplateId, quantity, inStash);
+  });
 }
 
 export async function addStackableItemTx(
@@ -135,7 +140,7 @@ async function consumeItemsByTemplateWithClient(
     if (item.quantity > remaining) {
       await client.item.update({
         where: { id: item.id },
-        data: { quantity: item.quantity - remaining },
+        data: { quantity: { decrement: remaining } },
       });
       partiallyConsumedIds.push(item.id);
       remaining = 0;

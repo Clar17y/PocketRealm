@@ -47,10 +47,11 @@ beforeEach(() => {
   mockPrisma.guildMember.count.mockResolvedValue(3);
   mockPrisma.guildMember.create.mockResolvedValue({});
   mockPrisma.guildMember.deleteMany.mockResolvedValue({ count: 1 });
-  mockPrisma.guildMember.update.mockResolvedValue({});
+  mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.guild.delete.mockResolvedValue({});
   mockPrisma.guildJoinRequest.upsert.mockResolvedValue({});
   mockPrisma.guildJoinRequest.update.mockResolvedValue({});
+  mockPrisma.guildJoinRequest.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.guildJoinRequest.create.mockResolvedValue({});
   // checkGuildAchievementsForAllMembers queries members
   mockPrisma.guildMember.findMany.mockResolvedValue([]);
@@ -142,6 +143,24 @@ describe('joinGuild', () => {
     // Only then it sees a player who has just taken the last place
     expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guildMember.count);
     expect(mockPrisma.guildMember.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a player who has just entered another guild', async () => {
+    mockPrisma.player.findUnique.mockResolvedValue({ id: 'p1', characterLevel: 20, username: 'X' });
+    mockPrisma.guildMember.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ guildId: 'g2' });
+    mockPrisma.guild.findUnique.mockResolvedValue(openGuild());
+
+    await expect(joinGuild('p1', 'g1')).rejects.toMatchObject({ statusCode: 400, code: 'ALREADY_IN_GUILD' });
+    expect(mockPrisma.guildMember.create).not.toHaveBeenCalled();
+    // Both are held before the second look, the player first
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1'], 'g1']);
+    const [firstLook, secondLook] = mockPrisma.guildMember.findUnique.mock.invocationCallOrder;
+    for (const held of mockPrisma.$queryRaw.mock.invocationCallOrder) {
+      expect(held).toBeGreaterThan(firstLook);
+      expect(held).toBeLessThan(secondLook);
+    }
   });
 
   it('joins successfully when all validations pass', async () => {
@@ -474,7 +493,8 @@ describe('respondToJoinRequest', () => {
         .mockResolvedValueOnce({
           guildId: 'g1', playerId: 'officer1', role: 'officer', guild: { id: 'g1' },
         }) // requireRole
-        .mockResolvedValueOnce(null); // alreadyMember check
+        .mockResolvedValueOnce(null) // alreadyMember check
+        .mockResolvedValueOnce(null); // the same with the applicant held
       mockPrisma.guildJoinRequest.findFirst.mockResolvedValue({
         id: 'req-1', guildId: 'g1', playerId: 'applicant1', status: 'pending',
         player: { username: 'Applicant' },
@@ -488,10 +508,31 @@ describe('respondToJoinRequest', () => {
       expect(mockPrisma.guildMember.create).toHaveBeenCalledWith({
         data: { guildId: 'g1', playerId: 'applicant1', role: 'member' },
       });
-      expect(mockPrisma.guildJoinRequest.update).toHaveBeenCalledWith({
-        where: { id: 'req-1' },
+      expect(mockPrisma.guildJoinRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: 'req-1', status: 'pending' },
         data: { status: 'accepted' },
       });
+    });
+
+    it('refuses a request that another officer has just declined', async () => {
+      mockPrisma.guildMember.findUnique
+        .mockResolvedValueOnce({
+          guildId: 'g1', playerId: 'officer1', role: 'officer', guild: { id: 'g1' },
+        }) // requireRole
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
+      mockPrisma.guildJoinRequest.findFirst.mockResolvedValue({
+        id: 'req-1', guildId: 'g1', playerId: 'applicant1', status: 'pending',
+        player: { username: 'Applicant' },
+      });
+      mockPrisma.guild.findUnique.mockResolvedValue({
+        id: 'g1', level: 1, _count: { members: 3 },
+      });
+      mockPrisma.guildJoinRequest.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(respondToJoinRequest('officer1', 'req-1', true))
+        .rejects.toThrow('Request not found or already processed');
+      expect(mockPrisma.guildLog.create).not.toHaveBeenCalled();
     });
 
     it('throws GUILD_FULL when guild is at capacity during acceptance', async () => {
@@ -516,7 +557,8 @@ describe('respondToJoinRequest', () => {
         .mockResolvedValueOnce({
           guildId: 'g1', playerId: 'officer1', role: 'officer', guild: { id: 'g1' },
         }) // requireRole
-        .mockResolvedValueOnce(null); // alreadyMember check
+        .mockResolvedValueOnce(null) // alreadyMember check
+        .mockResolvedValueOnce(null); // the same with the applicant held
       mockPrisma.guildJoinRequest.findFirst.mockResolvedValue({
         id: 'req-1', guildId: 'g1', playerId: 'applicant1', status: 'pending',
         player: { username: 'Applicant' },
@@ -582,11 +624,26 @@ describe('respondToJoinRequest', () => {
 
       await respondToJoinRequest('officer1', 'req-1', false);
 
-      expect(mockPrisma.guildJoinRequest.update).toHaveBeenCalledWith({
-        where: { id: 'req-1' },
+      expect(mockPrisma.guildJoinRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: 'req-1', status: 'pending' },
         data: { status: 'rejected' },
       });
       expect(mockPrisma.guildLog.create).toHaveBeenCalled();
+    });
+
+    it('refuses a request that another officer has just accepted', async () => {
+      mockPrisma.guildMember.findUnique.mockResolvedValueOnce({
+        guildId: 'g1', playerId: 'officer1', role: 'officer', guild: { id: 'g1' },
+      });
+      mockPrisma.guildJoinRequest.findFirst.mockResolvedValue({
+        id: 'req-1', guildId: 'g1', playerId: 'applicant1', status: 'pending',
+        player: { username: 'Applicant' },
+      });
+      mockPrisma.guildJoinRequest.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(respondToJoinRequest('officer1', 'req-1', false))
+        .rejects.toThrow('Request not found or already processed');
+      expect(mockPrisma.guildLog.create).not.toHaveBeenCalled();
     });
 
     it('does not create a guild member on rejection', async () => {
@@ -666,7 +723,9 @@ describe('kickMember', () => {
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'officer1', role: 'officer', player: { username: 'TargetOfficer' } }); // target
 
     await expect(kickMember('leader1', 'officer1')).resolves.toBeUndefined();
-    expect(mockPrisma.guildMember.deleteMany).toHaveBeenCalled();
+    expect(mockPrisma.guildMember.deleteMany).toHaveBeenCalledWith({
+      where: { guildId: 'g1', playerId: 'officer1', role: { not: 'leader' } },
+    });
   });
 
   it('officer can kick members', async () => {
@@ -675,8 +734,9 @@ describe('kickMember', () => {
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'member', player: { username: 'Target' } }); // target
 
     await expect(kickMember('officer1', 'p2')).resolves.toBeUndefined();
+    // Not if the leader has just made them an officer
     expect(mockPrisma.guildMember.deleteMany).toHaveBeenCalledWith({
-      where: { guildId: 'g1', playerId: 'p2', role: { not: 'leader' } },
+      where: { guildId: 'g1', playerId: 'p2', role: 'member' },
     });
   });
 });
@@ -720,11 +780,21 @@ describe('promoteMember', () => {
 
     await promoteMember('leader1', 'p2');
 
-    expect(mockPrisma.guildMember.update).toHaveBeenCalledWith({
-      where: { guildId_playerId: { guildId: 'g1', playerId: 'p2' } },
+    expect(mockPrisma.guildMember.updateMany).toHaveBeenCalledWith({
+      where: { guildId: 'g1', playerId: 'p2', role: 'member' },
       data: { role: 'officer' },
     });
     expect(mockPrisma.guildLog.create).toHaveBeenCalled();
+  });
+
+  it('refuses a member who has just left', async () => {
+    mockPrisma.guildMember.findUnique
+      .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
+      .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'member', player: { username: 'Gone' } });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(promoteMember('leader1', 'p2')).rejects.toMatchObject({ statusCode: 409, code: 'GUILD_CHANGED' });
+    expect(mockPrisma.guildLog.create).not.toHaveBeenCalled();
   });
 });
 
@@ -767,8 +837,8 @@ describe('demoteMember', () => {
 
     await demoteMember('leader1', 'p2');
 
-    expect(mockPrisma.guildMember.update).toHaveBeenCalledWith({
-      where: { guildId_playerId: { guildId: 'g1', playerId: 'p2' } },
+    expect(mockPrisma.guildMember.updateMany).toHaveBeenCalledWith({
+      where: { guildId: 'g1', playerId: 'p2', role: 'officer' },
       data: { role: 'member' },
     });
     expect(mockPrisma.guildLog.create).toHaveBeenCalled();
@@ -794,15 +864,13 @@ describe('transferLeadership', () => {
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'officer', player: { username: 'NewLeader' } });
 
-    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
-
     await transferLeadership('leader1', 'p2');
 
     expect(mockPrisma.guildMember.updateMany.mock.calls).toEqual([
       // old leader -> officer
       [{ where: { guildId: 'g1', playerId: 'leader1', role: 'leader' }, data: { role: 'officer' } }],
       // target -> leader
-      [{ where: { guildId: 'g1', playerId: 'p2' }, data: { role: 'leader' } }],
+      [{ where: { guildId: 'g1', playerId: 'p2', role: { not: 'leader' } }, data: { role: 'leader' } }],
     ]);
     // guild.leaderId updated
     expect(mockPrisma.guild.update).toHaveBeenCalledWith({
@@ -816,14 +884,12 @@ describe('transferLeadership', () => {
 
   it.each([
     ['the new leader has just left', [1, 0]],
-    ['the old leader is not the leader any more', [0, 1]],
-  ])('refuses when %s', async (_reason, [demoted, promoted]) => {
+    ['the old leader is not the leader any more', [0]],
+  ])('refuses when %s', async (_reason, counts) => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'officer', player: { username: 'NewLeader' } });
-    mockPrisma.guildMember.updateMany
-      .mockResolvedValueOnce({ count: demoted })
-      .mockResolvedValueOnce({ count: promoted });
+    for (const count of counts) mockPrisma.guildMember.updateMany.mockResolvedValueOnce({ count });
 
     await expect(transferLeadership('leader1', 'p2')).rejects.toMatchObject({ statusCode: 409, code: 'GUILD_CHANGED' });
     expect(mockPrisma.guild.update).not.toHaveBeenCalled();
