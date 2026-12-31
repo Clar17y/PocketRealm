@@ -32,7 +32,7 @@ Generated from overnight balance audit (2026-03-13). Each issue is reviewed via 
 | # | System | Issue | Source Report | Status | Plan |
 |---|--------|-------|--------------|--------|------|
 | 6 | Exploration | Extreme ambush dominance (6.25x more common than encounter sites) | exploration-constants | `done` | Encounter Site Rework |
-| 7 | Exploration | Travel ambush rate creates punishing zone transitions (~4 forced combats per travel) | exploration-constants | `wontfix` | |
+| 7 | Exploration | Travel ambush rate creates punishing zone transitions (~4 forced combats per travel) | exploration-constants | `done` | Better Balance (4% → 3% per turn) |
 | 8 | Skills | Marginal XP per level too flat at high levels (level 100 reachable in 43 days combat) | skill-constants | `done` | XP Curve Rebalance — PR #128 |
 | 9 | Skills | 2.14x non-combat vs combat XP gap (non-combat maxes 2x faster) | skill-constants | `done` | XP Curve Rebalance — PR #128 |
 | 10 | Item Rarity | Luck stat disproportionate value (100 luck = 6.5x reduction in legendary forge cost) | item-rarity-constants | `done` | PR #144 — tooltip clarity fix |
@@ -150,6 +150,14 @@ Generated from overnight balance audit (2026-03-13). Each issue is reviewed via 
 ## Review Log
 
 Decisions made during brainstorming sessions are recorded here.
+
+### 2026-12-31 — Better Balance (also Issue #7)
+
+**Decision:** Confirmed. See `2026-12-31-better-balance.md` for the numbers.
+1. Mages won up to 83% of their arena fights. Gear asks for attributes now, plate and leather stop some magic, bows hit harder, and the best staffs hit less.
+2. Ordinary mobs drop gear of their own level (0.4% of the wins), and mobs from level 20 on are stronger.
+3. Expeditions need level 15 instead of 10. Three of the four tier 1 themes are weaker, and the expedition sets fit their combat styles.
+4. **Issue #7 reopened:** ambushes stay as friction on roads, but with 3% per turn instead of 4%. It is one number in `game_numbers`, so it can go back to 4% at any time.
 
 ### 2026-03-13 — Issue #34: Resource Regen Scaling
 

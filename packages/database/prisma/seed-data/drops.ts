@@ -1,5 +1,10 @@
 import { randomUUID } from 'crypto';
 import { IDS } from './ids';
+import { getAllItemTemplates } from './items';
+import { getAllMobTemplates } from './mobs';
+import { getAllRecipes } from './recipes';
+
+type ItemTemplate = ReturnType<typeof getAllItemTemplates>[number];
 
 const m = IDS.mobs;
 const r = IDS.res;
@@ -12,8 +17,46 @@ function dr(mobId: string, itemId: string, chancePct: number, min: number, max: 
   return { id: randomUUID(), mobTemplateId: mobId, itemTemplateId: itemId, dropChance: chancePct / 100, minQuantity: min, maxQuantity: max };
 }
 
+// ── Gear Drops ───────────────────────────────────────────────────────────────
+
+/** For each piece. A mob has five of them, so a win gives a piece of gear in 0.4% of the fights. */
+const GEAR_DROP_CHANCE_PCT = 0.08;
+
+const GEAR_KINDS: ((item: ItemTemplate) => boolean)[] = [
+  (item) => item.weightClass === 'heavy',
+  (item) => item.weightClass === 'medium',
+  (item) => item.weightClass === 'light',
+  (item) => item.slot === 'main_hand',
+  (item) => ['ring', 'neck', 'charm'].includes(item.slot ?? ''),
+];
+
+/**
+ * Every ordinary mob drops one piece of each kind, of the best tier that its own level allows.
+ * The pieces take turns from mob to mob. Gear with an advanced or soulbound recipe isn't among them.
+ */
+export function getGearDropTables() {
+  const craftable = new Set(getAllRecipes()
+    .filter((recipe) => !recipe.isAdvanced && !recipe.soulbound)
+    .map((recipe) => recipe.resultTemplateId));
+  const gear = getAllItemTemplates().filter((item) => craftable.has(item.id));
+
+  return getAllMobTemplates()
+    .filter((mob) => !mob.isBoss && !mob.isExpeditionMob)
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
+    .flatMap((mob, turn) => GEAR_KINDS.map((isKind) => {
+      const wearable = gear.filter((item) => isKind(item) && item.requiredLevel <= mob.level);
+      const bestTier = Math.max(...wearable.map((item) => item.tier));
+      const pieces = wearable.filter((item) => item.tier === bestTier);
+      return dr(mob.id, pieces[turn % pieces.length].id, GEAR_DROP_CHANCE_PCT, 1, 1);
+    }));
+}
+
+// ── All Drops ────────────────────────────────────────────────────────────────
+
 export function getAllDropTables() {
   return [
+    ...getGearDropTables(),
+
     // ── Forest Edge ───────────────────────────────────────────────────────
     // Forest Rat
     dr(m.forestRat, d.ratTail, 60, 1, 2), dr(m.forestRat, d.ratPelt, 40, 1, 1), dr(m.forestRat, r.copperOre, 15, 1, 2),
