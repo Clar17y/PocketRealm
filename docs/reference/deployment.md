@@ -23,10 +23,10 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 - `render.yaml` describes both services. They share Postgres, Redis and the keys for sessions, mail and push with the API above, and copy these secrets from its service. After a change there, sync the Blueprint again.
 - Unlike the API they don't deploy on a commit. Start a deploy at Render when a new version should go live.
 - The server where something happens sends the push messages for it, so all of them need the same `VAPID_*` keys.
-- Stripe and Discord are only set up for the API. If another server gets the Discord bot's routes too, it needs the same key for signing link codes.
+- Payments and the Discord bot are only set up for the API. If another server gets the bot's routes too, it needs the same key for signing link codes.
 - Each server has its own timers for boss and raid rounds. A guarded update in Postgres, for bosses also a lock in Redis, lets only one of them play a round. [One world, several servers](https://github.com/Clar17y/PocketRealm-Rattle/blob/main/realm/online/SHARED.md) has these rules and the known gaps.
 - The login is kept in the browser per hostname, so players log in once on each.
-- To add a backend: an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
+- To add a backend: a service in `render.yaml` with its own `CORS_ORIGINS` and `APP_URL`, an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
 
 ### Discord Bot Worker (Render)
 - Background Worker, Node 20 environment
@@ -288,6 +288,7 @@ Follow this every deploy that ships a Prisma schema change.
 3. **Backup sanity check.** Confirm Neon has a backup from within the last 24 h (see [Backup Verification & Restore](#backup-verification--restore)).
 4. **Announce** in the deploys Discord channel: version, PR link, migration name(s), expected downtime (usually none — migrations are online unless they take locks).
 5. **Check for destructive operations.** Inspect the new migration SQL under `packages/database/prisma/migrations/<timestamp>_*/migration.sql`. If it contains `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, or a `NOT NULL` add without default — escalate to a maintenance window and verify rollback plan below.
+6. **Check the other backends.** [Rattle and Blood](#other-backends-render) use the same tables, and a merge here doesn't deploy them. Make sure that both work with the new schema.
 
 ### Deploy
 
@@ -302,7 +303,7 @@ Rollbacks depend on migration type:
 
 - **Additive migration** (new table, new nullable column, new index): roll forward. Redeploy the previous commit; the added objects stay, unused, until a future cleanup migration.
 - **Destructive migration** (dropped column/table, type change): cannot be auto-reverted by Prisma.
-  1. Disable traffic: flip Render's "maintenance mode" or scale API to 0 instances.
+  1. Stop everything that writes: suspend the API and the [other backends](#other-backends-render) at Render. "Maintenance mode" only stops the traffic, and their timers would go on writing.
   2. Restore the database from the Neon backup taken in pre-deploy step 3 — see [Backup Verification & Restore](#backup-verification--restore). **Data written since the backup will be lost** — communicate this.
   3. Redeploy the previous commit.
   4. Re-enable traffic.

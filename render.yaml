@@ -10,7 +10,7 @@ services:
     region: frankfurt
     plan: 0.5c-512mb
     autoDeployTrigger: 'off'
-    healthCheckPath: /health/ready
+    healthCheckPath: /health/live
     domains:
       - api-rattle.pocketrealm.gg
     envVars:
@@ -54,6 +54,9 @@ services:
       - &push-contact
         key: VAPID_SUBJECT
         fromService: { type: web, name: PocketRealm, envVarKey: VAPID_SUBJECT }
+      - &tickets
+        key: DISCORD_SUPPORT_TRIAGE_WEBHOOK_URL
+        fromService: { type: web, name: PocketRealm, envVarKey: DISCORD_SUPPORT_TRIAGE_WEBHOOK_URL }
 
   - type: web
     name: pocketrealm-blood
@@ -63,7 +66,7 @@ services:
     region: frankfurt
     plan: 0.5c-512mb
     autoDeployTrigger: 'off'
-    healthCheckPath: /health/ready
+    healthCheckPath: /health/live
     domains:
       - api-blood.pocketrealm.gg
     envVars:
@@ -85,3 +88,4 @@ services:
       - *push-public
       - *push-private
       - *push-contact
+      - *tickets
