@@ -6,7 +6,7 @@ import {
   type PlayerAttributes,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-
+import { lockPlayers } from '../utils/rowLocks';
 
 function coerceAttributeValue(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
@@ -66,7 +66,7 @@ export async function allocateAttributePoints(
 
   return prisma.$transaction(async (tx) => {
     // Without the lock two requests at once could spend the same points, or put gear on with points that are gone a moment later.
-    await tx.$queryRaw`SELECT id FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
+    await lockPlayers(tx, playerId);
 
     const player = await tx.player.findUnique({
       where: { id: playerId },

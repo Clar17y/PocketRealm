@@ -14,6 +14,7 @@ import {
 } from '../services/attributesService';
 import { trackAchievements } from '../utils/routeHelpers.js';
 import { asyncHandler } from '../utils/asyncHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { getActiveBuffs } from '../services/buffService';
 import { clearStaleEncounterSiteLockout } from '../services/expeditionLockoutService';
 
@@ -295,36 +296,40 @@ playerRouter.post('/starter-weapon', asyncHandler(async (req, res) => {
 
   const templateId = STARTER_LOADOUT.starterWeaponIds[weaponType];
 
-  // Check if player already claimed a starter weapon (any of the 3 types)
-  const allStarterIds = Object.values(STARTER_LOADOUT.starterWeaponIds);
-  const existingClaim = await prisma.item.findFirst({
-    where: { ownerId: playerId, templateId: { in: allStarterIds } },
-    select: { id: true },
-  });
+  const item = await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
 
-  if (existingClaim) {
-    throw new AppError(400, 'Starter weapon already claimed', 'ALREADY_CLAIMED');
-  }
+    // Check if player already claimed a starter weapon (any of the 3 types)
+    const allStarterIds = Object.values(STARTER_LOADOUT.starterWeaponIds);
+    const existingClaim = await tx.item.findFirst({
+      where: { ownerId: playerId, templateId: { in: allStarterIds } },
+      select: { id: true },
+    });
 
-  const template = await prisma.itemTemplate.findUnique({
-    where: { id: templateId },
-    select: { id: true, maxDurability: true },
-  });
+    if (existingClaim) {
+      throw new AppError(400, 'Starter weapon already claimed', 'ALREADY_CLAIMED');
+    }
 
-  if (!template) {
-    throw new AppError(500, 'Starter weapon template missing', 'MISSING_TEMPLATE');
-  }
+    const template = await tx.itemTemplate.findUnique({
+      where: { id: templateId },
+      select: { id: true, maxDurability: true },
+    });
 
-  const item = await prisma.item.create({
-    data: {
-      ownerId: playerId,
-      templateId,
-      rarity: 'common',
-      quantity: 1,
-      maxDurability: template.maxDurability,
-      currentDurability: template.maxDurability,
-    },
-    select: { id: true },
+    if (!template) {
+      throw new AppError(500, 'Starter weapon template missing', 'MISSING_TEMPLATE');
+    }
+
+    return tx.item.create({
+      data: {
+        ownerId: playerId,
+        templateId,
+        rarity: 'common',
+        quantity: 1,
+        maxDurability: template.maxDurability,
+        currentDurability: template.maxDurability,
+      },
+      select: { id: true },
+    });
   });
 
   res.json({ success: true, itemId: item.id, weaponType });

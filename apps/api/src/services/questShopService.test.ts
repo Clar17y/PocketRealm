@@ -428,13 +428,14 @@ describe('purchaseItem — attribute_reset_scroll', () => {
     });
   });
 
-  it('locks the player before it reads the points and what the player wears', async () => {
+  it('locks the player before it reads the tokens, the points and what the player wears', async () => {
     const tx = setupTx(makeItem({ key: 'attribute_reset_scroll', cost: 8 }));
     tx.player.findUnique.mockResolvedValue({ attributes: { strength: 15 }, attributePoints: 0 });
 
     await purchaseItem(PLAYER_ID, SHOP_ITEM_ID);
 
-    expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), PLAYER_ID);
+    expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), [PLAYER_ID]);
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.playerQuestState.findUnique);
     expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.player.findUnique);
     expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.playerEquipment.findMany);
   });

@@ -63,6 +63,8 @@ describe('POST /starter-weapon', () => {
       }),
       select: { id: true },
     });
+    // Otherwise two requests of the same moment both find no earlier claim
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.item.findFirst);
     // Weapon should NOT be auto-equipped — player equips it manually during tutorial
     expect(mockPrisma.playerEquipment.upsert).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith(

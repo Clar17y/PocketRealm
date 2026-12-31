@@ -1,5 +1,5 @@
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   EXPEDITION_CONSTANTS, getExpeditionLevelRequirement, type ExpeditionData, type ExpeditionMemberData, type ExpeditionCooldownInfo, type ExpeditionRoomDefinition } from '@pocketrealm/shared';
 import {
@@ -10,6 +10,7 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { addGuildLog } from './guildService';
+import { spendGuildTurnsTx } from './guildTaxService';
 import { getHpState } from './hpService';
 import { getSkillLevel } from './combatStatsService';
 import { notifyPlayer } from './playerNotifier';
@@ -74,6 +75,13 @@ export async function getExpeditionCooldowns(guildId: string, playerId: string):
 // Launch Expedition
 // ---------------------------------------------------------------------------
 
+async function assertNoActiveExpedition(client: Prisma.TransactionClient, guildId: string): Promise<void> {
+  const active = await client.guildExpedition.findFirst({
+    where: { guildId, status: { in: ['recruiting', 'in_progress'] } },
+  });
+  if (active) throw new AppError(400, 'Guild already has an active expedition', 'ACTIVE_EXPEDITION_EXISTS');
+}
+
 export async function launchExpedition(
   playerId: string,
   tier: number,
@@ -101,10 +109,8 @@ export async function launchExpedition(
   const now = new Date();
   const betweenAgo = new Date(now.getTime() - EXPEDITION_CONSTANTS.BETWEEN_EXPEDITION_COOLDOWN_MS);
 
-  const [activeExpedition, playerCooldown, recentAnyExpedition] = await Promise.all([
-    prisma.guildExpedition.findFirst({
-      where: { guildId, status: { in: ['recruiting', 'in_progress'] } },
-    }),
+  const [, playerCooldown, recentAnyExpedition] = await Promise.all([
+    assertNoActiveExpedition(prisma, guildId),
     prisma.expeditionCooldown.findUnique({
       where: { playerId_tier: { playerId, tier } },
     }),
@@ -113,9 +119,6 @@ export async function launchExpedition(
     }),
   ]);
 
-  if (activeExpedition) {
-    throw new AppError(400, 'Guild already has an active expedition', 'ACTIVE_EXPEDITION_EXISTS');
-  }
   if (playerCooldown && playerCooldown.expiresAt > now) {
     throw new AppError(400, 'Weekly cooldown for this tier has not expired', 'WEEKLY_COOLDOWN');
   }
@@ -124,9 +127,8 @@ export async function launchExpedition(
   }
 
   const treasuryCost = EXPEDITION_CONSTANTS.TREASURY_COST_BY_TIER[tier - 1];
-  if (guild.treasuryTurns < treasuryCost) {
-    throw new AppError(400, 'Insufficient guild treasury', 'INSUFFICIENT_TREASURY');
-  }
+  const insufficientTreasury = new AppError(400, 'Insufficient guild treasury', 'INSUFFICIENT_TREASURY');
+  if (guild.treasuryTurns < treasuryCost) throw insufficientTreasury;
 
   const tierThemes = EXPEDITION_THEMES.filter(t => t.tier === tier);
   if (tierThemes.length === 0) {
@@ -137,10 +139,9 @@ export async function launchExpedition(
   const rooms = generateExpeditionRooms(tier - 1, await loadExpeditionTheme(theme, guild.seasonId));
 
   const expedition = await prisma.$transaction(async (tx) => {
-    await tx.guild.update({
-      where: { id: guildId },
-      data: { treasuryTurns: { decrement: treasuryCost } },
-    });
+    await spendGuildTurnsTx(tx, guildId, treasuryCost, insufficientTreasury);
+    // Again, because two officers can launch at the same moment
+    await assertNoActiveExpedition(tx, guildId);
 
     const created = await tx.guildExpedition.create({
       data: {
@@ -210,9 +211,8 @@ export async function signUpForExpedition(
   if (!expedition) {
     throw new AppError(404, 'Expedition not found', 'NOT_FOUND');
   }
-  if (expedition.status !== 'recruiting') {
-    throw new AppError(400, 'Expedition is not recruiting', 'NOT_RECRUITING');
-  }
+  const notRecruiting = new AppError(400, 'Expedition is not recruiting', 'NOT_RECRUITING');
+  if (expedition.status !== 'recruiting') throw notRecruiting;
   if (!membership || membership.guildId !== expedition.guildId) {
     throw new AppError(400, 'You are not in this guild', 'WRONG_GUILD');
   }
@@ -252,6 +252,13 @@ export async function signUpForExpedition(
 
   const member = await prisma.$transaction(async (tx) => {
     await spendPlayerTurnsTx(tx, playerId, gameNumbers['EXPEDITION_CONSTANTS.SIGNUP_TURN_COST']);
+
+    // Changes nothing, but holds the expedition, so that it can't start or fail in the same moment
+    const { count } = await tx.guildExpedition.updateMany({
+      where: { id: expeditionId, status: 'recruiting' },
+      data: { status: 'recruiting' },
+    });
+    if (count === 0) throw notRecruiting;
 
     return tx.guildExpeditionMember.create({
       data: {
@@ -296,9 +303,8 @@ export async function forceStartExpedition(
     }),
   ]);
 
-  if (!expedition || expedition.status !== 'recruiting') {
-    throw new AppError(400, 'Expedition is not in recruiting phase', 'NOT_RECRUITING');
-  }
+  const notRecruiting = new AppError(400, 'Expedition is not in recruiting phase', 'NOT_RECRUITING');
+  if (!expedition || expedition.status !== 'recruiting') throw notRecruiting;
   if (!membership || membership.guildId !== expedition.guildId) {
     throw new AppError(403, 'Not in this guild', 'NOT_IN_GUILD');
   }
@@ -316,14 +322,16 @@ export async function forceStartExpedition(
   };
   const nextRoundAt = new Date(Date.now() + getRoundInterval(rooms, 0));
 
-  await prisma.guildExpedition.update({
-    where: { id: expeditionId },
+  // Another officer or the timer can start it at the same moment
+  const started = await prisma.guildExpedition.updateMany({
+    where: { id: expeditionId, status: 'recruiting' },
     data: {
       status: 'in_progress',
       roomStartSnapshot: JSON.parse(JSON.stringify(snapshot)),
       nextRoundAt,
     },
   });
+  if (started.count === 0) throw notRecruiting;
 
   roundTimerRegistry.schedule('guildExpedition', expeditionId, nextRoundAt, getIo);
 
@@ -403,18 +411,14 @@ export async function abandonExpedition(expeditionId: string, playerId: string):
   if (membership.role === 'member') {
     throw new AppError(403, 'Officer or leader role required', 'INSUFFICIENT_ROLE');
   }
-  if (expedition.status !== 'recruiting' && expedition.status !== 'in_progress') {
-    throw new AppError(400, 'Expedition is not active', 'NOT_ACTIVE');
-  }
-
-  if (expedition.status === 'in_progress') {
-    await clearRoomSnapshots(expeditionId, expedition.currentRoom);
-  }
+  const notActive = new AppError(400, 'Expedition is not active', 'NOT_ACTIVE');
+  if (expedition.status !== 'recruiting' && expedition.status !== 'in_progress') throw notActive;
 
   const newAttemptLogs = buildUpdatedAttemptLogs(expedition, { abandoned: true });
 
-  await prisma.guildExpedition.update({
-    where: { id: expeditionId },
+  // The last round can end at the same moment
+  const abandoned = await prisma.guildExpedition.updateMany({
+    where: { id: expeditionId, status: { in: ['recruiting', 'in_progress'] } },
     data: {
       expeditionAttemptLogs: JSON.parse(JSON.stringify(newAttemptLogs)),
       status: 'failed',
@@ -422,6 +426,11 @@ export async function abandonExpedition(expeditionId: string, playerId: string):
       nextRoundAt: null,
     },
   });
+  if (abandoned.count === 0) throw notActive;
+
+  if (expedition.status === 'in_progress') {
+    await clearRoomSnapshots(expeditionId, expedition.currentRoom);
+  }
   roundTimerRegistry.cancel('guildExpedition', expeditionId);
 
   await addGuildLog(

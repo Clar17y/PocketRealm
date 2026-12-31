@@ -6,6 +6,7 @@ import {
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { requireRole } from './guildService';
+import { spendGuildTurnsTx } from './guildTaxService';
 import { invalidateGuildModifiersForGuild } from './guildUpgradeService';
 
 const VALID_PATHS = new Set<string>(GUILD_SPECIALIZATION_DEFINITIONS.map((s) => s.path));
@@ -94,24 +95,19 @@ export async function respecSpecialization(
   }
 
   const cost = GUILD_CONSTANTS.SPECIALIZATION_RESPEC_COST;
-  if (guild.treasuryTurns < cost) {
-    throw new AppError(
-      400,
-      `Insufficient treasury (need ${cost.toLocaleString()} turns)`,
-      'INSUFFICIENT_TREASURY',
-    );
-  }
-
   const oldPath = guild.specialization;
   const specDef = GUILD_SPECIALIZATION_DEFINITIONS.find((s) => s.path === newPath)!;
 
   const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await spendGuildTurnsTx(tx, guildId, cost, new AppError(
+      400,
+      `Insufficient treasury (need ${cost.toLocaleString()} turns)`,
+      'INSUFFICIENT_TREASURY',
+    ));
+
     const result = await tx.guild.update({
       where: { id: guildId },
-      data: {
-        specialization: newPath,
-        treasuryTurns: { decrement: cost },
-      },
+      data: { specialization: newPath },
     });
 
     await tx.guildLog.create({

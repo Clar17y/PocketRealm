@@ -67,3 +67,11 @@
 ### Casino
 - Roulette with Socket.IO real-time rounds
 - Token exchange system
+
+### Simultaneous Requests
+- Most actions read, decide and then save, so two of the same moment could both decide on the old state: an item sold twice, a reward paid twice
+- `asyncHandler` therefore runs the POST, PUT, PATCH and DELETE requests of one account one after another (`utils/actionQueue.ts`). A request waits up to 10 seconds and then gets 503 `ACTION_BUSY`. GET requests run side by side
+- This queue only knows its own process. Whatever other players or a second process can change at the same moment needs a row lock from `utils/rowLocks.ts` or a conditional update (`updateMany` with the expected state, then a look at `count`), in the same transaction
+- Order of the locks: players, then their guild. Read what you decide on after the lock
+- A second process exists during every deploy, and the servers in other languages work on the same database. They lock the same rows
+- Known gap: if one account acts on two processes at the same moment, actions without a lock can still mix. Examples are potions, resets, and the HP, stamina and mana that an exploration or journey saves at its end

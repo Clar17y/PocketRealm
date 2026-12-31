@@ -98,6 +98,8 @@ describe('startProject', () => {
 
     await expect(startProject(PLAYER_ID, GUILD_ID, 'guild_forge'))
       .rejects.toThrow('already has an active project');
+    // Only then it sees a project that another officer has just started
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.guildProject.findFirst);
   });
 
   it('throws if prerequisites not met', async () => {

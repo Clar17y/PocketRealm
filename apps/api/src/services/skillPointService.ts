@@ -6,6 +6,7 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { skillPointAllocationsSchema } from '../utils/jsonColumnSchemas';
+import { createForPlayer, lockPlayers } from '../utils/rowLocks';
 
 /**
  * Pure helper: total skill points = points from leveling + starting bonus.
@@ -27,13 +28,13 @@ async function getTotalPointsEarned(playerId: string): Promise<number> {
 
 /** Get the player's allocation record, creating one if it doesn't exist. */
 async function getOrCreateAllocation(playerId: string): Promise<{ allocations: Record<string, number> }> {
-  const record = await prisma.skillPointAllocation.findUnique({ where: { playerId } });
-  if (record) return { allocations: skillPointAllocationsSchema.catch({}).parse(record.allocations ?? {}) };
-
-  const created = await prisma.skillPointAllocation.create({
-    data: { playerId, allocations: {} },
-  });
-  return { allocations: skillPointAllocationsSchema.catch({}).parse(created.allocations ?? {}) };
+  const record = await prisma.skillPointAllocation.findUnique({ where: { playerId } })
+    ?? await createForPlayer(playerId, (tx) => tx.skillPointAllocation.upsert({
+      where: { playerId },
+      update: {},
+      create: { playerId, allocations: {} },
+    }));
+  return { allocations: skillPointAllocationsSchema.catch({}).parse(record.allocations ?? {}) };
 }
 
 /** Pure helper: derive unlocked action ids from allocated talent nodes. */
@@ -69,9 +70,9 @@ export async function allocatePoints(playerId: string, nodeId: string): Promise<
   if (!node) throw new AppError(404, `Talent node '${nodeId}' not found`, 'NODE_NOT_FOUND');
 
   await prisma.$transaction(async (tx) => {
-    // Lock the allocation row so concurrent requests block until this transaction commits,
-    // preventing double-spend under READ COMMITTED isolation.
-    await tx.$queryRaw`SELECT id FROM "skill_point_allocations" WHERE "player_id" = ${playerId} FOR UPDATE`;
+    // Concurrent requests wait until this transaction commits, preventing double-spend under READ COMMITTED
+    // isolation. The player is held and not the allocation row, because that row can still be missing.
+    await lockPlayers(tx, playerId);
 
     // Read state inside transaction for consistent snapshot
     const skills = await tx.playerSkill.findMany({

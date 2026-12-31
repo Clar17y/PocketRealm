@@ -203,7 +203,7 @@ const signupSchema = z.object({
  * POST /api/v1/boss/:id/signup
  * Kept with try/catch because the catch block does custom error mapping.
  */
-bossRouter.post('/:id/signup', requireActiveSeason, async (req, res, next) => {
+bossRouter.post('/:id/signup', requireActiveSeason, asyncHandler(async (req, res) => {
   try {
     await checkAndResolveDueBossRounds(getIo());
     const playerId = req.player!.playerId;
@@ -244,9 +244,9 @@ bossRouter.post('/:id/signup', requireActiveSeason, async (req, res, next) => {
 
     res.json({ participant });
   } catch (err) {
-    next(err instanceof AppError ? err : new AppError(500, 'Failed to sign up for boss round', 'BOSS_SIGNUP_FAILED'));
+    throw err instanceof AppError ? err : new AppError(500, 'Failed to sign up for boss round', 'BOSS_SIGNUP_FAILED');
   }
-});
+}));
 
 const roundParamsSchema = z.object({
   id: z.guid(),

@@ -306,6 +306,21 @@ describe('POST /register', () => {
     expect(res.status).toHaveBeenCalledWith(201);
     expect(next).not.toHaveBeenCalled();
   });
+
+  it('refuses a name that somebody else takes in the same moment', async () => {
+    setupSuccessfulRegisterState();
+    mockPrisma.$transaction.mockRejectedValueOnce(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+    );
+    const req = {
+      body: { username: 'Rook', email: 'rook@example.com', password: 'supersecure' },
+    } as any;
+    const next = vi.fn();
+
+    await findHandler('post', '/register')(req, mockRes(), next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409, code: 'USER_EXISTS' }));
+  });
 });
 
 describe('POST /login', () => {

@@ -1,0 +1,36 @@
+import { prisma, type Prisma } from '@pocketrealm/database';
+
+/**
+ * Holds players until the transaction ends. Another transaction that wants one of them waits, on every server.
+ *
+ * Read what you decide on after this call. Lock players before their guild, never the other way round,
+ * otherwise two transactions can wait for each other. For the same reason it is `NO KEY`: whoever adds a row for a
+ * player holds the player's key, and the stronger `FOR UPDATE` would wait for that.
+ */
+export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "players" WHERE id = ANY(${playerIds}) ORDER BY id COLLATE "C" FOR NO KEY UPDATE`;
+}
+
+/**
+ * Creates a row that a player only gets when somebody first needs it. Two who attack the player can need it at the
+ * same moment, also on two servers.
+ */
+export async function createForPlayer<Row>(
+  playerId: string,
+  upsert: (tx: Prisma.TransactionClient) => Promise<Row>,
+): Promise<Row> {
+  return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+    return upsert(tx);
+  });
+}
+
+/** Holds a guild until the transaction ends. See `lockPlayers` for the order. */
+export async function lockGuild(tx: Prisma.TransactionClient, guildId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "guilds" WHERE id = ${guildId} FOR NO KEY UPDATE`;
+}
+
+/** Holds the names and tags of all guilds until the transaction ends. Every server must use the same two numbers. */
+export async function lockGuildNames(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(71001, 1)::text`;
+}

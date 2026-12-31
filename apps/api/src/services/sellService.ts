@@ -2,6 +2,7 @@ import { prisma } from '@pocketrealm/database';
 import { calculateSellPrice } from '@pocketrealm/game-engine';
 import type { ItemRarity } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 
 function itemSellPrice(item: {
   rarity: string;
@@ -23,6 +24,8 @@ export async function sellItem(
   quantity?: number
 ): Promise<{ goldEarned: number; newGold: number }> {
   return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     const item = await tx.item.findUnique({
       where: { id: itemId },
       include: { template: true, equipment: true },
@@ -60,6 +63,8 @@ export async function sellBulk(
   itemIds: string[]
 ): Promise<{ totalGoldEarned: number; newGold: number; soldCount: number }> {
   return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     let totalGold = 0;
     let soldCount = 0;
 

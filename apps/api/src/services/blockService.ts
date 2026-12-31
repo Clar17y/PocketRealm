@@ -1,9 +1,10 @@
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import type { BlockedPlayer } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 
-async function getAccountIdForPlayer(playerId: string): Promise<string | null> {
-  const player = await prisma.player.findUnique({
+async function getAccountIdForPlayer(client: Prisma.TransactionClient, playerId: string): Promise<string | null> {
+  const player = await client.player.findUnique({
     where: { id: playerId },
     select: { accountId: true },
   });
@@ -11,17 +12,21 @@ async function getAccountIdForPlayer(playerId: string): Promise<string | null> {
   return player?.accountId ?? null;
 }
 
-export async function isBlocked(blockerId: string, blockedId: string): Promise<boolean> {
+export async function isBlocked(
+  blockerId: string,
+  blockedId: string,
+  client: Prisma.TransactionClient = prisma,
+): Promise<boolean> {
   const [blockerAccountId, blockedAccountId] = await Promise.all([
-    getAccountIdForPlayer(blockerId),
-    getAccountIdForPlayer(blockedId),
+    getAccountIdForPlayer(client, blockerId),
+    getAccountIdForPlayer(client, blockedId),
   ]);
 
   if (!blockerAccountId || !blockedAccountId) {
     return false;
   }
 
-  const block = await prisma.playerBlock.findUnique({
+  const block = await client.playerBlock.findUnique({
     where: { blockerId_blockedId: { blockerId: blockerAccountId, blockedId: blockedAccountId } },
     select: { id: true },
   });
@@ -56,6 +61,9 @@ export async function blockPlayer(blockerId: string, targetId: string): Promise<
   }
 
   await prisma.$transaction(async (tx) => {
+    // A friend request of the same moment is deleted below or sees the block
+    await lockPlayers(tx, blockerId, targetId);
+
     await tx.playerBlock.upsert({
       where: { blockerId_blockedId: { blockerId: blocker.accountId, blockedId: target.accountId } },
       create: { blockerId: blocker.accountId, blockedId: target.accountId },

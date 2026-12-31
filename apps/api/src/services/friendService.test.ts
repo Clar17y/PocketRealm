@@ -69,6 +69,18 @@ describe('friendService', () => {
       });
     });
 
+    it('holds both players before it looks for blocks and requests', async () => {
+      mockPrisma.friendship.findFirst.mockResolvedValue(null);
+      mockPrisma.friendship.count.mockResolvedValue(0);
+      mockPrisma.friendship.create.mockResolvedValue({ id: FRIENDSHIP_ID });
+
+      await sendFriendRequest(PLAYER_ID, TARGET_ID);
+
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [PLAYER_ID, TARGET_ID]);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(vi.mocked(isBlocked));
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.friendship.findFirst);
+    });
+
     it('throws SELF_REQUEST when sending to self', async () => {
       await expect(sendFriendRequest(PLAYER_ID, PLAYER_ID)).rejects.toThrow(AppError);
       await expect(sendFriendRequest(PLAYER_ID, PLAYER_ID)).rejects.toMatchObject({

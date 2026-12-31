@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 
@@ -83,6 +83,17 @@ describe('architecture boundaries', () => {
       expect(source, routeFile).toContain('asyncHandler');
       expect(source, routeFile).toMatch(/from ['"].*Service/);
     }
+  });
+
+  it('runs every route that changes something through asyncHandler, where one account acts step by step', () => {
+    // Stripe calls this one. No account is signed in there.
+    const withoutAccount = 'premiumWebhook.ts';
+    const routes = readdirSync(resolve(repoRoot, 'apps/api/src/routes'), { encoding: 'utf8', recursive: true })
+      .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== withoutAccount)
+      .flatMap((file) => readRepoFile(`apps/api/src/routes/${file}`).match(/\w*Router\.(post|put|patch|delete)\(.*/gi) ?? []);
+
+    expect(routes.length).toBeGreaterThan(100);
+    expect(routes.filter((route) => !route.includes('asyncHandler('))).toEqual([]);
   });
 
   it('keeps target API services free of Express response orchestration', () => {

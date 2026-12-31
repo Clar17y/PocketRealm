@@ -255,6 +255,8 @@ describe('claimQuestReward', () => {
     expect(result.tokensAwarded).toBe(5);
     expect(result.newBalance).toBe(47);
     expect(db.$transaction).toHaveBeenCalled();
+    // Otherwise two requests of the same moment both find the quest unclaimed
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.playerQuest.findFirst);
   });
 
   it('throws if quest not found', async () => {

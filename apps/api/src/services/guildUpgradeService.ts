@@ -12,6 +12,7 @@ import { logger } from '../logger';
 import { AppError } from '../middleware/errorHandler';
 import { requireRole } from './guildService';
 import { isActiveWithinWindow } from './guildService';
+import { spendGuildTurnsTx } from './guildTaxService';
 import { cachedQuery, invalidateCache } from './cacheService';
 
 function toUpgradeData(row: {
@@ -66,20 +67,15 @@ export async function activateUpgrade(
   }
 
   // Early check (non-authoritative, just for fast feedback)
-  if (guild.treasuryTurns < tierDef.cost) {
-    throw new AppError(400, 'Insufficient treasury funds', 'INSUFFICIENT_TREASURY');
-  }
+  const insufficientTreasury = new AppError(400, 'Insufficient treasury funds', 'INSUFFICIENT_TREASURY');
+  if (guild.treasuryTurns < tierDef.cost) throw insufficientTreasury;
 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + tierDef.durationMs);
 
-  // Transaction: re-validate treasury + duplicate, then deduct and create
+  // Transaction: deduct from treasury, check for a duplicate, then create
   const upgrade = await prisma.$transaction(async (tx) => {
-    // Re-check treasury inside transaction to prevent TOCTOU race
-    const freshGuild = await tx.guild.findUnique({ where: { id: guildId }, select: { treasuryTurns: true } });
-    if (!freshGuild || freshGuild.treasuryTurns < tierDef.cost) {
-      throw new AppError(400, 'Insufficient treasury funds', 'INSUFFICIENT_TREASURY');
-    }
+    await spendGuildTurnsTx(tx, guildId, tierDef.cost, insufficientTreasury);
 
     // Check no active upgrade of same type inside transaction
     const existing = await tx.guildUpgrade.findFirst({
@@ -88,11 +84,6 @@ export async function activateUpgrade(
     if (existing) {
       throw new AppError(400, 'An upgrade of this type is already active', 'UPGRADE_ALREADY_ACTIVE');
     }
-
-    await tx.guild.update({
-      where: { id: guildId },
-      data: { treasuryTurns: { decrement: tierDef.cost } },
-    });
 
     const created = await tx.guildUpgrade.create({
       data: {

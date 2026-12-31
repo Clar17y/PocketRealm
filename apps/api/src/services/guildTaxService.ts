@@ -173,3 +173,21 @@ export async function applyGuildTax(
     return applyGuildTaxTx(tx, playerId, turnAmount);
   });
 }
+
+/**
+ * Takes turns from the treasury, or throws `refusal` if there are too few.
+ * The database compares, because two officers can spend at the same moment.
+ * It also holds the guild until the transaction ends, so checks after this call see what the other one did.
+ */
+export async function spendGuildTurnsTx(
+  tx: Prisma.TransactionClient,
+  guildId: string,
+  amount: number,
+  refusal: AppError,
+): Promise<void> {
+  const { count } = await tx.guild.updateMany({
+    where: { id: guildId, treasuryTurns: { gte: amount } },
+    data: { treasuryTurns: { decrement: amount } },
+  });
+  if (count === 0) throw refusal;
+}

@@ -142,7 +142,7 @@ describe('allocateAttributePoints', () => {
 
     await allocateAttributePoints('p1', 'vitality', 3);
 
-    expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), 'p1');
+    expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), ['p1']);
     expect(tx.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.findUnique);
   });
 });

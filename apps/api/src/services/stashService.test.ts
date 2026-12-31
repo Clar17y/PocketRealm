@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mockPrisma } from '../__test__/setup';
-import { depositItem, withdrawItem, listStash } from './stashService';
+import { depositBatch, depositItem, withdrawBatch, withdrawItem, listStash } from './stashService';
 
 // Mock inventoryService capacity functions
 vi.mock('./inventoryService', async (importOriginal) => {
@@ -37,6 +37,23 @@ function makeItem(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+it.each([
+  ['depositItem', false, () => depositItem('p1', 'item-1')],
+  ['withdrawItem', true, () => withdrawItem('p1', 'item-1')],
+  ['depositBatch', false, () => depositBatch('p1', ['item-1'])],
+  ['withdrawBatch', true, () => withdrawBatch('p1', ['item-1'])],
+])('%s holds the player before it looks at the items', async (_name, inStash, move) => {
+  mockPrisma.item.findUnique.mockResolvedValue(makeItem({ inStash }));
+  mockPrisma.item.findMany.mockResolvedValue([makeItem({ inStash })]);
+
+  await move();
+
+  expect(mockPrisma.item.update).toHaveBeenCalledWith({ where: { id: 'item-1' }, data: { inStash: !inStash } });
+  expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+    Math.min(...[mockPrisma.item.findUnique, mockPrisma.item.findMany].flatMap((read) => read.mock.invocationCallOrder)),
+  );
+});
 
 describe('depositItem', () => {
   it('moves non-stackable item to stash', async () => {

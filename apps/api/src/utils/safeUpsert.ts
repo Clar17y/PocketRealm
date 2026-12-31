@@ -1,3 +1,8 @@
+/** Whether the database refused a row because its name, address or key already exists (P2002). */
+export function isUniqueViolation(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'P2002');
+}
+
 /**
  * Run a Prisma upsert with P2002 race-condition handling.
  *
@@ -12,9 +17,7 @@ export async function safeUpsert<T>(
   try {
     return await upsertFn();
   } catch (err: unknown) {
-    if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-      return findFn();
-    }
+    if (isUniqueViolation(err)) return findFn();
     throw err;
   }
 }

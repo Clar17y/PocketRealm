@@ -158,7 +158,7 @@ import {
 import { resolveDueExpeditionStep } from './expeditionRoundService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { getWornSetIds } from './equipmentService';
-import { getCombatSnapshot, snapshotCombatData } from './expeditionCombatCache';
+import { clearRoomSnapshots, getCombatSnapshot, snapshotCombatData } from './expeditionCombatCache';
 import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
@@ -273,6 +273,9 @@ const makeMemberRow = (overrides: Record<string, unknown> = {}) => ({
 describe('expeditionService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Nobody else is faster
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 1 });
   });
 
   // =========================================================================
@@ -285,7 +288,6 @@ describe('expeditionService', () => {
       mockPrisma.guildMember.findMany.mockResolvedValue([{ playerId: PLAYER_ID }]);
       mockPrisma.guildExpedition.findFirst.mockResolvedValue(null); // no active, no 24h
       mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null); // no player cooldown
-      mockPrisma.guild.update.mockResolvedValue(makeGuildRow());
       mockPrisma.guildExpedition.create.mockResolvedValue(makeExpeditionRow());
       mockPrisma.guildLog.create.mockResolvedValue({});
 
@@ -296,12 +298,32 @@ describe('expeditionService', () => {
       expect(result.guildId).toBe(GUILD_ID);
       expect(result.launchedBy).toBe(PLAYER_ID);
       // Treasury deduction
-      expect(mockPrisma.guild.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: GUILD_ID },
-          data: { treasuryTurns: { decrement: 50_000 } },
-        }),
-      );
+      expect(mockPrisma.guild.updateMany).toHaveBeenCalledWith({
+        where: { id: GUILD_ID, treasuryTurns: { gte: 50_000 } },
+        data: { treasuryTurns: { decrement: 50_000 } },
+      });
+    });
+
+    it('rejects when somebody else has just spent the treasury', async () => {
+      mockPrisma.guildMember.findUnique.mockResolvedValue(makeMembershipRow());
+      mockPrisma.guildExpedition.findFirst.mockResolvedValue(null);
+      mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null);
+      mockPrisma.guild.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(launchExpedition(PLAYER_ID, 1)).rejects.toThrow('Insufficient guild treasury');
+      expect(mockPrisma.guildExpedition.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when another officer has just launched one', async () => {
+      mockPrisma.guildMember.findUnique.mockResolvedValue(makeMembershipRow());
+      mockPrisma.guildExpedition.findFirst.mockImplementation(async () => (
+        // Seen only after this launch holds the guild
+        mockPrisma.guild.updateMany.mock.calls.length > 0 ? makeExpeditionRow() : null
+      ));
+      mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null);
+
+      await expect(launchExpedition(PLAYER_ID, 1)).rejects.toThrow('Guild already has an active expedition');
+      expect(mockPrisma.guildExpedition.create).not.toHaveBeenCalled();
     });
 
     it('fills the rooms with the mobs of the guild season', async () => {
@@ -506,6 +528,26 @@ describe('expeditionService', () => {
       );
     });
 
+    it('rejects expedition that has just started', async () => {
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(makeExpeditionRow());
+      mockPrisma.guildMember.findUnique.mockResolvedValue({
+        playerId: PLAYER_ID,
+        guildId: GUILD_ID,
+        role: 'member',
+      });
+      mockPrisma.player.findUnique.mockResolvedValue({
+        characterLevel: 15,
+        username: 'TestPlayer',
+      });
+      mockPrisma.guildExpeditionMember.findUnique.mockResolvedValue(null);
+      mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(signUpForExpedition(EXPEDITION_ID, PLAYER_ID)).rejects.toThrow(
+        'Expedition is not recruiting',
+      );
+      expect(mockPrisma.guildExpeditionMember.create).not.toHaveBeenCalled();
+    });
+
     it('rejects recovering player', async () => {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(makeExpeditionRow());
       mockPrisma.guildMember.findUnique.mockResolvedValue({
@@ -611,7 +653,6 @@ describe('expeditionService', () => {
       mockPrisma.guildMember.findMany.mockResolvedValue([{ playerId: PLAYER_ID }]);
       mockPrisma.guildExpedition.findFirst.mockResolvedValue(null);
       mockPrisma.expeditionCooldown.findUnique.mockResolvedValue(null);
-      mockPrisma.guild.update.mockResolvedValue(makeGuildRow());
       mockPrisma.guildExpedition.create.mockResolvedValue(makeExpeditionRow());
       mockPrisma.guildLog.create.mockResolvedValue({});
     }
@@ -629,7 +670,7 @@ describe('expeditionService', () => {
       );
     });
 
-    it('forceStartExpedition reschedules at new combat nextRoundAt', async () => {
+    function setupForceStart() {
       mockPrisma.guildExpedition.findUnique.mockResolvedValue(
         makeExpeditionRow({ status: 'recruiting', _count: { members: 2 } }),
       );
@@ -639,17 +680,32 @@ describe('expeditionService', () => {
         role: 'officer',
       });
       mockPrisma.guildExpeditionMember.findMany.mockResolvedValue([makeMemberRow()]);
-      mockPrisma.guildExpedition.update.mockResolvedValue(makeExpeditionRow({ status: 'in_progress' }));
       mockPrisma.guildLog.create.mockResolvedValue({});
+    }
+
+    it('forceStartExpedition reschedules at new combat nextRoundAt', async () => {
+      setupForceStart();
 
       await forceStartExpedition(EXPEDITION_ID, PLAYER_ID);
 
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledWith({
+        where: { id: EXPEDITION_ID, status: 'recruiting' },
+        data: expect.objectContaining({ status: 'in_progress' }),
+      });
       expect(roundTimerRegistry.schedule).toHaveBeenCalledWith(
         'guildExpedition',
         EXPEDITION_ID,
         expect.any(Date),
         getIo,
       );
+    });
+
+    it('forceStartExpedition leaves an expedition alone that has just started', async () => {
+      setupForceStart();
+      mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(forceStartExpedition(EXPEDITION_ID, PLAYER_ID)).rejects.toThrow('not in recruiting phase');
+      expect(roundTimerRegistry.schedule).not.toHaveBeenCalled();
     });
 
     it('recruiting failure cancels', async () => {
@@ -762,12 +818,31 @@ describe('expeditionService', () => {
         guildId: GUILD_ID,
         role: 'officer',
       });
-      mockPrisma.guildExpedition.update.mockResolvedValue({});
       mockPrisma.guildLog.create.mockResolvedValue({});
 
       await abandonExpedition(EXPEDITION_ID, PLAYER_ID);
 
+      expect(mockPrisma.guildExpedition.updateMany).toHaveBeenCalledWith({
+        where: { id: EXPEDITION_ID, status: { in: ['recruiting', 'in_progress'] } },
+        data: expect.objectContaining({ status: 'failed' }),
+      });
       expect(roundTimerRegistry.cancel).toHaveBeenCalledWith('guildExpedition', EXPEDITION_ID);
+    });
+
+    it('abandonExpedition leaves an expedition alone that has just ended', async () => {
+      mockPrisma.guildExpedition.findUnique.mockResolvedValue(
+        makeExpeditionRow({ status: 'in_progress', members: [] }),
+      );
+      mockPrisma.guildMember.findUnique.mockResolvedValue({
+        playerId: PLAYER_ID,
+        guildId: GUILD_ID,
+        role: 'officer',
+      });
+      mockPrisma.guildExpedition.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(abandonExpedition(EXPEDITION_ID, PLAYER_ID)).rejects.toThrow('Expedition is not active');
+      expect(clearRoomSnapshots).not.toHaveBeenCalled();
+      expect(roundTimerRegistry.cancel).not.toHaveBeenCalled();
     });
   });
 

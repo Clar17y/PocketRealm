@@ -1,5 +1,6 @@
 import { prisma, Prisma } from '@pocketrealm/database';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { getInventoryState } from './inventoryService';
 
 // Shared logic for moving stackable items between backpack (inStash=false) and stash (inStash=true)
@@ -67,6 +68,8 @@ export async function depositItem(
   quantity?: number
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     const item = await tx.item.findUnique({
       where: { id: itemId },
       include: { template: true, equipment: true },
@@ -97,6 +100,8 @@ export async function withdrawItem(
   }
 
   await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     const item = await tx.item.findUnique({
       where: { id: itemId },
       include: { template: true },
@@ -119,6 +124,8 @@ export async function depositBatch(
 ): Promise<{ depositedCount: number }> {
   const uniqueIds = [...new Set(itemIds)];
   return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     // Batch-fetch all items in one query
     const items = await tx.item.findMany({
       where: { id: { in: uniqueIds } },
@@ -147,6 +154,8 @@ export async function withdrawBatch(
   let { availableSlots } = await getInventoryState(playerId);
 
   return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     // Batch-fetch all items in one query
     const items = await tx.item.findMany({
       where: { id: { in: uniqueIds } },

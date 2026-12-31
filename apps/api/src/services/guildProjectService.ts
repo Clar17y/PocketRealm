@@ -10,8 +10,10 @@ import { requireRole } from './guildService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { consumeItemsByTemplateTx } from './inventoryService';
 import { addGuildXp } from './guildService';
+import { spendGuildTurnsTx } from './guildTaxService';
 import { invalidateGuildModifiersForGuild } from './guildUpgradeService';
 import { materialsProgressSchema } from '../utils/jsonColumnSchemas';
+import { lockGuild } from '../utils/rowLocks';
 import {
   buildInventoryStateUpdates,
   fetchInventoryMeta,
@@ -37,32 +39,35 @@ export async function startProject(
     throw new AppError(403, 'Not in this guild', 'NOT_IN_GUILD');
   }
 
-  // Check no active project
-  const activeProject = await prisma.guildProject.findFirst({
-    where: { guildId, status: 'active' },
-  });
-  if (activeProject) {
-    throw new AppError(400, 'Guild already has an active project', 'PROJECT_ALREADY_ACTIVE');
-  }
-
-  // Check not already completed
-  const allProjects = await prisma.guildProject.findMany({
-    where: { guildId },
-    select: { projectKey: true, status: true },
-  });
-  const completedKeys = new Set(allProjects.filter((p) => p.status === 'completed').map((p) => p.projectKey));
-
-  if (completedKeys.has(projectKey)) {
-    throw new AppError(400, 'This project has already been completed', 'PROJECT_ALREADY_COMPLETED');
-  }
-
-  // Check prerequisites
-  if (!arePrerequisitesMet(def, completedKeys)) {
-    throw new AppError(400, 'Prerequisites not met', 'PREREQUISITES_NOT_MET');
-  }
-
-  // Transaction: create project, log
+  // Transaction: check projects, create project, log
   const project = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // Two officers can start a project at the same moment
+    await lockGuild(tx, guildId);
+
+    // Check no active project
+    const activeProject = await tx.guildProject.findFirst({
+      where: { guildId, status: 'active' },
+    });
+    if (activeProject) {
+      throw new AppError(400, 'Guild already has an active project', 'PROJECT_ALREADY_ACTIVE');
+    }
+
+    // Check not already completed
+    const allProjects = await tx.guildProject.findMany({
+      where: { guildId },
+      select: { projectKey: true, status: true },
+    });
+    const completedKeys = new Set(allProjects.filter((p) => p.status === 'completed').map((p) => p.projectKey));
+
+    if (completedKeys.has(projectKey)) {
+      throw new AppError(400, 'This project has already been completed', 'PROJECT_ALREADY_COMPLETED');
+    }
+
+    // Check prerequisites
+    if (!arePrerequisitesMet(def, completedKeys)) {
+      throw new AppError(400, 'Prerequisites not met', 'PREREQUISITES_NOT_MET');
+    }
+
     const created = await tx.guildProject.create({
       data: {
         guildId,
@@ -174,7 +179,12 @@ export async function contributeTurns(
     const effectiveAmount = Math.min(amount, remaining);
 
     if (source === 'guild') {
-      await spendGuildTurnsTx(tx, guildId, effectiveAmount);
+      await spendGuildTurnsTx(
+        tx,
+        guildId,
+        effectiveAmount,
+        new AppError(400, 'Insufficient guild turn bank turns', 'INSUFFICIENT_GUILD_TURNS'),
+      );
     } else {
       await tx.$queryRaw`SELECT id FROM "guild_project_contributions" WHERE "project_id" = ${projectId} AND "player_id" = ${playerId} FOR UPDATE`;
 
@@ -219,21 +229,6 @@ export async function contributeTurns(
   }
 
   return toProjectData(updated, def);
-}
-
-async function spendGuildTurnsTx(
-  tx: Prisma.TransactionClient,
-  guildId: string,
-  amount: number,
-) {
-  const updated = await tx.guild.updateMany({
-    where: { id: guildId, treasuryTurns: { gte: amount } },
-    data: { treasuryTurns: { decrement: amount } },
-  });
-
-  if (updated.count === 0) {
-    throw new AppError(400, 'Insufficient guild turn bank turns', 'INSUFFICIENT_GUILD_TURNS');
-  }
 }
 
 // ---------------------------------------------------------------------------

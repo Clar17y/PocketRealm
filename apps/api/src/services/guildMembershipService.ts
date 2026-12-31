@@ -1,7 +1,8 @@
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import { GUILD_CONSTANTS, type GuildData } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
+import { lockGuild } from '../utils/rowLocks';
 import {
   requireRole, addGuildLog, calculateMaxMembers,
   addGuildXp, checkGuildAchievementsForAllMembers, getGuild, invalidateGuildIdCache,
@@ -13,6 +14,27 @@ import { roundTimerRegistry } from './roundTimerRegistry';
 // Join / Leave
 // ---------------------------------------------------------------------------
 
+/** Holds the guild, so that two players can't take its last place at the same moment. */
+async function assertFreePlaceTx(
+  tx: Prisma.TransactionClient,
+  guild: { id: string; level: number },
+): Promise<void> {
+  await lockGuild(tx, guild.id);
+  const members = await tx.guildMember.count({ where: { guildId: guild.id } });
+  if (members >= calculateMaxMembers(guild.level)) throw new AppError(400, 'Guild is full', 'GUILD_FULL');
+}
+
+function guildChanged(): AppError {
+  return new AppError(409, 'The guild has just changed. Try again.', 'GUILD_CHANGED');
+}
+
+/** Holds the guild, so that nobody can leave while they become its leader. */
+async function removeMemberTx(tx: Prisma.TransactionClient, guildId: string, playerId: string): Promise<void> {
+  await lockGuild(tx, guildId);
+  const { count } = await tx.guildMember.deleteMany({ where: { guildId, playerId, role: { not: 'leader' } } });
+  if (count === 0) throw guildChanged();
+}
+
 export async function joinGuild(playerId: string, guildId: string): Promise<GuildData> {
   const player = await prisma.player.findUnique({ where: { id: playerId }, select: { id: true, characterLevel: true, username: true } });
   if (!player) throw new AppError(404, 'Player not found', 'NOT_FOUND');
@@ -20,10 +42,7 @@ export async function joinGuild(playerId: string, guildId: string): Promise<Guil
   const existing = await prisma.guildMember.findUnique({ where: { playerId }, select: { guildId: true } });
   if (existing) throw new AppError(400, 'Already in a guild', 'ALREADY_IN_GUILD');
 
-  const guild = await prisma.guild.findUnique({
-    where: { id: guildId },
-    include: { _count: { select: { members: true } } },
-  });
+  const guild = await prisma.guild.findUnique({ where: { id: guildId } });
   if (!guild) throw new AppError(404, 'Guild not found', 'NOT_FOUND');
 
   if (player.characterLevel < GUILD_CONSTANTS.JOIN_MIN_LEVEL) {
@@ -38,12 +57,8 @@ export async function joinGuild(playerId: string, guildId: string): Promise<Guil
     throw new AppError(400, `Character level ${guild.minLevelRequirement} required`, 'LEVEL_TOO_LOW');
   }
 
-  const maxMembers = calculateMaxMembers(guild.level);
-  if (guild._count.members >= maxMembers) {
-    throw new AppError(400, 'Guild is full', 'GUILD_FULL');
-  }
-
   await prisma.$transaction(async (tx) => {
+    await assertFreePlaceTx(tx, guild);
     await tx.guildMember.create({ data: { guildId, playerId, role: 'member' } });
     await addGuildLog(guildId, 'member_joined', `${player.username} joined the guild`, undefined, tx);
   });
@@ -70,7 +85,7 @@ export async function leaveGuild(playerId: string): Promise<void> {
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.guildMember.delete({ where: { guildId_playerId: { guildId: membership.guildId, playerId } } });
+    await removeMemberTx(tx, membership.guildId, playerId);
     await addGuildLog(membership.guildId, 'member_left', `${membership.player.username} left the guild`, undefined, tx);
   });
 
@@ -185,6 +200,7 @@ export async function respondToJoinRequest(
     }
 
     await prisma.$transaction(async (tx) => {
+      await assertFreePlaceTx(tx, guild);
       await tx.guildMember.create({ data: { guildId: membership.guildId, playerId: request.playerId, role: 'member' } });
       await tx.guildJoinRequest.update({ where: { id: requestId }, data: { status: 'accepted' } });
       await addGuildLog(membership.guildId, 'join_request_accepted', `${request.player.username} was accepted into the guild`, undefined, tx);
@@ -224,7 +240,7 @@ export async function kickMember(requesterId: string, targetId: string): Promise
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.guildMember.delete({ where: { guildId_playerId: { guildId: requester.guildId, playerId: targetId } } });
+    await removeMemberTx(tx, requester.guildId, targetId);
     await addGuildLog(requester.guildId, 'member_kicked', `${target.player.username} was kicked`, undefined, tx);
   });
 
@@ -286,14 +302,16 @@ export async function transferLeadership(leaderId: string, targetId: string): Pr
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.guildMember.update({
-      where: { guildId_playerId: { guildId: leader.guildId, playerId: targetId } },
-      data: { role: 'leader' },
-    });
-    await tx.guildMember.update({
-      where: { guildId_playerId: { guildId: leader.guildId, playerId: leaderId } },
+    await lockGuild(tx, leader.guildId);
+    const demoted = await tx.guildMember.updateMany({
+      where: { guildId: leader.guildId, playerId: leaderId, role: 'leader' },
       data: { role: 'officer' },
     });
+    const promoted = await tx.guildMember.updateMany({
+      where: { guildId: leader.guildId, playerId: targetId },
+      data: { role: 'leader' },
+    });
+    if (demoted.count === 0 || promoted.count === 0) throw guildChanged();
     await tx.guild.update({
       where: { id: leader.guildId },
       data: { leaderId: targetId },

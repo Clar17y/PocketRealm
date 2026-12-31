@@ -13,6 +13,7 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { getDayStart, getWeekStart, getNextDayStart, getWeekEnd, getLevelBracket, selectWithCategorySpread } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
+import { lockPlayers } from '../utils/rowLocks';
 import { safeUpsert } from '../utils/safeUpsert';
 
 // ---------------------------------------------------------------------------
@@ -339,6 +340,8 @@ export async function claimQuestReward(
   questId: string,
 ): Promise<{ tokensAwarded: number; newBalance: number }> {
   return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     const quest = await tx.playerQuest.findFirst({
       where: { id: questId, playerId, status: 'completed' },
     });

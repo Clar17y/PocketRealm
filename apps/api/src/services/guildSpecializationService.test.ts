@@ -86,6 +86,7 @@ describe('respecSpecialization', () => {
       makeMember('leader', { level: 20, specialization: 'warfare', treasuryTurns: 2_500_000 }),
     );
     db.$transaction.mockImplementation(async (fn: any) => fn(db));
+    db.guild.updateMany.mockResolvedValue({ count: 1 });
     db.guild.update.mockResolvedValue({
       id: GUILD_ID, specialization: 'discovery',
     });
@@ -93,15 +94,21 @@ describe('respecSpecialization', () => {
 
     const result = await respecSpecialization(PLAYER_ID, GUILD_ID, 'discovery');
     expect(result.specialization).toBe('discovery');
+    expect(db.guild.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: GUILD_ID, treasuryTurns: { gte: GUILD_CONSTANTS.SPECIALIZATION_RESPEC_COST } },
+      data: { treasuryTurns: { decrement: GUILD_CONSTANTS.SPECIALIZATION_RESPEC_COST } },
+    });
   });
 
   it('throws if treasury is insufficient for respec', async () => {
     db.guildMember.findUnique.mockResolvedValue(
       makeMember('leader', { level: 20, specialization: 'warfare', treasuryTurns: 100_000 }),
     );
+    db.guild.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(respecSpecialization(PLAYER_ID, GUILD_ID, 'discovery'))
       .rejects.toThrow('Insufficient treasury');
+    expect(db.guild.update).not.toHaveBeenCalled();
   });
 
   it('throws if trying to respec to same path', async () => {
