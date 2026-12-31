@@ -2,7 +2,7 @@ import { resolveAchievementTitleDisplay } from '@pocketrealm/shared/utils/titleD
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@pocketrealm/database';
-import { ATTRIBUTE_TYPES, type AttributeType, EXPLORATION_CONSTANTS, TUTORIAL_COMPLETED, TUTORIAL_SKIPPED, STARTER_LOADOUT } from '@pocketrealm/shared';
+import { ATTRIBUTE_TYPES, type AttributeType, EXPLORATION_CONSTANTS, TUTORIAL_COMPLETED, TUTORIAL_SKIPPED } from '@pocketrealm/shared';
 import { shouldResetWindowCap } from '@pocketrealm/game-engine';
 import { authenticate } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
@@ -14,8 +14,8 @@ import {
 } from '../services/attributesService';
 import { trackAchievements } from '../utils/routeHelpers.js';
 import { asyncHandler } from '../utils/asyncHandler';
-import { lockPlayers } from '../utils/rowLocks';
 import { getActiveBuffs } from '../services/buffService';
+import { claimStarterWeapon } from '../services/ownedItemService';
 import { clearStaleEncounterSiteLockout } from '../services/expeditionLockoutService';
 
 export const playerRouter = Router();
@@ -294,45 +294,9 @@ playerRouter.post('/starter-weapon', asyncHandler(async (req, res) => {
   const playerId = req.player!.playerId;
   const { weaponType } = starterWeaponSchema.parse(req.body);
 
-  const templateId = STARTER_LOADOUT.starterWeaponIds[weaponType];
+  const itemId = await claimStarterWeapon(playerId, weaponType);
 
-  const item = await prisma.$transaction(async (tx) => {
-    await lockPlayers(tx, playerId);
-
-    // Check if player already claimed a starter weapon (any of the 3 types)
-    const allStarterIds = Object.values(STARTER_LOADOUT.starterWeaponIds);
-    const existingClaim = await tx.item.findFirst({
-      where: { ownerId: playerId, templateId: { in: allStarterIds } },
-      select: { id: true },
-    });
-
-    if (existingClaim) {
-      throw new AppError(400, 'Starter weapon already claimed', 'ALREADY_CLAIMED');
-    }
-
-    const template = await tx.itemTemplate.findUnique({
-      where: { id: templateId },
-      select: { id: true, maxDurability: true },
-    });
-
-    if (!template) {
-      throw new AppError(500, 'Starter weapon template missing', 'MISSING_TEMPLATE');
-    }
-
-    return tx.item.create({
-      data: {
-        ownerId: playerId,
-        templateId,
-        rarity: 'common',
-        quantity: 1,
-        maxDurability: template.maxDurability,
-        currentDurability: template.maxDurability,
-      },
-      select: { id: true },
-    });
-  });
-
-  res.json({ success: true, itemId: item.id, weaponType });
+  res.json({ success: true, itemId, weaponType });
 }));
 
 // GET /api/v1/player/buffs — list active buffs

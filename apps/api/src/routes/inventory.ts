@@ -4,14 +4,14 @@ import { prisma } from '@pocketrealm/database';
 import { QUERY_LIMITS } from '@pocketrealm/shared';
 import { authenticate } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
-import { getOwnedItem, assertInTown } from '../utils/routeHelpers.js';
+import { assertInTown } from '../utils/routeHelpers.js';
 import { spendPlayerTurnsTx } from '../services/turnBankService';
 import { useConsumable } from '../services/consumableService';
 import { getPlayerGuildModifiers } from '../services/guildUpgradeService';
 import { repairAllEquipped, repairTurnCost, repairItemDurability } from '../services/repairService';
 import { invalidateEquipmentCache } from '../services/equipmentService';
 import { asyncHandler } from '../utils/asyncHandler';
-import { lockPlayers } from '../utils/rowLocks';
+import { destroyItem } from '../services/ownedItemService';
 import { sellItem, sellBulk } from '../services/sellService';
 import { depositItem, depositBatch, withdrawItem, withdrawBatch, listStash } from '../services/stashService';
 import { claimPendingLoot, getPendingLoot } from '../services/pendingLootService';
@@ -87,22 +87,7 @@ inventoryRouter.delete('/:id', asyncHandler(async (req, res) => {
   const params = deleteParamsSchema.parse(req.params);
   const query = deleteQuerySchema.parse(req.query);
 
-  const remainingQuantity = await prisma.$transaction(async (tx) => {
-    // A round of an expedition can drink from the same stack at this moment
-    await lockPlayers(tx, playerId);
-    const item = await getOwnedItem(playerId, params.id, { requireNotEquipped: true }, tx);
-
-    if (item.template.stackable && query.quantity && query.quantity < item.quantity) {
-      const { quantity } = await tx.item.update({
-        where: { id: item.id },
-        data: { quantity: { decrement: query.quantity } },
-      });
-      return quantity;
-    }
-
-    await tx.item.delete({ where: { id: item.id } });
-    return 0;
-  });
+  const remainingQuantity = await destroyItem(playerId, params.id, query.quantity);
 
   if (remainingQuantity > 0) {
     const [inventoryMeta, updatedDTOs, materialTotals] = await Promise.all([
