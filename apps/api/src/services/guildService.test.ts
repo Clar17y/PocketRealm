@@ -9,6 +9,7 @@ vi.mock('./guildUpgradeService', () => ({
   invalidateGuildModifiersForPlayer: vi.fn(),
 }));
 
+import type { Prisma } from '@pocketrealm/database';
 import { GUILD_CONSTANTS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
 import {
@@ -228,15 +229,6 @@ describe('joinGuild', () => {
     });
     mockPrisma.guildMember.create.mockResolvedValue({});
     mockPrisma.guildLog.create.mockResolvedValue({});
-    // For addGuildXp
-    mockPrisma.guild.update.mockResolvedValue({
-      id: 'g1', name: 'OpenGuild', tag: 'OG', description: null,
-      leaderId: 'leader1', level: 1, xp: 50n,
-      recruitmentMode: 'open', minLevelRequirement: 0, taxRate: 5,
-      specialization: null, renown: 0, seasonalRenown: 0,
-      treasuryTurns: 0, createdAt: new Date(),
-      _count: { members: 4 },
-    });
 
     const result = await joinGuild('p1', 'g1');
     expect(result.name).toBe('OpenGuild');
@@ -498,24 +490,58 @@ describe('getGuildLog', () => {
 // addGuildXp
 // ---------------------------------------------------------------------------
 
+/** A guild that changes as in the database. */
+function storedGuild(level: number, xp: number) {
+  const guild = { level, xp: BigInt(xp) };
+  mockPrisma.guild.findUnique.mockImplementation(async () => ({ ...guild }));
+  mockPrisma.guild.updateMany.mockImplementation(async ({ where, data }: Prisma.GuildUpdateManyArgs) => {
+    if (where?.level !== undefined && where.level !== guild.level) return { count: 0 };
+    const { increment = 0, decrement = 0 } = data.xp as Prisma.BigIntFieldUpdateOperationsInput;
+    guild.xp += BigInt(increment) - BigInt(decrement);
+    guild.level = (data.level as number | undefined) ?? guild.level;
+    return { count: 1 };
+  });
+  mockPrisma.guildLog.create.mockResolvedValue({});
+  return guild;
+}
+
 describe('addGuildXp', () => {
   it('adds XP without leveling up', async () => {
-    mockPrisma.guild.findUnique.mockResolvedValue({ level: 1, xp: 0n });
-    mockPrisma.guild.update.mockResolvedValue({});
+    const guild = storedGuild(1, 0);
 
-    const result = await addGuildXp('g1', 10);
-    expect(result.xp).toBe(10n);
-    expect(result.leveledUp).toBe(false);
+    await expect(addGuildXp('g1', 10)).resolves.toEqual({ level: 1, xp: 10n, leveledUp: false });
+    expect(guild).toEqual({ level: 1, xp: 10n });
   });
 
   it('levels up when XP exceeds threshold', async () => {
-    const xpForLevel1 = calculateXpForLevel(1);
-    mockPrisma.guild.findUnique.mockResolvedValue({ level: 1, xp: BigInt(xpForLevel1 - 1) });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildLog.create.mockResolvedValue({});
+    const guild = storedGuild(1, calculateXpForLevel(1) - 1);
 
-    const result = await addGuildXp('g1', 1);
-    expect(result.level).toBe(2);
-    expect(result.leveledUp).toBe(true);
+    await expect(addGuildXp('g1', 1)).resolves.toEqual({ level: 2, xp: 0n, leveledUp: true });
+    expect(guild).toEqual({ level: 2, xp: 0n });
+  });
+
+  it('keeps all XP that members earn at the same time, and levels up once', async () => {
+    const guild = storedGuild(1, calculateXpForLevel(1) - 20);
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => addGuildXp('g1', 10)));
+
+    expect(guild).toEqual({ level: 2, xp: 30n });
+    expect(results.filter(({ leveledUp }) => leveledUp)).toHaveLength(1);
+    expect(mockPrisma.guildLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks again if another level-up came first', async () => {
+    const guild = storedGuild(1, calculateXpForLevel(1) - 1);
+    let other: ReturnType<typeof addGuildXp> | undefined;
+    mockPrisma.guild.findUnique.mockImplementationOnce(async () => {
+      const seen = { ...guild };
+      other = addGuildXp('g1', calculateXpForLevel(2));
+      return seen;
+    });
+
+    await expect(addGuildXp('g1', 1)).resolves.toMatchObject({ level: 2, leveledUp: true });
+    await expect(other).resolves.toEqual({ level: 3, xp: 0n, leveledUp: true });
+    expect(guild).toEqual({ level: 3, xp: 0n });
+    expect(mockPrisma.guildLog.create).toHaveBeenCalledTimes(2);
   });
 });

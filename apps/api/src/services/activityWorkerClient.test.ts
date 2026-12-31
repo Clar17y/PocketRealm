@@ -13,14 +13,35 @@ vi.mock('./activityWorkerConfig', () => ({
   getActivityWorkerConfig: vi.fn(),
 }));
 
+const { startedInThread } = vi.hoisted(() => ({ startedInThread: [] as string[] }));
+
+vi.mock('worker_threads', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('worker_threads')>()),
+  Worker: class {
+    on(): this {
+      return this;
+    }
+
+    postMessage({ payload }: { payload: ActivityWorkerJob }): void {
+      startedInThread.push(`${payload.input.player.playerId} ${payload.type}`);
+    }
+
+    terminate(): Promise<number> {
+      return Promise.resolve(0);
+    }
+  },
+}));
+
 import { AppError } from '../middleware/errorHandler';
 import { startExploration } from './exploration/startRouteService';
 import { travelToZone } from './zoneRoutesService';
 import { getActivityWorkerConfig } from './activityWorkerConfig';
 import {
+  closeActivityWorkerPool,
   runActivityWithWorker,
   _resolveActivityWorkerEntryForTest,
   _setActivityWorkerPoolForTest,
+  type ActivityWorkerJob,
 } from './activityWorkerClient';
 
 describe('runActivityWithWorker', () => {
@@ -69,6 +90,26 @@ describe('runActivityWithWorker', () => {
       .resolves.toEqual({ body: { workerTravel: true } });
     expect(run).toHaveBeenNthCalledWith(1, { type: 'exploration.start', input });
     expect(run).toHaveBeenNthCalledWith(2, { type: 'zones.travel', input });
+  });
+
+  it('runs 16 activities at once in a thread, but never two of one player', async () => {
+    vi.mocked(getActivityWorkerConfig).mockReturnValue({
+      enabled: true,
+      mode: 'always',
+      workerCount: 1,
+      queueLimit: 10,
+      queueTimeoutMs: 100,
+    });
+    const start = (playerId: string, type: ActivityWorkerJob['type'] = 'exploration.start') => {
+      runActivityWithWorker({ type, input: { body: {}, player: { playerId, username: 'A' } as never } }).catch(() => {});
+    };
+
+    start('p1');
+    start('p1', 'zones.travel');
+    for (let player = 2; player <= 17; player += 1) start(`p${player}`);
+
+    expect(startedInThread).toEqual(Array.from({ length: 16 }, (_, index) => `p${index + 1} exploration.start`));
+    await closeActivityWorkerPool();
   });
 
   it('maps worker saturation to an activity busy AppError', async () => {

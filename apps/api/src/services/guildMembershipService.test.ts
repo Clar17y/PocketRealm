@@ -173,8 +173,10 @@ describe('joinGuild', () => {
 
     await joinGuild('p1', 'g1');
 
-    // addGuildXp reads the guild then updates it
-    expect(mockPrisma.guild.update).toHaveBeenCalled();
+    expect(mockPrisma.guild.updateMany).toHaveBeenCalledWith({
+      where: { id: 'g1' },
+      data: { xp: { increment: GUILD_CONSTANTS.XP_PER_MEMBER_JOIN } },
+    });
   });
 });
 

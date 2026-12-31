@@ -18,6 +18,9 @@ interface ActivityWorkerPoolLike {
   close(): Promise<void> | void;
 }
 
+/** Enough to keep half a processor busy at 15 ms from the database. More only make an overloaded server slower. */
+const JOBS_PER_WORKER = 16;
+
 let activityWorkerPool: ActivityWorkerPoolLike | null = null;
 
 interface ActivityWorkerEntry {
@@ -48,6 +51,9 @@ function createActivityWorkerPool(): ActivityWorkerPoolLike {
   return new WorkerPool<ActivityWorkerJob, ActivityWorkerResponse>({
     name: 'activity',
     size: config.workerCount,
+    jobsPerWorker: JOBS_PER_WORKER,
+    // Two activities of one player at once could overwrite each other's HP, zone or loot.
+    keyOf: (job) => job.input.player.playerId,
     queueLimit: config.queueLimit,
     queueTimeoutMs: config.queueTimeoutMs,
     createWorker: () => {

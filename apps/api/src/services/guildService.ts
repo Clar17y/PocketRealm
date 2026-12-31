@@ -414,10 +414,12 @@ export async function addGuildXp(
   tx?: Prisma.TransactionClient,
 ): Promise<{ level: number; xp: bigint; leveledUp: boolean }> {
   const client = tx ?? prisma;
+  // The database adds the XP, because several members can earn some at the same time.
+  await client.guild.updateMany({ where: { id: guildId }, data: { xp: { increment: amount } } });
   const guild = await client.guild.findUnique({ where: { id: guildId }, select: { level: true, xp: true } });
   if (!guild) return { level: 1, xp: 0n, leveledUp: false };
 
-  let currentXp = guild.xp + BigInt(amount);
+  let currentXp = guild.xp;
   let currentLevel = guild.level;
   let leveledUp = false;
 
@@ -430,12 +432,14 @@ export async function addGuildXp(
     xpNeeded = calculateXpForLevel(currentLevel);
   }
 
-  await client.guild.update({
-    where: { id: guildId },
-    data: { xp: currentXp, level: currentLevel },
-  });
-
   if (leveledUp) {
+    // If two calls see a level-up, only the first one makes it. The other one looks again.
+    const { count } = await client.guild.updateMany({
+      where: { id: guildId, level: guild.level },
+      data: { level: currentLevel, xp: { decrement: guild.xp - currentXp } },
+    });
+    if (count === 0) return addGuildXp(guildId, 0, tx);
+
     await addGuildLog(guildId, 'guild_level_up', `Guild reached level ${currentLevel}`, undefined, tx);
     // Fire-and-forget: check guild achievements for all members
     void checkGuildAchievementsForAllMembers(guildId, ['guildLevel', 'guildTurnsContributed']);

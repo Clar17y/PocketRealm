@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
+import os from 'os';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getActivityWorkerConfig } from './activityWorkerConfig';
+
+vi.mock('fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('fs')>();
+  return { ...fs, readFileSync: vi.fn(fs.readFileSync) };
+});
 
 const OLD_ENV = process.env;
 
 describe('getActivityWorkerConfig', () => {
   afterEach(() => {
     process.env = OLD_ENV;
+    vi.restoreAllMocks();
   });
 
   it('disables workers in test when mode is auto', () => {
@@ -48,5 +56,22 @@ describe('getActivityWorkerConfig', () => {
       workerCount: 2,
       queueLimit: 3,
     });
+  });
+
+  it.each([
+    ['50000 100000\n', 1],
+    ['250000 100000\n', 1],
+    ['300000 100000\n', 2],
+    ['max 100000\n', 4],
+    [undefined, 4],
+  ])('starts workers for the processors that the container may use (%j)', (limit, workerCount) => {
+    vi.spyOn(os, 'availableParallelism').mockReturnValue(16);
+    vi.mocked(readFileSync).mockImplementation(() => {
+      if (limit === undefined) throw new Error('ENOENT');
+      return limit;
+    });
+
+    expect(getActivityWorkerConfig({ NODE_ENV: 'production' }).workerCount).toBe(workerCount);
+    expect(readFileSync).toHaveBeenCalledWith('/sys/fs/cgroup/cpu.max', 'utf8');
   });
 });

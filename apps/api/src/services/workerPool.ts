@@ -42,6 +42,10 @@ interface WorkerLike<TPayload, TResponse> {
 interface WorkerPoolOptions<TPayload, TResponse> {
   name: string;
   size: number;
+  /** A job mostly waits for the database, so a worker that runs only one at a time is mostly idle. */
+  jobsPerWorker: number;
+  /** Jobs with the same key never run at the same time. */
+  keyOf: (payload: TPayload) => string;
   queueLimit: number;
   queueTimeoutMs: number;
   createWorker: () => Worker | WorkerLike<TPayload, TResponse>;
@@ -49,6 +53,7 @@ interface WorkerPoolOptions<TPayload, TResponse> {
 
 interface QueuedJob<TPayload, TResponse> {
   id: string;
+  key: string;
   payload: TPayload;
   queueTimeout: ReturnType<typeof setTimeout> | null;
   resolve: (value: TResponse) => void;
@@ -57,12 +62,13 @@ interface QueuedJob<TPayload, TResponse> {
 
 interface WorkerSlot<TPayload, TResponse> {
   worker: WorkerLike<TPayload, TResponse>;
-  currentJob: QueuedJob<TPayload, TResponse> | null;
+  jobs: Map<string, QueuedJob<TPayload, TResponse>>;
 }
 
 export class WorkerPool<TPayload, TResponse> {
   private readonly slots: Array<WorkerSlot<TPayload, TResponse>> = [];
-  private readonly queue: Array<QueuedJob<TPayload, TResponse>> = [];
+  private readonly runningKeys = new Set<string>();
+  private queue: Array<QueuedJob<TPayload, TResponse>> = [];
   private closing = false;
 
   constructor(private readonly options: WorkerPoolOptions<TPayload, TResponse>) {
@@ -78,21 +84,22 @@ export class WorkerPool<TPayload, TResponse> {
       );
     }
 
-    const hasIdleSlot = this.slots.some((slot) => !slot.currentJob);
-    if (!hasIdleSlot && this.queue.length >= this.options.queueLimit) {
-      return Promise.reject(
-        new WorkerPoolError(`${this.options.name} worker queue is full`, 'WORKER_QUEUE_FULL'),
-      );
-    }
-
     return new Promise<TResponse>((resolve, reject) => {
       const job: QueuedJob<TPayload, TResponse> = {
         id: randomUUID(),
+        key: this.options.keyOf(payload),
         payload,
         resolve,
         reject,
         queueTimeout: null,
       };
+      if (this.start(job)) return;
+
+      if (this.queue.length >= this.options.queueLimit) {
+        reject(new WorkerPoolError(`${this.options.name} worker queue is full`, 'WORKER_QUEUE_FULL'));
+        return;
+      }
+
       job.queueTimeout = setTimeout(() => {
         const index = this.queue.findIndex((queued) => queued.id === job.id);
         if (index === -1) return;
@@ -102,7 +109,6 @@ export class WorkerPool<TPayload, TResponse> {
       }, this.options.queueTimeoutMs);
 
       this.queue.push(job);
-      this.drain();
     });
   }
 
@@ -113,11 +119,7 @@ export class WorkerPool<TPayload, TResponse> {
       job.reject(new WorkerPoolError(`${this.options.name} worker pool closed`, 'WORKER_JOB_FAILED'));
     }
     for (const slot of this.slots) {
-      if (!slot.currentJob) continue;
-
-      const job = slot.currentJob;
-      slot.currentJob = null;
-      job.reject(new WorkerPoolError(`${this.options.name} worker pool closed`, 'WORKER_JOB_FAILED'));
+      this.failJobs(slot, new WorkerPoolError(`${this.options.name} worker pool closed`, 'WORKER_JOB_FAILED'));
     }
     await Promise.all(this.slots.map((slot) => slot.worker.terminate()));
   }
@@ -125,14 +127,13 @@ export class WorkerPool<TPayload, TResponse> {
   private createSlot(): WorkerSlot<TPayload, TResponse> {
     const slot: WorkerSlot<TPayload, TResponse> = {
       worker: this.options.createWorker() as WorkerLike<TPayload, TResponse>,
-      currentJob: null,
+      jobs: new Map(),
     };
 
     slot.worker.on('message', (message) => {
-      if (!slot.currentJob || message.id !== slot.currentJob.id) return;
+      const job = this.finish(slot, message.id);
+      if (!job) return;
 
-      const job = slot.currentJob;
-      slot.currentJob = null;
       if (message.ok) {
         job.resolve(message.response as TResponse);
       } else {
@@ -146,17 +147,15 @@ export class WorkerPool<TPayload, TResponse> {
       this.drain();
     });
 
-    slot.worker.on('error', (error) => {
-      this.failCurrentJob(slot, error);
-    });
-
-    slot.worker.on('exit', (code) => {
+    const stopped = (reason: string) => {
+      this.failJobs(slot, new WorkerPoolError(reason, 'WORKER_JOB_FAILED', 500));
       if (this.closing) return;
 
-      this.failCurrentJob(slot, new Error(`${this.options.name} worker exited with code ${code}`));
       this.replaceSlot(slot);
       this.drain();
-    });
+    };
+    slot.worker.on('error', (error) => stopped(error.message));
+    slot.worker.on('exit', (code) => stopped(`${this.options.name} worker exited with code ${code}`));
 
     return slot;
   }
@@ -167,12 +166,17 @@ export class WorkerPool<TPayload, TResponse> {
     this.slots[index] = this.createSlot();
   }
 
-  private failCurrentJob(slot: WorkerSlot<TPayload, TResponse>, error: Error): void {
-    if (!slot.currentJob) return;
+  private finish(slot: WorkerSlot<TPayload, TResponse>, id: string): QueuedJob<TPayload, TResponse> | undefined {
+    const job = slot.jobs.get(id);
+    if (!job) return undefined;
 
-    const job = slot.currentJob;
-    slot.currentJob = null;
-    job.reject(new WorkerPoolError(error.message, 'WORKER_JOB_FAILED', 500));
+    slot.jobs.delete(id);
+    this.runningKeys.delete(job.key);
+    return job;
+  }
+
+  private failJobs(slot: WorkerSlot<TPayload, TResponse>, error: WorkerPoolError): void {
+    for (const id of [...slot.jobs.keys()]) this.finish(slot, id)?.reject(error);
   }
 
   private clearQueueTimeout(job: QueuedJob<TPayload, TResponse>): void {
@@ -181,16 +185,29 @@ export class WorkerPool<TPayload, TResponse> {
     job.queueTimeout = null;
   }
 
-  private drain(): void {
-    for (const slot of this.slots) {
-      if (slot.currentJob) continue;
+  /** Gives the job to the worker with the fewest jobs. If it has to wait, the answer is false. */
+  private start(job: QueuedJob<TPayload, TResponse>): boolean {
+    if (this.runningKeys.has(job.key)) return false;
 
-      const job = this.queue.shift();
-      if (!job) return;
+    const slot = this.slots.reduce<WorkerSlot<TPayload, TResponse> | undefined>(
+      (best, next) => (best && best.jobs.size <= next.jobs.size ? best : next),
+      undefined,
+    );
+    if (!slot || slot.jobs.size >= this.options.jobsPerWorker) return false;
 
-      this.clearQueueTimeout(job);
-      slot.currentJob = job;
+    this.clearQueueTimeout(job);
+    slot.jobs.set(job.id, job);
+    this.runningKeys.add(job.key);
+    try {
       slot.worker.postMessage({ id: job.id, payload: job.payload });
+    } catch (error) {
+      // The payload can't be copied, for example because it is nested too deeply.
+      this.finish(slot, job.id)?.reject(error as Error);
     }
+    return true;
+  }
+
+  private drain(): void {
+    this.queue = this.queue.filter((job) => !this.start(job));
   }
 }

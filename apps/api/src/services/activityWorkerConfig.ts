@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import os from 'os';
 
 export type ActivityWorkerMode = 'off' | 'auto' | 'always';
@@ -25,12 +26,22 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) ? Math.max(1, parsed) : fallback;
 }
 
+/** How many processors this container may use. Node 22 and older ignore a limit below one. */
+function processorLimit(): number {
+  try {
+    const [quota, period] = readFileSync('/sys/fs/cgroup/cpu.max', 'utf8').split(' ').map(Number);
+    return quota / period || Infinity;
+  } catch {
+    return Infinity;
+  }
+}
+
 function defaultWorkerCount(): number {
   const available = typeof os.availableParallelism === 'function'
     ? os.availableParallelism()
     : os.cpus().length;
 
-  return Math.min(4, Math.max(1, available - 1));
+  return Math.min(4, Math.max(1, Math.floor(Math.min(available, processorLimit())) - 1));
 }
 
 export function getActivityWorkerConfig(env: NodeJS.ProcessEnv = process.env): ActivityWorkerConfig {

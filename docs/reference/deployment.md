@@ -217,7 +217,17 @@ What to know about the direct client:
 - It reads the same `DATABASE_URL` with the same parameters. If it doesn't support one of them, Prisma answers all calls instead, and a warning in the log says why. A server on another machine needs `sslmode=require` or `sslmode=disable`. With `require` the server's certificate has to be valid, which Prisma doesn't check. `sslaccept=accept_invalid_certs` turns that off.
 - It opens at least two connections, whatever `connection_limit` says. Reads share up to four connections, so a very slow read holds up others that are sent together with it or after it. Every write and every transaction borrows a connection of its own.
 - A call in a form that it doesn't know goes to Prisma, and a warning in the log names it. Inside of a transaction it throws `UnsupportedQuery` instead. `packages/database/src/direct/client.test.ts` compares every form with Prisma. A new form belongs there.
-- On one processor the API carries more players with `ACTIVITY_WORKER_MODE=off`, because the worker threads need the same processor. But when there are too many players, it then gets slow and gives errors instead of answering "busy".
+
+---
+
+## Explorations and Journeys
+
+They run in worker threads: one on a server with up to two processors, at most four on a larger one.
+
+- Each thread runs up to 16 at once, because they mostly wait for the database. But never two for the same player, because they could overwrite each other's HP, zone or loot.
+- If all places are taken or the player's previous one still runs, a request waits up to two seconds. Then the API answers "busy". If 64 requests already wait, it does so at once.
+- Each thread needs 50 to 60 MB of memory and its own database connections, up to `connection_limit`.
+- `ACTIVITY_WORKER_MODE=off` runs them on the main thread. That saves the memory, but then nothing limits how many run at once, not even for one player.
 
 ---
 
