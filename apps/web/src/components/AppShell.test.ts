@@ -8,6 +8,10 @@ vi.mock('@/components/ZoneBackground', () => ({
   ZoneBackground: () => null,
 }));
 
+vi.mock('@/components/BackendSwitch', () => ({
+  BackendSwitch: () => 'Backend switch',
+}));
+
 vi.mock('next/image', () => ({
   default: (props: React.ImgHTMLAttributes<HTMLImageElement>) => React.createElement('img', props),
 }));
@@ -22,6 +26,12 @@ afterEach(() => {
 });
 
 describe('AppShell', () => {
+  it('shows the backend switch in the header', () => {
+    render(React.createElement(AppShell, { children: 'Child' }));
+
+    expect(screen.getByRole('banner').textContent).toContain('Backend switch');
+  });
+
   it('renders a dedicated settings cog, calls onSettings when clicked, and keeps settings out of the username dropdown', () => {
     const onSettings = vi.fn();
 

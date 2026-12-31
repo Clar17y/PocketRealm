@@ -18,6 +18,16 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 - Background timers: none fixed-cadence. Boss and expedition rounds resolve via an in-process `setTimeout` registry keyed by `nextRoundAt`, rehydrated from DB on boot. Run exactly one API worker while `ROUND_TIMER_WORKER_MODE=single`. Other maintenance work is activity-triggered or lazy-on-touch. See `docs/superpowers/specs/2026-04-11-event-driven-scheduling-design.md`.
 - Metrics logger (60 s, in-memory only; does not touch Postgres)
 
+### Other Backends (Render)
+- `rattle.pocketrealm.gg` and `blood.pocketrealm.gg` show the same Vercel deployment, but talk to a server with the same API written in Rattle or Blood. `apps/web/src/lib/backends.ts` maps these hostnames to their API. Every other hostname uses `NEXT_PUBLIC_API_URL`.
+- `render.yaml` describes both services. They share Postgres, Redis, the keys for sessions, mail and push, and the webhook for support tickets with the API above, and copy these secrets from its service. After a change there, sync the Blueprint again.
+- Unlike the API they don't deploy on a commit. Start a deploy at Render when a new version should go live.
+- The server where something happens sends the push messages for it, so all of them need the same `VAPID_*` keys.
+- Payments and the Discord bot are only set up for the API. If another server gets the bot's routes too, it needs the same key for signing link codes.
+- Each server has its own timers for boss and raid rounds. A guarded update in Postgres, for bosses also a lock in Redis, lets only one of them play a round. [One world, several servers](https://github.com/Clar17y/PocketRealm-Rattle/blob/main/realm/online/SHARED.md) has these rules and the known gaps.
+- The login is kept in the browser per hostname, so players log in once on each.
+- To add a backend: a service in `render.yaml` with its own `CORS_ORIGINS` and `APP_URL`, an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
+
 ### Discord Bot Worker (Render)
 - Background Worker, Node 20 environment
 - Build: `npm install && npm run build:discord-bot`
@@ -48,7 +58,7 @@ What scales today:
 
 What must remain single-owner today:
 - Boss encounter and guild expedition round timers. The registry is in-process and rehydrates `nextRoundAt` rows on boot.
-- Any deployment shape that runs more than one API process without a timer lease risks duplicate round resolution. Use one Render instance/worker for the API until that lease exists.
+- Any deployment shape that runs more than one API process without a timer lease risks duplicate round resolution. Use one Render instance/worker for the API until that lease exists. The [other backends](#other-backends-render) may run beside it, one process of each.
 
 ## Environment Variables
 
@@ -278,6 +288,7 @@ Follow this every deploy that ships a Prisma schema change.
 3. **Backup sanity check.** Confirm Neon has a backup from within the last 24 h (see [Backup Verification & Restore](#backup-verification--restore)).
 4. **Announce** in the deploys Discord channel: version, PR link, migration name(s), expected downtime (usually none — migrations are online unless they take locks).
 5. **Check for destructive operations.** Inspect the new migration SQL under `packages/database/prisma/migrations/<timestamp>_*/migration.sql`. If it contains `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, or a `NOT NULL` add without default — escalate to a maintenance window and verify rollback plan below.
+6. **Check the other backends.** [Rattle and Blood](#other-backends-render) use the same tables, and a merge here doesn't deploy them. Make sure that both work with the new schema.
 
 ### Deploy
 
@@ -292,10 +303,10 @@ Rollbacks depend on migration type:
 
 - **Additive migration** (new table, new nullable column, new index): roll forward. Redeploy the previous commit; the added objects stay, unused, until a future cleanup migration.
 - **Destructive migration** (dropped column/table, type change): cannot be auto-reverted by Prisma.
-  1. Disable traffic: flip Render's "maintenance mode" or scale API to 0 instances.
+  1. Stop everything that writes: suspend the API and the [other backends](#other-backends-render) at Render. "Maintenance mode" only stops the traffic, and their timers would go on writing.
   2. Restore the database from the Neon backup taken in pre-deploy step 3 — see [Backup Verification & Restore](#backup-verification--restore). **Data written since the backup will be lost** — communicate this.
-  3. Redeploy the previous commit.
-  4. Re-enable traffic.
+  3. Revert the PR on `main`. If another backend was changed for this migration too, revert that in its own repository.
+  4. Resume the services. Render then builds the latest commit of each branch.
 - **Code-only regression** (no migration): revert the PR on `main` and let Render/Vercel rebuild. No DB action needed.
 
 Never hand-edit `_prisma_migrations` unless you are recovering from a failed partial migration and have a Neon restore point ready.
@@ -356,7 +367,7 @@ Neon restore is branch-based: you create a new branch at a prior LSN/timestamp, 
    - Run `npm run db:studio` and spot-check 2–3 known records that existed pre-incident.
 3. **Promote** the restored branch:
    - Option A (full cutover): in Neon console, **Branches → restore-... → Set as primary**. This renames `main` to a timestamped archive and makes the restored branch the new `main`. Render/Vercel pick it up automatically because `DATABASE_URL` still points at the `main` branch endpoint.
-   - Option B (hotfix path): update Render's `DATABASE_URL` and `DIRECT_DATABASE_URL` to the restore branch directly, then trigger a redeploy.
+   - Option B (hotfix path): update Render's `DATABASE_URL` and `DIRECT_DATABASE_URL` to the restore branch directly, then trigger a redeploy. The [other backends](#other-backends-render) still have a copy of the old address, so sync their Blueprint before they run again.
 4. **Tell the API to read the static rows again**, in the promoted database and after all migrations. Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
 
    ```sql
