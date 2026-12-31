@@ -1,4 +1,4 @@
-import { EXPEDITION_CONSTANTS, EXPLORATION_CONSTANTS } from './gameConstants';
+import { EQUIPMENT_CONSTANTS, EXPEDITION_CONSTANTS, EXPLORATION_CONSTANTS } from './gameConstants';
 
 interface GameNumberRule {
   /** Counts when the table has no valid value. */
@@ -9,6 +9,7 @@ interface GameNumberRule {
 }
 
 const RAID_LEVEL_RULE = { lowest: 1, highest: 95, whole: true } as const;
+const GEAR_ATTRIBUTE_RULE = { lowest: 0, highest: 1, whole: false } as const;
 
 /**
  * Numbers that servers read from the `game_numbers` table while they run, so changing one needs no deploy.
@@ -35,6 +36,14 @@ export const GAME_NUMBER_RULES = {
   'EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.3': {
     original: EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[2],
     ...RAID_LEVEL_RULE,
+  },
+  'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': {
+    original: EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL,
+    ...GEAR_ATTRIBUTE_RULE,
+  },
+  'EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL': {
+    original: EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL,
+    ...GEAR_ATTRIBUTE_RULE,
   },
   /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
   STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },

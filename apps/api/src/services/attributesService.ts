@@ -65,6 +65,9 @@ export async function allocateAttributePoints(
   }
 
   return prisma.$transaction(async (tx) => {
+    // Without the lock two requests at once could spend the same points, or put gear on with points that are gone a moment later.
+    await tx.$queryRaw`SELECT id FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
+
     const player = await tx.player.findUnique({
       where: { id: playerId },
       select: {

@@ -11,10 +11,15 @@ import { TalentTree } from '@/components/screens/TalentTree';
 import { TrainingGrounds } from '@/components/screens/TrainingGrounds';
 import { itemImageSrc, skillIconSrc } from '@/lib/assets';
 import { titleCaseFromSnake } from '@/lib/format';
+import type { GearWearer } from '@/lib/gearRequirements';
 import { buildRecipeDiscountLookup, getDiscountedCost } from '@/lib/recipeDiscount';
 import { SKILL_META } from '../pageConstants';
 import { useEquipmentStats } from '../hooks/useEquipmentStats';
 import type { GameControllerState } from './gameScreenRenderer.types';
+
+function getGearWearer(gc: GameControllerState): GearWearer {
+  return { ...gc.characterProgression, skills: gc.skills };
+}
 
 export function InventoryScreenRenderer({
   gc,
@@ -67,6 +72,7 @@ export function InventoryScreenRenderer({
       usedSlots={gc.inventoryUsedSlots}
       gold={gc.gold}
       isInTown={currentZoneType === 'town'}
+      wearer={getGearWearer(gc)}
       onDrop={gc.handleDestroyItem}
       onSalvage={gc.handleSalvageItem}
       onSalvageBatch={gc.handleSalvageBatch}
@@ -89,8 +95,6 @@ export function InventoryScreenRenderer({
       zoneCraftingLevel={gc.zoneCraftingLevel}
       confirmRarity={gc.confirmRarity}
       showNpcDialogue={gc.showNpcDialogue}
-      characterLevel={gc.characterProgression.characterLevel}
-      skillLevels={discountLookup.skillByType}
     />
   );
 }
@@ -134,14 +138,18 @@ export function EquipmentScreenRenderer({ gc }: { gc: GameControllerState }) {
             name: item.template.name,
             imageSrc: itemImageSrc(item.template.name, item.template.itemType),
             rarity: item.rarity,
+            itemType: item.template.itemType,
             slot: item.template.slot as string,
             weightClass: item.template.weightClass ?? null,
+            requiredSkill: item.template.requiredSkill,
+            requiredLevel: item.template.requiredLevel,
             equippedSlot: item.equippedSlot,
             durability,
             baseStats: item.template.baseStats,
             bonusStats: item.bonusStats ?? null,
           };
         })}
+      wearer={getGearWearer(gc)}
       onEquip={gc.handleEquipItem}
       onUnequip={gc.handleUnequipSlot}
       onRepairItem={gc.handleRepairItem}

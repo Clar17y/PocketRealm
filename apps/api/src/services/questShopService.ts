@@ -9,12 +9,14 @@ import {
 import { shouldResetWindowCap } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler';
 import { emitAchievementNotifications } from './achievementService';
+import { invalidateEquipmentCache, unequipGearWithAttributes } from './equipmentService';
+import { getGameNumbers } from './gameNumbersService';
 import { assertNotOverEncumbered } from './inventoryService';
 import { getWeekStart, getLevelBracket } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
 import { invalidateZoneIdCache } from './zoneService';
 
-import type { ShopItemData } from '@pocketrealm/shared';
+import type { GameNumbers, ShopItemData } from '@pocketrealm/shared';
 
 interface PurchaseParams {
   targetZoneId?: string;
@@ -84,6 +86,7 @@ export async function purchaseItem(playerId: string, shopItemId: string, params?
     throw new AppError(404, 'Shop item not found', 'SHOP_ITEM_NOT_FOUND');
   }
 
+  const numbers = await getGameNumbers();
   const result = await prisma.$transaction(async (tx) => {
     // Check token balance (TOCTOU safe inside tx)
     const questState = await tx.playerQuestState.findUnique({ where: { playerId } });
@@ -136,10 +139,14 @@ export async function purchaseItem(playerId: string, shopItemId: string, params?
     });
 
     // Apply effect based on item key/category
-    const effect = await applyEffect(tx, playerId, item, params);
+    const effect = await applyEffect(tx, playerId, item, numbers, params);
 
     return { newBalance: updatedState.questTokens, itemKey: item.key, effect };
   });
+
+  if (result.effect.type === 'attribute_reset') {
+    await invalidateEquipmentCache(playerId);
+  }
 
   // Invalidate zone cache after teleport/hearthstone effects
   if (result.effect?.type === 'teleport' || result.effect?.type === 'hearthstone') {
@@ -157,11 +164,11 @@ export async function purchaseItem(playerId: string, shopItemId: string, params?
   return { success: true, ...result };
 }
 
-async function applyEffect(tx: Prisma.TransactionClient, playerId: string, item: { key: string; buffType: string | null; buffValue: number | null; buffUses: number | null; id: string }, params?: PurchaseParams): Promise<Record<string, unknown>> {
+async function applyEffect(tx: Prisma.TransactionClient, playerId: string, item: { key: string; buffType: string | null; buffValue: number | null; buffUses: number | null; id: string }, numbers: GameNumbers, params?: PurchaseParams): Promise<Record<string, unknown>> {
   switch (item.key) {
     // === Reset category ===
     case 'attribute_reset_scroll':
-      return applyAttributeReset(tx, playerId);
+      return applyAttributeReset(tx, playerId, numbers);
     case 'talent_reset_scroll':
       return applyTalentReset(tx, playerId);
     case 'efficiency_reset_scroll':
@@ -217,7 +224,11 @@ async function applyBuff(tx: Prisma.TransactionClient, playerId: string, item: {
   return { type: 'buff', buffType: item.buffType, uses: item.buffUses, value: item.buffValue };
 }
 
-async function applyAttributeReset(tx: Prisma.TransactionClient, playerId: string) {
+async function applyAttributeReset(tx: Prisma.TransactionClient, playerId: string, numbers: GameNumbers) {
+  // Until the commit nobody can spend points or put gear on that asks for them. A stronger lock could deadlock with a quest reroll,
+  // which holds the player's key (foreign key of the new quest) and waits for the token balance that this purchase has changed.
+  await tx.$queryRaw`SELECT id FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
+
   const player = await tx.player.findUnique({
     where: { id: playerId },
     select: { attributes: true, attributePoints: true },
@@ -239,6 +250,9 @@ async function applyAttributeReset(tx: Prisma.TransactionClient, playerId: strin
       attributePoints: { increment: totalPoints },
     },
   });
+
+  // Otherwise a player could put plate on, reset, and keep it without strength.
+  await unequipGearWithAttributes(playerId, numbers, tx);
 
   return { type: 'attribute_reset', refundedPoints: totalPoints };
 }

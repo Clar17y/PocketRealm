@@ -1,8 +1,10 @@
 import { Prisma, prisma } from '@pocketrealm/database';
-import type { EquipmentSlot, SkillType } from '@pocketrealm/shared';
-import { ALL_EQUIPMENT_SLOTS, ALL_SKILLS } from '@pocketrealm/shared';
+import type { EquipmentSlot, GameNumbers, SkillType } from '@pocketrealm/shared';
+import { ALL_EQUIPMENT_SLOTS, ALL_SKILLS, getRequiredAttribute } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { normalizePlayerAttributes } from './attributesService';
 import { cachedQuery, invalidateCache } from './cacheService';
+import { getGameNumbers } from './gameNumbersService';
 
 const equipmentCacheKey = (playerId: string) => `equipment:stats:${playerId}`;
 
@@ -130,6 +132,7 @@ export async function equipItem(
   itemId: string,
   slot: EquipmentSlot
 ): Promise<void> {
+  const numbers = await getGameNumbers();
   await ensureEquipmentSlots(playerId);
 
   const item = await prisma.item.findUnique({
@@ -157,7 +160,7 @@ export async function equipItem(
     throw new AppError(400, 'Cannot equip stacked items', 'INVALID_STACK');
   }
 
-  // Armor is gated by character level only.
+  // Armor is gated by character level.
   if (item.template.itemType === 'armor') {
     const player = await prisma.player.findUnique({
       where: { id: playerId },
@@ -188,19 +191,45 @@ export async function equipItem(
     }
   }
 
-  // Ensure the item isn't equipped in another slot (same player)
-  await prisma.playerEquipment.updateMany({
-    where: { playerId, itemId },
-    data: { itemId: null },
-  });
+  const required = getRequiredAttribute(item.template, numbers);
+  await prisma.$transaction(async (tx) => {
+    if (required) {
+      // The lock keeps an Attribute Reset Scroll from taking the points back before the piece is on.
+      const [player] = await tx.$queryRaw<{ attributes: unknown }[]>`SELECT attributes FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
+      if (normalizePlayerAttributes(player?.attributes)[required.attribute] < required.points) {
+        throw new AppError(400, `Insufficient ${required.attribute} to equip item (requires ${required.points})`, 'INSUFFICIENT_ATTRIBUTE');
+      }
+    }
 
-  await prisma.playerEquipment.upsert({
-    where: { playerId_slot: { playerId, slot } },
-    create: { playerId, slot, itemId },
-    update: { itemId },
+    // Ensure the item isn't equipped in another slot (same player)
+    await tx.playerEquipment.updateMany({
+      where: { playerId, itemId },
+      data: { itemId: null },
+    });
+
+    await tx.playerEquipment.upsert({
+      where: { playerId_slot: { playerId, slot } },
+      create: { playerId, slot, itemId },
+      update: { itemId },
+    });
   });
 
   await invalidateCache(equipmentCacheKey(playerId));
+}
+
+/** Takes off everything that asks for attribute points, for a player who has none left. Call `invalidateEquipmentCache` after the commit. */
+export async function unequipGearWithAttributes(playerId: string, numbers: GameNumbers, tx: Prisma.TransactionClient): Promise<void> {
+  const worn = await tx.playerEquipment.findMany({
+    where: { playerId, itemId: { not: null } },
+    select: { slot: true, item: { select: { template: true } } },
+  });
+  const slots = worn.filter(({ item }) => item && getRequiredAttribute(item.template, numbers)).map(({ slot }) => slot);
+  if (slots.length === 0) return;
+
+  await tx.playerEquipment.updateMany({
+    where: { playerId, slot: { in: slots } },
+    data: { itemId: null },
+  });
 }
 
 export async function unequipSlot(playerId: string, slot: EquipmentSlot): Promise<void> {

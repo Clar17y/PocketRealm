@@ -6,6 +6,7 @@ import { Coins } from 'lucide-react';
 import { CRAFTING_CONSTANTS } from '@pocketrealm/shared';
 import { getStash } from '@/lib/api/items';
 import { itemImageSrc } from '@/lib/assets';
+import type { GearWearer } from '@/lib/gearRequirements';
 import { rarityMeetsThreshold, type ConfirmRarity } from '@/lib/rarity';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { ErrorBanner } from '@/components/common/ErrorBanner';
@@ -24,6 +25,7 @@ interface InventoryProps {
   usedSlots: number;
   gold: number;
   isInTown: boolean;
+  wearer: GearWearer;
   onDrop?: (itemId: string) => void | Promise<void>;
   onSalvage?: (itemId: string) => void | Promise<void>;
   onSalvageBatch?: (itemIds: string[]) => void | Promise<void>;
@@ -41,15 +43,12 @@ interface InventoryProps {
   zoneCraftingLevel?: number | null;
   confirmRarity?: ConfirmRarity;
   showNpcDialogue?: boolean;
-  characterLevel?: number;
-  skillLevels?: Map<string, number>;
 }
 
 export function Inventory({
-  items, capacity, usedSlots, gold, isInTown,
+  items, capacity, usedSlots, gold, isInTown, wearer,
   onDrop, onSalvage, onSalvageBatch, onRepair, onEquip, onUnequip, onUse, onSell, onSellBatch, onDeposit, onDepositBatch, onWithdraw, onWithdrawBatch,
   getSalvageCost, zoneCraftingLevel, confirmRarity = 'uncommon', showNpcDialogue = true,
-  characterLevel, skillLevels,
 }: InventoryProps) {
   const { dialogueEvent, triggerDialogueEvent } = useNpcDialogue();
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
@@ -328,8 +327,7 @@ export function Inventory({
           busy={busy}
           isInTown={isInTown}
           noFacility={noFacility}
-          characterLevel={characterLevel}
-          skillLevels={skillLevels}
+          wearer={wearer}
           onClose={clearSelectedItem}
           onBusyChange={setBusy}
           onTryAction={tryAction}

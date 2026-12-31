@@ -94,6 +94,12 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 
 - **Armor**: requires `characterLevel >= item.requiredLevel`
 - **Weapons**: requires matching skill level >= `item.requiredLevel` for the weapon's `requiredSkill`
+- **Attributes**: gear can also require points, `Math.floor(item.requiredLevel * X)`, where X comes from the `game_numbers` table and is 0 at first
+  - Armor uses `ARMOR_ATTRIBUTE_PER_LEVEL`: heavy needs strength, medium dexterity, light intelligence. Shields and jewelry need none
+  - Weapons use `WEAPON_ATTRIBUTE_PER_LEVEL`: melee needs strength, ranged dexterity, magic intelligence
+  - Only points in `players.attributes` count, not bonuses from gear
+  - Checked when a piece is put on. A changed X or an admin who edits attributes leaves worn gear on
+  - An Attribute Reset Scroll takes off every piece that requires points, even into a full backpack
 - **Stacked items**: cannot be equipped (must be `quantity === 1`)
 - **Broken items**: equipped but contribute zero stats
 

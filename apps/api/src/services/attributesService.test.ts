@@ -127,4 +127,22 @@ describe('allocateAttributePoints', () => {
     expect(result.attributePoints).toBe(2);
     expect(result.attributes.vitality).toBe(3);
   });
+
+  it('locks the player before it reads the points', async () => {
+    const player = {
+      characterXp: BigInt(100),
+      characterLevel: 2,
+      attributePoints: 5,
+      attributes: DEFAULT_PLAYER_ATTRIBUTES,
+    };
+    mockPrisma.player.findUnique.mockResolvedValue(player);
+    mockPrisma.player.update.mockResolvedValue(player);
+    const tx = { ...mockPrisma, $queryRaw: vi.fn() };
+    mockPrisma.$transaction.mockImplementationOnce((work: (client: unknown) => unknown) => work(tx));
+
+    await allocateAttributePoints('p1', 'vitality', 3);
+
+    expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), 'p1');
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.findUnique);
+  });
 });

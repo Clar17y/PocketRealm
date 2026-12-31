@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./cacheService', () => ({
   cachedQuery: vi.fn((_key: string, fetcher: () => Promise<unknown>) => fetcher()),
   invalidateCache: vi.fn(),
 }));
+vi.mock('./gameNumbersService', async () => {
+  const { ORIGINAL_GAME_NUMBERS } = await vi.importActual<typeof import('@pocketrealm/shared')>('@pocketrealm/shared');
+  return { getGameNumbers: vi.fn().mockResolvedValue(ORIGINAL_GAME_NUMBERS) };
+});
 
+import { ORIGINAL_GAME_NUMBERS, type EquipmentSlot } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
 import {
   isSkillType,
@@ -12,6 +17,7 @@ import {
   equipItem,
   unequipSlot,
 } from './equipmentService';
+import { getGameNumbers } from './gameNumbersService';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -229,6 +235,74 @@ describe('equipItem', () => {
     await expect(equipItem('p1', 'item-1', 'main_hand')).rejects.toThrow(
       'Insufficient skill level'
     );
+  });
+
+  describe('with gear that asks for attributes', () => {
+    const robe = { itemType: 'armor', slot: 'chest', weightClass: 'light', requiredLevel: 30 };
+    const plate = { ...robe, weightClass: 'heavy' };
+    const staff = { itemType: 'weapon', slot: 'main_hand', requiredSkill: 'magic', requiredLevel: 30 };
+
+    function mockHero(template: { slot: string }, attributes: Record<string, number>) {
+      mockPrisma.item.findUnique.mockResolvedValue({ id: 'item-1', ownerId: 'p1', quantity: 1, template });
+      mockPrisma.player.findUnique.mockResolvedValue({ characterLevel: 30 });
+      mockPrisma.playerSkill.findUnique.mockResolvedValue({ level: 30 });
+      const tx = { ...mockPrisma, $queryRaw: vi.fn().mockResolvedValue([{ attributes }]) };
+      mockPrisma.$transaction.mockImplementationOnce((work: (client: unknown) => unknown) => work(tx));
+      return tx;
+    }
+
+    beforeEach(() => {
+      vi.mocked(getGameNumbers).mockResolvedValue({
+        ...ORIGINAL_GAME_NUMBERS,
+        'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': 0.75,
+        'EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL': 0.5,
+      });
+    });
+
+    afterEach(() => {
+      vi.mocked(getGameNumbers).mockResolvedValue(ORIGINAL_GAME_NUMBERS);
+    });
+
+    it.each([
+      ['plate', plate, { strength: 21, intelligence: 40 }, 'Insufficient strength to equip item (requires 22)'],
+      ['a staff', staff, { strength: 40, intelligence: 14 }, 'Insufficient intelligence to equip item (requires 15)'],
+      ['a robe', robe, {}, 'Insufficient intelligence to equip item (requires 22)'],
+    ])('refuses %s with one point too few', async (_name, template, attributes, message) => {
+      mockHero(template, attributes);
+
+      await expect(equipItem('p1', 'item-1', template.slot as EquipmentSlot)).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'INSUFFICIENT_ATTRIBUTE',
+        message,
+      });
+      expect(mockPrisma.playerEquipment.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.playerEquipment.upsert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['plate', plate, { strength: 22 }],
+      ['a staff', staff, { intelligence: 15 }],
+    ])('allows %s with exactly enough points', async (_name, template, attributes) => {
+      const tx = mockHero(template, attributes);
+
+      await equipItem('p1', 'item-1', template.slot as EquipmentSlot);
+      expect(mockPrisma.playerEquipment.upsert).toHaveBeenCalled();
+      expect(tx.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.stringContaining('FOR NO KEY UPDATE')]), 'p1');
+    });
+
+    it('checks the level first', async () => {
+      mockHero({ ...plate, requiredLevel: 31 } as typeof plate, {});
+
+      await expect(equipItem('p1', 'item-1', 'chest')).rejects.toMatchObject({ code: 'INSUFFICIENT_LEVEL' });
+    });
+
+    it('asks for nothing with the original numbers', async () => {
+      vi.mocked(getGameNumbers).mockResolvedValue(ORIGINAL_GAME_NUMBERS);
+      mockHero(plate, {});
+
+      await equipItem('p1', 'item-1', 'chest');
+      expect(mockPrisma.playerEquipment.upsert).toHaveBeenCalled();
+    });
   });
 });
 
