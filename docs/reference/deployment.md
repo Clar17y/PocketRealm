@@ -20,8 +20,10 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 
 ### Other Backends (Render)
 - `rattle.pocketrealm.gg` and `blood.pocketrealm.gg` show the same Vercel deployment, but talk to a server with the same API written in Rattle or Blood. `apps/web/src/lib/backends.ts` maps these hostnames to their API. Every other hostname uses `NEXT_PUBLIC_API_URL`.
-- They share Postgres and Redis with the API above. Each one needs its own website in `CORS_ORIGINS` and `APP_URL`.
-- Give all servers the same `VAPID_*` keys. The server where something happens sends the push messages for it, so without them nobody gets one, whichever website they use. For the Discord bot, the key that signs link codes has to be the same too.
+- `render.yaml` describes both services. They share Postgres, Redis and the keys for sessions, mail and push with the API above, and copy these secrets from its service. After a change there, sync the Blueprint again.
+- Unlike the API they don't deploy on a commit. Start a deploy at Render when a new version should go live.
+- The server where something happens sends the push messages for it, so all of them need the same `VAPID_*` keys.
+- Stripe and Discord are only set up for the API. If another server gets the Discord bot's routes too, it needs the same key for signing link codes.
 - Each server has its own timers for boss and raid rounds. A guarded update in Postgres, for bosses also a lock in Redis, lets only one of them play a round. [One world, several servers](https://github.com/Clar17y/PocketRealm-Rattle/blob/main/realm/online/SHARED.md) has these rules and the known gaps.
 - The login is kept in the browser per hostname, so players log in once on each.
 - To add a backend: an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
