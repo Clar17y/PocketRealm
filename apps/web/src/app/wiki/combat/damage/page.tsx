@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
 import { COMBAT_CONSTANTS, CHARACTER_CONSTANTS } from '@pocketrealm/shared';
 
 const SCALING = COMBAT_CONSTANTS.DEFENCE_SCALING_FACTOR;
@@ -156,7 +157,7 @@ export default function DamagePage() {
           },
           {
             name: 'ENCOUNTER_TURN_COST',
-            value: COMBAT_CONSTANTS.ENCOUNTER_TURN_COST,
+            value: <GameNumber name="COMBAT_CONSTANTS.ENCOUNTER_TURN_COST" />,
             description: 'Turn cost to initiate a single encounter',
           },
           {

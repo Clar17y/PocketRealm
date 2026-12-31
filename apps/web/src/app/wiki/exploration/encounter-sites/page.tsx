@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
 import {
   EXPLORATION_CONSTANTS,
   EXPLORATION_TRACKING_CONSTANTS,
   ENCOUNTER_SITE_CONSTANTS,
   ENCOUNTER_SITE_ROLE_CONSTANTS,
   CHEST_CONSTANTS,
-  COMBAT_CONSTANTS,
 } from '@pocketrealm/shared';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
@@ -38,7 +38,7 @@ export default function EncounterSitesPage() {
       <h2>Discovery</h2>
       <p>
         While exploring a zone, each turn carries a{' '}
-        <Const>{(EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN * 100).toFixed(2)}%</Const>{' '}
+        <Const><GameNumber name="EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN" percent /></Const>{' '}
         chance of discovering an encounter site. Sites come in three sizes
         determined by their total mob count:
       </p>
@@ -132,16 +132,16 @@ export default function EncounterSitesPage() {
       <h2>Turn Cost</h2>
       <p>
         Each mob fought costs{' '}
-        <Const>{COMBAT_CONSTANTS.ENCOUNTER_TURN_COST}</Const> turns, regardless
+        <Const><GameNumber name="COMBAT_CONSTANTS.ENCOUNTER_TURN_COST" /></Const> turns, regardless
         of combat mode. Turn cost is calculated per mob, so a room containing
         three mobs costs{' '}
-        {COMBAT_CONSTANTS.ENCOUNTER_TURN_COST * 3} turns total.
+        <GameNumber name="COMBAT_CONSTANTS.ENCOUNTER_TURN_COST" times={3} /> turns total.
       </p>
       <FormulaBlock>
         <Out>roomTurnCost</Out> <Op>=</Op> <Var>mobCount</Var> <Op>&times;</Op>{' '}
-        <Const>{COMBAT_CONSTANTS.ENCOUNTER_TURN_COST}</Const>
+        <Const><GameNumber name="COMBAT_CONSTANTS.ENCOUNTER_TURN_COST" /></Const>
         <Comment>
-          {' '}{'//'} e.g. 3 mobs &rarr; {COMBAT_CONSTANTS.ENCOUNTER_TURN_COST * 3} turns
+          {' '}{'//'} e.g. 3 mobs &rarr; <GameNumber name="COMBAT_CONSTANTS.ENCOUNTER_TURN_COST" times={3} /> turns
         </Comment>
       </FormulaBlock>
 
@@ -271,7 +271,7 @@ export default function EncounterSitesPage() {
         rows={[
           {
             name: 'ENCOUNTER_SITE_CHANCE_PER_TURN',
-            value: `${(EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN * 100).toFixed(2)}%`,
+            value: <GameNumber name="EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN" percent />,
             description: 'Chance per exploration turn of discovering an encounter site',
           },
           {
@@ -281,7 +281,7 @@ export default function EncounterSitesPage() {
           },
           {
             name: 'ENCOUNTER_TURN_COST',
-            value: COMBAT_CONSTANTS.ENCOUNTER_TURN_COST,
+            value: <GameNumber name="COMBAT_CONSTANTS.ENCOUNTER_TURN_COST" />,
             description: 'Turns consumed per mob fought',
           },
           {

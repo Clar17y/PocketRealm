@@ -8,6 +8,7 @@ vi.mock('../../services/guildTaxService', () => ({
 vi.mock('../../services/worldEventService', () => ({
   getActiveZoneModifiers: vi.fn().mockResolvedValue({ mobSpawnRateMultiplier: 1 }),
 }));
+vi.mock('../../services/gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 vi.mock('@pocketrealm/game-engine', () => ({
   estimateExploration: vi.fn().mockReturnValue({
     turns: 100,
@@ -24,10 +25,12 @@ vi.mock('@pocketrealm/game-engine', () => ({
 
 import { mockPrisma } from '../../__test__/setup';
 import { estimateRouter } from './estimate';
+import { getGameNumbers } from '../../services/gameNumbersService';
 import { estimateExploration } from '@pocketrealm/game-engine';
-import { EXPLORATION_CONSTANTS } from '@pocketrealm/shared';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
 const mockEstimateExploration = estimateExploration as ReturnType<typeof vi.fn>;
+const NUMBERS = { ...ORIGINAL_GAME_NUMBERS, 'EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE': 0.003 };
 
 function findHandler(method: string, path: string) {
   const layer = (estimateRouter as any).stack.find(
@@ -45,6 +48,7 @@ function mockRes() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getGameNumbers).mockResolvedValue(NUMBERS);
   mockPrisma.zone.findUnique.mockResolvedValue({
     zoneExitChance: 0.01,
   });
@@ -52,16 +56,16 @@ beforeEach(() => {
     playerId: 'p1',
     zoneId: '11111111-1111-1111-1111-111111111111',
   });
-  mockPrisma.player.findUnique.mockResolvedValue({
-    account: {
-      isPremium: true,
-      premiumExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
-    },
-  });
 });
 
 describe('GET /exploration/estimate', () => {
-  it('passes Champion-adjusted hidden cache chance into estimateExploration for premium players', async () => {
+  it.each([
+    [true, 1.1],
+    [false, 1],
+  ])('passes the shared numbers and the cache bonus into estimateExploration (premium: %s)', async (isPremium, hiddenCacheRateMultiplier) => {
+    mockPrisma.player.findUnique.mockResolvedValue({
+      account: { isPremium, premiumExpiresAt: new Date('2099-01-01T00:00:00.000Z') },
+    });
     const req = {
       player: { playerId: 'p1', username: 'TestPlayer' },
       query: { turns: '100', zoneId: '11111111-1111-1111-1111-111111111111' },
@@ -71,12 +75,10 @@ describe('GET /exploration/estimate', () => {
 
     await handler(req, res, vi.fn());
 
-    expect(mockEstimateExploration).toHaveBeenCalledWith(
-      100,
-      0.01,
-      1,
-      EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE * 1.1,
-    );
+    expect(mockEstimateExploration).toHaveBeenCalledWith(100, NUMBERS, 0.01, {
+      spawnRateMultiplier: 1,
+      hiddenCacheRateMultiplier,
+    });
   });
 
   it('rejects estimates for undiscovered zones before reading zone mechanics', async () => {

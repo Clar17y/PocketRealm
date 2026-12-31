@@ -34,6 +34,7 @@ import { addGuildXp } from '../guildService';
 import { roundTimerRegistry } from '../roundTimerRegistry';
 import { getIo } from '../../socket';
 import { spendPlayerTurnsTx } from '../turnBankService';
+import { getGameNumbers } from '../gameNumbersService';
 import {
   computeResourcePools,
   isBossEncounterDue,
@@ -138,6 +139,7 @@ async function resolveBossRoundInner(
   if (options.requireDue && !isBossEncounterDue(encounter)) {
     return null;
   }
+  const { 'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': signupCost } = await getGameNumbers();
 
   const nextRound = encounter.roundNumber + 1;
   const signups = await prisma.bossParticipant.findMany({
@@ -371,7 +373,6 @@ async function resolveBossRoundInner(
   if (!result.bossDefeated && !result.allPlayersDead) {
     const autoSignupParticipants = signups.filter((signup) => signup.autoSignUp);
     if (autoSignupParticipants.length > 0) {
-      const turnCost = WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST;
       const autoNextRound = nextRound + 1;
       const alivePlayerIds = new Set(
         result.participantResults.filter((row) => !row.isDead).map((row) => row.playerId),
@@ -388,13 +389,13 @@ async function resolveBossRoundInner(
 
             try {
               await prisma.$transaction(async (tx) => {
-                await spendPlayerTurnsTx(tx, participant.playerId, turnCost);
+                await spendPlayerTurnsTx(tx, participant.playerId, signupCost);
                 await tx.bossParticipant.create({
                   data: {
                     encounterId,
                     playerId: participant.playerId,
                     roundNumber: autoNextRound,
-                    turnsCommitted: turnCost,
+                    turnsCommitted: signupCost,
                     currentHp: participantResult.hpAfter,
                     currentStamina: participantResult.staminaAfter,
                     currentMana: participantResult.manaAfter,

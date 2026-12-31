@@ -3,6 +3,7 @@ import { GEM_CRIT_CONSTANTS, GATHERING_CONSTANTS, PREMIUM_CONSTANTS } from '@poc
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
 
@@ -84,7 +85,7 @@ export default function GatheringPage() {
       <h2>Turn Cost &amp; XP</h2>
       <ConstantsTable
         rows={[
-          { name: 'BASE_TURN_COST', value: GATHERING_CONSTANTS.BASE_TURN_COST, description: 'Turns per gathering action' },
+          { name: 'BASE_TURN_COST', value: <GameNumber name="GATHERING_CONSTANTS.BASE_TURN_COST" />, description: 'Turns per gathering action' },
           { name: 'XP_PER_ACTION_BASE', value: GATHERING_CONSTANTS.XP_PER_ACTION_BASE, description: 'Base XP awarded per action' },
           { name: 'XP_LEVEL_SCALING_DIVISOR', value: GATHERING_CONSTANTS.XP_LEVEL_SCALING_DIVISOR, description: 'Bonus XP = floor(nodeLevel / divisor)' },
         ]}

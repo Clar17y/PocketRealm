@@ -2,6 +2,7 @@ import { prisma } from '@pocketrealm/database';
 import { WORLD_EVENT_CONSTANTS, type BossEncounterData, type BossParticipantData } from '@pocketrealm/shared';
 import { AppError } from '../../middleware/errorHandler';
 import { spendPlayerTurnsTx } from '../turnBankService';
+import { getGameNumbers } from '../gameNumbersService';
 import { roundTimerRegistry } from '../roundTimerRegistry';
 import { getIo } from '../../socket';
 import { computeResourcePools, toBossEncounterData, toBossParticipantData } from './shared';
@@ -37,7 +38,7 @@ export async function signUpForBossRound(
   playerCurrentHp: number,
   autoSignUp = false,
 ): Promise<BossParticipantData> {
-  const turnCost = WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST;
+  const { 'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': turnCost } = await getGameNumbers();
   const encounter = await prisma.bossEncounter.findUnique({
     where: { id: encounterId },
   });

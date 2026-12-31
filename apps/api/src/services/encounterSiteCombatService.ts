@@ -1,6 +1,5 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import {
-  COMBAT_CONSTANTS,
   makeEncounterMobId,
   parseEncounterMobSlot,
   type EncounterMobRole,
@@ -12,6 +11,7 @@ import { splitAndGrantXp } from './combatOrchestrationService';
 import type { GrantXpResult } from './xpService';
 import { assertCanAct, assertInZone } from '../utils/routeHelpers';
 import { spendPlayerTurnsTx } from './turnBankService';
+import { getGameNumbers } from './gameNumbersService';
 import { setAllResources } from './resourceService';
 import { grantEncounterSiteChestRewardsTx } from './chestService';
 import { getInventoryState } from './inventoryService';
@@ -108,6 +108,8 @@ export async function autoResolveEncounterRoom(
   siteId: string,
   username: string,
 ): Promise<AutoResolveEncounterResult> {
+  const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCostPerMob } = await getGameNumbers();
+
   // Clear any stale manual session — player chose to auto-resolve instead of continuing manually
   await deleteCombatSession(playerId, siteId);
 
@@ -184,7 +186,7 @@ export async function autoResolveEncounterRoom(
   }
 
   // Charge turn cost BEFORE combat (N mobs * turn cost per mob)
-  const totalTurnCost = roomMobs.length * COMBAT_CONSTANTS.ENCOUNTER_TURN_COST;
+  const totalTurnCost = roomMobs.length * turnCostPerMob;
 
   // Build player as RaidParticipant
   const { participant, attackSkill, guildXpBoost } = await buildParticipantForEncounterSite(

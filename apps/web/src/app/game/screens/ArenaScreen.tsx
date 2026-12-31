@@ -30,6 +30,7 @@ import { Swords, Eye, Trophy, Bell, ChevronLeft, ChevronRight, Medal, Shield } f
 import { LeaderboardTable } from '@/components/leaderboard/LeaderboardTable';
 import { getLeaderboard, type LeaderboardResponse } from '@/lib/api';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 
 interface ArenaScreenProps {
   characterLevel: number;
@@ -65,6 +66,10 @@ export function ArenaScreen({ characterLevel, busyAction, currentTurns, playerId
   const [rankingsData, setRankingsData] = useState<LeaderboardResponse | null>(null);
   const [rankingsLoading, setRankingsLoading] = useState(false);
   const [rankingsAroundMe, setRankingsAroundMe] = useState(false);
+  const {
+    'PVP_CONSTANTS.SCOUT_TURN_COST': scoutCost,
+    'PVP_CONSTANTS.CHALLENGE_TURN_COST': challengeCost,
+  } = useGameNumbers();
 
   const meetsLevel = characterLevel >= PVP_CONSTANTS.MIN_CHARACTER_LEVEL;
 
@@ -142,7 +147,7 @@ export function ArenaScreen({ characterLevel, busyAction, currentTurns, playerId
       if (result.data) {
         setLastResult(result.data);
         setPvpPlaybackActive(true);
-        trackEvent('action', { type: 'pvp_challenge', turns: PVP_CONSTANTS.CHALLENGE_TURN_COST });
+        trackEvent('action', { type: 'pvp_challenge', turns: result.data.turnsSpent });
         if (result.data.stateUpdates) onStateUpdates?.(result.data.stateUpdates);
       } else if (result.error) {
         setError(result.error.message);
@@ -437,9 +442,9 @@ export function ArenaScreen({ characterLevel, busyAction, currentTurns, playerId
                   <PixelButton
                     variant="secondary"
                     size="sm"
-                    disabled={!isInTown || !meetsLevel || !!actionBusy || !!busyAction || currentTurns < PVP_CONSTANTS.SCOUT_TURN_COST || isOffline}
+                    disabled={!isInTown || !meetsLevel || !!actionBusy || !!busyAction || currentTurns < scoutCost || isOffline}
                     onClick={() => void handleScout(opponent.playerId)}
-                    title={isOffline ? "You're offline" : isInTown ? `Scout (${PVP_CONSTANTS.SCOUT_TURN_COST} turns)` : 'Must be in a town'}
+                    title={isOffline ? "You're offline" : isInTown ? `Scout (${scoutCost} turns)` : 'Must be in a town'}
                   >
                     <Eye size={14} className="inline mr-1" />
                     {isInTown ? 'Scout' : 'Town Only'}
@@ -448,9 +453,9 @@ export function ArenaScreen({ characterLevel, busyAction, currentTurns, playerId
                 <PixelButton
                   variant="gold"
                   size="sm"
-                  disabled={!isInTown || !meetsLevel || !!actionBusy || !!busyAction || currentTurns < PVP_CONSTANTS.CHALLENGE_TURN_COST || isOffline}
+                  disabled={!isInTown || !meetsLevel || !!actionBusy || !!busyAction || currentTurns < challengeCost || isOffline}
                   onClick={() => void handleChallenge(opponent.playerId)}
-                  title={isOffline ? "You're offline" : isInTown ? `Challenge (${PVP_CONSTANTS.CHALLENGE_TURN_COST} turns)` : 'Must be in a town'}
+                  title={isOffline ? "You're offline" : isInTown ? `Challenge (${challengeCost} turns)` : 'Must be in a town'}
                 >
                   <Swords size={14} className="inline mr-1" />
                   {isInTown ? 'Fight' : 'Town Only'}

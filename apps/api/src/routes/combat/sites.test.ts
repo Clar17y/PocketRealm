@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatEncounterMobDisplayName } from '@pocketrealm/shared';
+import { formatEncounterMobDisplayName, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
 const databaseMocks = vi.hoisted(() => ({
   prisma: {
@@ -52,6 +52,10 @@ const worldEventMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../services/worldEventService', () => worldEventMocks);
+
+const gameNumbersMocks = vi.hoisted(() => ({ getGameNumbers: vi.fn() }));
+
+vi.mock('../../services/gameNumbersService', () => gameNumbersMocks);
 
 vi.mock('../../services/combat/helpers', () => combatHelperMocks);
 
@@ -198,6 +202,7 @@ function mockSiteDecay(mobTemplateIdBySiteId: Map<string, string>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  gameNumbersMocks.getGameNumbers.mockResolvedValue({ ...ORIGINAL_GAME_NUMBERS, 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': 70 });
   databaseMocks.prisma.player.findUnique.mockResolvedValue({
     currentZoneId: millbrookZoneId,
     currentZone: { id: millbrookZoneId, name: 'Millbrook' },
@@ -249,6 +254,37 @@ describe('encounter site route helpers', () => {
 });
 
 describe('GET /combat/sites', () => {
+  it('multiplies the shared price of a fight by the living mobs', async () => {
+    const router = Router();
+    registerSiteRoutes(router);
+    mockEncounterSiteRows([buildEncounterSiteRow({})]);
+    combatHelperMocks.applyEncounterSiteDecayAndPersist.mockResolvedValue({
+      mobs: ['alive', 'defeated', 'alive'].map((status, slot) => ({
+        slot,
+        mobTemplateId: wolfMobTemplateId,
+        role: 'trash',
+        prefix: null,
+        status,
+        room: 1,
+      })),
+      state: { total: 3, alive: 2, defeated: 1, decayed: 0 },
+      nextMob: null,
+    });
+    combatHelperMocks.listEncounterSitesQuerySchema.safeParse.mockReturnValue({
+      success: true,
+      data: { sort: 'danger', page: 1, pageSize: 8 },
+    });
+    const res = mockRes();
+    const next = vi.fn();
+
+    await findHandler(router, 'get', '/sites')({ query: {}, player: { playerId, username: 'Tester' } }, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      encounterSites: [expect.objectContaining({ aliveMobs: 2, totalTurnCost: 140 })],
+    }));
+  });
+
   it('keeps other discovered zones available when the current-zone filter has no matches', async () => {
     const router = Router();
     registerSiteRoutes(router);

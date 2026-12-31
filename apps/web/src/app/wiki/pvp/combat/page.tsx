@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
 import {
   HIT_CURVE_CONSTANTS,
   PVP_CONSTANTS,
@@ -128,7 +129,7 @@ export default function PvpCombatPage() {
       <h2>Scouting</h2>
       <p>
         Before challenging an opponent, you can scout them for{' '}
-        <Const>{PVP_CONSTANTS.SCOUT_TURN_COST}</Const> turns. Scouting reveals
+        <Const><GameNumber name="PVP_CONSTANTS.SCOUT_TURN_COST" /></Const> turns. Scouting reveals
         the opponent&rsquo;s combat stats, equipment, and skill levels, helping
         you decide whether to fight and how to configure your template.
       </p>
@@ -136,9 +137,9 @@ export default function PvpCombatPage() {
       <h2>Challenge Cost</h2>
       <p>
         Initiating a PvP challenge costs{' '}
-        <Const>{PVP_CONSTANTS.CHALLENGE_TURN_COST}</Const> turns. Revenge
-        matches (rematching someone who defeated you) cost only{' '}
-        <Const>{PVP_CONSTANTS.REVENGE_TURN_COST}</Const> turns. After a fight,
+        <Const><GameNumber name="PVP_CONSTANTS.CHALLENGE_TURN_COST" /></Const> turns. Revenge
+        matches (rematching someone who defeated you) cost{' '}
+        <Const><GameNumber name="PVP_CONSTANTS.REVENGE_TURN_COST" /></Const> turns. After a fight,
         there is a <Const>{PVP_CONSTANTS.COOLDOWN_HOURS}</Const>-hour cooldown
         before you can challenge the same opponent again.
       </p>
@@ -154,17 +155,17 @@ export default function PvpCombatPage() {
         rows={[
           {
             name: 'CHALLENGE_TURN_COST',
-            value: PVP_CONSTANTS.CHALLENGE_TURN_COST,
+            value: <GameNumber name="PVP_CONSTANTS.CHALLENGE_TURN_COST" />,
             description: 'Turns spent to initiate a PvP challenge',
           },
           {
             name: 'SCOUT_TURN_COST',
-            value: PVP_CONSTANTS.SCOUT_TURN_COST,
+            value: <GameNumber name="PVP_CONSTANTS.SCOUT_TURN_COST" />,
             description: 'Turns spent to scout an opponent',
           },
           {
             name: 'REVENGE_TURN_COST',
-            value: PVP_CONSTANTS.REVENGE_TURN_COST,
+            value: <GameNumber name="PVP_CONSTANTS.REVENGE_TURN_COST" />,
             description: 'Turns spent for a revenge challenge',
           },
           {

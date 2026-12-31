@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { trackEvent, trackOnce } from '@/lib/analytics';
-import { COMBAT_CONSTANTS } from '@pocketrealm/shared';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { ResourceStatusBar } from '@/components/common/ResourceStatusBar';
 import { LowHpWarningDialog } from '@/components/common/LowHpWarningDialog';
@@ -164,6 +164,7 @@ export function CombatScreen({
   const [lowHpPendingSite, setLowHpPendingSite] = useState<PendingEncounter | null>(null);
   const [lastCombatFightIndex, setLastCombatFightIndex] = useState(0);
   const [lastCombatCollapsed, setLastCombatCollapsed] = useState(false);
+  const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCostPerMob } = useGameNumbers();
 
   // Encounter site room combat state
   const [activeSiteCombat, setActiveSiteCombat] = useState<{
@@ -401,7 +402,7 @@ export function CombatScreen({
             onComplete={(combatOutcome) => {
               // Analytics: track combat action
               const zone = currentZoneId ?? '';
-              trackEvent('action', { type: 'combat', turns: COMBAT_CONSTANTS.ENCOUNTER_TURN_COST, zone });
+              trackEvent('action', { type: 'combat', turns: turnCostPerMob, zone });
               trackOnce('first_combat', { zone });
               if (combatOutcome === 'defeated') {
                 trackEvent('death', { zone, mob: activeSiteCombat.mobFamilyName });

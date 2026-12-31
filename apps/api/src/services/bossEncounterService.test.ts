@@ -9,6 +9,7 @@ vi.mock('./systemMessageService.js', () => ({
 vi.mock('./chatActivityService.js', () => ({
   broadcastBossDefeatActivity: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('./gameNumbersService.js', () => ({ getGameNumbers: vi.fn() }));
 vi.mock('./turnBankService.js', () => ({
   spendPlayerTurnsTx: vi.fn().mockResolvedValue(undefined),
 }));
@@ -90,7 +91,10 @@ vi.mock('@pocketrealm/game-engine', () => ({
   initThreatTable: vi.fn().mockReturnValue([{ playerId: 'p1', threat: 0, tauntRoundsRemaining: 0 }]),
 }));
 
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
+import { getGameNumbers } from './gameNumbersService';
+import { spendPlayerTurnsTx } from './turnBankService';
 import {
   createBossEncounter,
   signUpForBossRound,
@@ -186,6 +190,7 @@ const makeEncounterWithIncludes = (overrides: Record<string, any> = {}) => ({
 describe('bossEncounterService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getGameNumbers).mockResolvedValue({ ...ORIGINAL_GAME_NUMBERS, 'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': 220 });
     // Restore default engine mock for each test (clearAllMocks only clears call history)
     vi.mocked(resolveBossRoundEngine).mockReturnValue(defaultEngineResult);
     vi.mocked(broadcastBossDefeatActivity).mockResolvedValue(undefined);
@@ -265,6 +270,10 @@ describe('bossEncounterService', () => {
 
       expect(result.playerId).toBe('p1');
       expect(result.status).toBe('alive');
+      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), 'p1', 220);
+      expect(mockPrisma.bossParticipant.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ playerId: 'p1', turnsCommitted: 220 }),
+      });
     });
 
     it('updates autoSignUp if player already signed up for this round', async () => {
@@ -810,6 +819,7 @@ describe('bossEncounterService', () => {
           encounterId: 'enc-1',
           playerId: 'p1',
           roundNumber: 2,
+          turnsCommitted: 220,
           currentHp: 80,
           currentStamina: 90,
           currentMana: 50,
@@ -817,6 +827,10 @@ describe('bossEncounterService', () => {
           status: 'alive',
         }),
       });
+      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), 'p1', 220);
+      // The numbers are read before the round changes anything
+      expect(vi.mocked(getGameNumbers).mock.invocationCallOrder[0])
+        .toBeLessThan(mockPrisma.bossEncounter.update.mock.invocationCallOrder[0]!);
     });
 
     it('skips auto-signup for dead players', async () => {
@@ -858,7 +872,6 @@ describe('bossEncounterService', () => {
 
     it('silently skips auto-signup when player has insufficient turns', async () => {
       const { AppError } = await import('../middleware/errorHandler.js');
-      const { spendPlayerTurnsTx } = await import('./turnBankService.js');
       vi.mocked(spendPlayerTurnsTx).mockRejectedValueOnce(
         new AppError(400, 'Insufficient turns', 'INSUFFICIENT_TURNS'),
       );
@@ -877,7 +890,6 @@ describe('bossEncounterService', () => {
     });
 
     it('logs unexpected errors in boss auto-signup', async () => {
-      const { spendPlayerTurnsTx } = await import('./turnBankService.js');
       vi.mocked(spendPlayerTurnsTx).mockRejectedValueOnce(new Error('DB connection lost'));
 
       const signups = [makeParticipantRow({ autoSignUp: true })];

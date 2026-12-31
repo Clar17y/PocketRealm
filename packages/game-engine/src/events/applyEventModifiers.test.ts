@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyMobEventModifiers,
+  computeEventTurnCost,
 } from './applyEventModifiers';
 import type { ActiveZoneModifiers, MobTemplate } from '@pocketrealm/shared';
 
@@ -104,6 +105,20 @@ describe('applyMobEventModifiers', () => {
     };
     applyMobEventModifiers(baseMob, mods);
     expect(baseMob.hp).toBe(100);
+  });
+});
+
+describe('computeEventTurnCost', () => {
+  it.each([
+    [30, 1, 30],
+    [30, 1.5, 30],
+    [30, 0.5, 60],
+    [30, 0.7, 43],
+    [12, 1.5, 12],
+    [12, 0.7, 18],
+    [1, 0.1, 10],
+  ])('turns a cost of %i with a yield of %s into %i', (baseTurnCost, yieldMultiplier, expected) => {
+    expect(computeEventTurnCost(baseTurnCost, yieldMultiplier)).toBe(expected);
   });
 });
 

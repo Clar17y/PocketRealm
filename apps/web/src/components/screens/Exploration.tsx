@@ -20,6 +20,7 @@ import { TurnPlayback } from '@/components/playback/TurnPlayback';
 import { PlaybackSurface } from '@/components/playback/PlaybackSurface';
 import type { ActivityLogEntry, BestiarySkipEntry } from '@/app/game/gameController.types';
 import type { CombatLogPrefetch } from '@/hooks/useCombatLogPrefetch';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { ScreenContainer } from '../common/ScreenContainer';
 import { NPC_DIALOGUE_CONSTANTS } from '@pocketrealm/shared/constants/gameConstants';
 import { getNpcLine } from '@pocketrealm/shared/constants/npcDialogue';
@@ -114,6 +115,7 @@ export function Exploration({ currentZone, explorationProgress, trackableMobFami
   const [selectedTrackingFamilyId, setSelectedTrackingFamilyId] = useState<string | null>(null);
   const [selectedProspectingResourceNodeId, setSelectedProspectingResourceNodeId] = useState<string | null>(null);
   const [trackingInfoOpen, setTrackingInfoOpen] = useState(false);
+  const gameNumbers = useGameNumbers();
 
   const unlockedTierNumbers = getUnlockedTiers(
     explorationProgress?.percent ?? 0,
@@ -158,17 +160,19 @@ export function Exploration({ currentZone, explorationProgress, trackableMobFami
     const prospectingResourceMultiplier = activeProspectingResourceNodeId
       ? RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER
       : 1;
-    const expectedAmbushes = turns * EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN * trackedResultRateMultiplier;
+    const expectedAmbushes = turns
+      * gameNumbers['EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN']
+      * trackedResultRateMultiplier;
     const expectedSites = turns
-      * EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN
+      * gameNumbers['EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN']
       * trackedResultRateMultiplier
       * prospectingSiteMultiplier;
     const expectedResources = turns
-      * EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE
+      * gameNumbers['EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE']
       * prospectingResourceMultiplier;
     // Cumulative probability of at least one hidden cache: 1 - (1 - p)^n
     const hiddenCacheChance = Math.min(
-      Math.round((1 - Math.pow(1 - EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE, turns)) * 100),
+      Math.round((1 - Math.pow(1 - gameNumbers['EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE'], turns)) * 100),
       99
     );
     return { expectedAmbushes, expectedSites, expectedResources, hiddenCacheChance };

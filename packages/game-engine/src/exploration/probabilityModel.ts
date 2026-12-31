@@ -1,4 +1,4 @@
-import { EXPLORATION_CONSTANTS, WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
+import { EXPLORATION_CONSTANTS, WORLD_EVENT_CONSTANTS, type GameNumbers } from '@pocketrealm/shared';
 
 export type ExplorationOutcomeType =
   | 'ambush'
@@ -28,34 +28,26 @@ export interface ExplorationRateOptions {
   spawnRateMultiplier?: number;
   encounterSiteRateMultiplier?: number;
   resourceNodeRateMultiplier?: number;
-  hiddenCacheChanceOverride?: number | null;
+  hiddenCacheRateMultiplier?: number;
 }
 
-interface NormalizedExplorationRateOptions {
-  spawnRateMultiplier: number;
-  encounterSiteRateMultiplier: number;
-  resourceNodeRateMultiplier: number;
-  hiddenCacheChanceOverride: number | null;
-}
-
-function normalizeExplorationRateOptions(
-  rateOptionsOrSpawnMultiplier: number | ExplorationRateOptions = 1,
-  legacyHiddenCacheChanceOverride: number | null = null,
-): NormalizedExplorationRateOptions {
-  if (typeof rateOptionsOrSpawnMultiplier === 'number') {
-    return {
-      spawnRateMultiplier: rateOptionsOrSpawnMultiplier,
-      encounterSiteRateMultiplier: 1,
-      resourceNodeRateMultiplier: 1,
-      hiddenCacheChanceOverride: legacyHiddenCacheChanceOverride,
-    };
-  }
-
+/** Chances per turn from the shared table, with the multipliers of this trip. */
+function getExplorationRates(
+  numbers: GameNumbers,
+  {
+    spawnRateMultiplier = 1,
+    encounterSiteRateMultiplier = 1,
+    resourceNodeRateMultiplier = 1,
+    hiddenCacheRateMultiplier = 1,
+  }: ExplorationRateOptions,
+) {
   return {
-    spawnRateMultiplier: rateOptionsOrSpawnMultiplier.spawnRateMultiplier ?? 1,
-    encounterSiteRateMultiplier: rateOptionsOrSpawnMultiplier.encounterSiteRateMultiplier ?? 1,
-    resourceNodeRateMultiplier: rateOptionsOrSpawnMultiplier.resourceNodeRateMultiplier ?? 1,
-    hiddenCacheChanceOverride: rateOptionsOrSpawnMultiplier.hiddenCacheChanceOverride ?? null,
+    ambush: numbers['EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN'] * spawnRateMultiplier,
+    encounterSite: numbers['EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN']
+      * spawnRateMultiplier
+      * encounterSiteRateMultiplier,
+    resourceNode: numbers['EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE'] * resourceNodeRateMultiplier,
+    hiddenCache: numbers['EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE'] * hiddenCacheRateMultiplier,
   };
 }
 
@@ -78,40 +70,22 @@ export function cumulativeProbability(perTurnChance: number, turns: number): num
  */
 export function estimateExploration(
   turns: number,
+  numbers: GameNumbers,
   zoneExitChance: number | null = null,
-  rateOptionsOrSpawnMultiplier: number | ExplorationRateOptions = 1,
-  hiddenCacheChanceOverride: number | null = null,
+  rateOptions: ExplorationRateOptions = {},
 ): ExplorationEstimate {
-  const rateOptions = normalizeExplorationRateOptions(
-    rateOptionsOrSpawnMultiplier,
-    hiddenCacheChanceOverride,
-  );
-  const ambushRate = EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN * rateOptions.spawnRateMultiplier;
-  const siteRate = EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN
-    * rateOptions.spawnRateMultiplier
-    * rateOptions.encounterSiteRateMultiplier;
-  const resourceNodeRate = EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE
-    * rateOptions.resourceNodeRateMultiplier;
-  const hiddenCacheChance = rateOptions.hiddenCacheChanceOverride != null
-    ? rateOptions.hiddenCacheChanceOverride
-    : EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE;
+  const rates = getExplorationRates(numbers, rateOptions);
   return {
     turns,
-    ambushChance: cumulativeProbability(ambushRate, turns),
-    encounterSiteChance: cumulativeProbability(siteRate, turns),
-    resourceNodeChance: cumulativeProbability(
-      resourceNodeRate,
-      turns
-    ),
-    hiddenCacheChance: cumulativeProbability(
-      hiddenCacheChance,
-      turns
-    ),
+    ambushChance: cumulativeProbability(rates.ambush, turns),
+    encounterSiteChance: cumulativeProbability(rates.encounterSite, turns),
+    resourceNodeChance: cumulativeProbability(rates.resourceNode, turns),
+    hiddenCacheChance: cumulativeProbability(rates.hiddenCache, turns),
     zoneExitChance: zoneExitChance != null && zoneExitChance > 0
       ? cumulativeProbability(zoneExitChance, turns)
       : 0,
-    expectedAmbushes: turns * ambushRate,
-    expectedEncounterSites: turns * siteRate,
+    expectedAmbushes: turns * rates.ambush,
+    expectedEncounterSites: turns * rates.encounterSite,
   };
 }
 
@@ -121,41 +95,29 @@ export function estimateExploration(
  */
 export function simulateExploration(
   turns: number,
+  numbers: GameNumbers,
   zoneExitChance: number | null = null,
-  rateOptionsOrSpawnMultiplier: number | ExplorationRateOptions = 1,
-  hiddenCacheChanceOverride: number | null = null,
+  rateOptions: ExplorationRateOptions = {},
 ): ExplorationOutcome[] {
   const outcomes: ExplorationOutcome[] = [];
   let canDiscoverZoneExit = zoneExitChance != null && zoneExitChance > 0;
   let canDiscoverEvent = true;
-  const rateOptions = normalizeExplorationRateOptions(
-    rateOptionsOrSpawnMultiplier,
-    hiddenCacheChanceOverride,
-  );
-  const ambushChance = EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN * rateOptions.spawnRateMultiplier;
-  const siteChance = EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN
-    * rateOptions.spawnRateMultiplier
-    * rateOptions.encounterSiteRateMultiplier;
-  const resourceNodeChance = EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE
-    * rateOptions.resourceNodeRateMultiplier;
-  const hiddenCacheChance = rateOptions.hiddenCacheChanceOverride != null
-    ? rateOptions.hiddenCacheChanceOverride
-    : EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE;
+  const rates = getExplorationRates(numbers, rateOptions);
 
   for (let t = 1; t <= turns; t++) {
-    if (Math.random() < ambushChance) {
+    if (Math.random() < rates.ambush) {
       outcomes.push({ type: 'ambush', turnOccurred: t });
     }
 
-    if (Math.random() < siteChance) {
+    if (Math.random() < rates.encounterSite) {
       outcomes.push({ type: 'encounter_site', turnOccurred: t });
     }
 
-    if (Math.random() < resourceNodeChance) {
+    if (Math.random() < rates.resourceNode) {
       outcomes.push({ type: 'resource_node', turnOccurred: t });
     }
 
-    if (Math.random() < hiddenCacheChance) {
+    if (Math.random() < rates.hiddenCache) {
       outcomes.push({ type: 'hidden_cache', turnOccurred: t });
     }
 

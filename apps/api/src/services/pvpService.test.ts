@@ -11,6 +11,7 @@ vi.mock('./equipmentService', () => ({
     critChance: 0.05, critDamage: 1.5, speed: 5,
   }),
 }));
+vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 vi.mock('./turnBankService', () => ({
   spendPlayerTurnsTx: vi.fn().mockResolvedValue(undefined),
 }));
@@ -107,9 +108,10 @@ import { setAllResources } from './resourceService';
 import { runTemplateCombat } from '@pocketrealm/game-engine';
 import { calculateEloChange } from './eloService';
 import { degradeEquippedDurability } from './durabilityService';
+import { getGameNumbers } from './gameNumbersService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { trackAchievements } from '../utils/routeHelpers.js';
-import { PVP_CONSTANTS, FLEE_CONSTANTS, QUERY_LIMITS } from '@pocketrealm/shared';
+import { ORIGINAL_GAME_NUMBERS, PVP_CONSTANTS, FLEE_CONSTANTS, QUERY_LIMITS } from '@pocketrealm/shared';
 import {
   getOrCreateRating,
   getLadder,
@@ -179,6 +181,13 @@ function setupChallengeMocks(overrides?: {
 describe('pvpService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getGameNumbers).mockResolvedValue({
+      ...ORIGINAL_GAME_NUMBERS,
+      'PVP_CONSTANTS.SCOUT_TURN_COST': 130,
+      'PVP_CONSTANTS.CHALLENGE_TURN_COST': 510,
+      'PVP_CONSTANTS.REVENGE_TURN_COST': 270,
+      'PVP_CONSTANTS.K_FACTOR': 40,
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -422,7 +431,7 @@ describe('pvpService', () => {
       });
     });
 
-    it('spends SCOUT_TURN_COST turns after validation', async () => {
+    it('spends the shared cost after validation', async () => {
       mockPrisma.player.findUnique
         .mockResolvedValueOnce({ currentZone: { zoneType: 'town' } })
         .mockResolvedValueOnce({ characterLevel: 12, attributes: {} })
@@ -434,9 +443,7 @@ describe('pvpService', () => {
 
       await scoutOpponent('p1', 'p2');
 
-      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(
-        expect.anything(), 'p1', PVP_CONSTANTS.SCOUT_TURN_COST,
-      );
+      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), 'p1', 130);
     });
 
     it('detects ranged attack style from main hand weapon', async () => {
@@ -706,11 +713,9 @@ describe('pvpService', () => {
       const result = await challenge('p1', 'Attacker', 'p2');
 
       expect(result.isRevenge).toBe(true);
-      expect(result.turnsSpent).toBe(PVP_CONSTANTS.REVENGE_TURN_COST);
+      expect(result.turnsSpent).toBe(270);
       // spendPlayerTurnsTx called with revenge cost
-      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(
-        expect.anything(), 'p1', PVP_CONSTANTS.REVENGE_TURN_COST, expect.any(Date),
-      );
+      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), 'p1', 270, expect.any(Date));
     });
 
     it('uses normal turn cost when not revenge', async () => {
@@ -719,7 +724,17 @@ describe('pvpService', () => {
       const result = await challenge('p1', 'Attacker', 'p2');
 
       expect(result.isRevenge).toBe(false);
-      expect(result.turnsSpent).toBe(PVP_CONSTANTS.CHALLENGE_TURN_COST);
+      expect(result.turnsSpent).toBe(510);
+      expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), 'p1', 510, expect.any(Date));
+      expect(mockPrisma.pvpMatch.create).toHaveBeenCalledWith({ data: expect.objectContaining({ turnsSpent: 510 }) });
+    });
+
+    it('moves the ratings with the shared K-factor', async () => {
+      setupChallengeMocks({ attackerRating: 1010, defenderRating: 1020 });
+
+      await challenge('p1', 'Attacker', 'p2');
+
+      expect(vi.mocked(calculateEloChange).mock.calls).toEqual([[1010, 1020, 40, 1]]);
     });
 
     it('handles draw outcome correctly', async () => {

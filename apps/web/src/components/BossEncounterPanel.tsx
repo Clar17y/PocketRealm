@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { useSilentRefresh } from '@/hooks/useSilentRefresh';
 import { RefreshingIndicator } from '@/components/common/RefreshingIndicator';
 import { Shield } from 'lucide-react';
-import { WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
 import { formatCombatEffectDescription, formatRounds } from '@pocketrealm/shared/constants/combatEffectNames';
 import { PixelCard } from '@/components/PixelCard';
 import { PixelButton } from '@/components/PixelButton';
@@ -68,6 +68,7 @@ export function BossEncounterPanel({ encounterId, playerId, refreshSignal, onClo
   // Active template state
   const [activeTemplateName, setActiveTemplateName] = useState<string | null>(null);
   const [activeTemplateActionCount, setActiveTemplateActionCount] = useState(0);
+  const { 'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': signupCost } = useGameNumbers();
 
   const refresh = useCallback(async (silent = false) => {
     const requestId = nextRefreshRequestIdRef.current + 1;
@@ -446,7 +447,7 @@ export function BossEncounterPanel({ encounterId, playerId, refreshSignal, onClo
             </label>
           </div>
           <PixelButton onClick={handleSignup} disabled={signing} size="sm">
-            {signing ? 'Signing up...' : `Sign Up (${WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST} turns)`}
+            {signing ? 'Signing up...' : `Sign Up (${signupCost} turns)`}
           </PixelButton>
           {signupError && (
             <p className="text-xs" style={{ color: 'var(--rpg-red)' }}>{signupError}</p>

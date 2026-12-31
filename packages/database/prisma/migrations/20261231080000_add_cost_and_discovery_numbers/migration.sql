@@ -1,0 +1,30 @@
+-- What a trip finds, what actions cost, and how far an Arena fight moves the rating.
+INSERT INTO "game_numbers" ("key", "value", "lowest", "highest", "whole", "note")
+VALUES
+  ('EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN', 0.005, 0, 0.02, false,
+    'Chance of an ambush on each turn of exploring'),
+  ('EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN', 0.0015, 0, 0.01, false,
+    'Chance of an encounter site on each turn of exploring'),
+  ('EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE', 0.0005, 0, 0.01, false,
+    'Chance of a resource node on each turn of exploring'),
+  ('EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE', 0.0002, 0, 0.01, false,
+    'Chance of a hidden cache on each turn of exploring'),
+  ('COMBAT_CONSTANTS.ENCOUNTER_TURN_COST', 50, 1, 1000, true,
+    'Turns for each monster in a fight or in a room of an encounter site'),
+  ('GATHERING_CONSTANTS.BASE_TURN_COST', 30, 1, 1000, true,
+    'Turns for each action of gathering, before events'),
+  ('WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST', 200, 1, 10000, true,
+    'Turns for one round against a world boss'),
+  ('EXPEDITION_CONSTANTS.SIGNUP_TURN_COST', 300, 1, 10000, true,
+    'Turns that each member pays for signing up to an expedition'),
+  ('SPAR_CONSTANTS.TURN_COST', 200, 1, 10000, true,
+    'Turns for sparring with a friend'),
+  ('PVP_CONSTANTS.SCOUT_TURN_COST', 100, 1, 10000, true,
+    'Turns for scouting an opponent in the Arena'),
+  ('PVP_CONSTANTS.CHALLENGE_TURN_COST', 500, 1, 10000, true,
+    'Turns for a fight in the Arena'),
+  ('PVP_CONSTANTS.REVENGE_TURN_COST', 250, 1, 10000, true,
+    'Turns for a fight in the Arena against somebody who attacked the player in the last days'),
+  ('PVP_CONSTANTS.K_FACTOR', 32, 0, 100, true,
+    'The most points that one fight in the Arena can move a rating')
+ON CONFLICT ("key") DO NOTHING;

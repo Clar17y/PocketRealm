@@ -251,7 +251,7 @@ export async function signUpForExpedition(
   });
 
   const member = await prisma.$transaction(async (tx) => {
-    await spendPlayerTurnsTx(tx, playerId, EXPEDITION_CONSTANTS.SIGNUP_TURN_COST);
+    await spendPlayerTurnsTx(tx, playerId, gameNumbers['EXPEDITION_CONSTANTS.SIGNUP_TURN_COST']);
 
     return tx.guildExpeditionMember.create({
       data: {

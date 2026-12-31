@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EXPLORATION_CONSTANTS } from '@pocketrealm/shared';
+import { EXPLORATION_CONSTANTS, ORIGINAL_GAME_NUMBERS, type GameNumbers } from '@pocketrealm/shared';
 import {
   cumulativeProbability,
   estimateExploration,
@@ -7,6 +7,14 @@ import {
   simulateTravelAmbushes,
   validateExplorationTurns,
 } from './probabilityModel';
+
+const CHANGED_NUMBERS: GameNumbers = {
+  ...ORIGINAL_GAME_NUMBERS,
+  'EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN': 0.02,
+  'EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN': 0.01,
+  'EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE': 0.008,
+  'EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE': 0.006,
+};
 
 describe('cumulativeProbability', () => {
   it('returns 0 when turns is 0', () => {
@@ -41,7 +49,7 @@ describe('cumulativeProbability', () => {
 
 describe('estimateExploration', () => {
   it('returns correct structure', () => {
-    const est = estimateExploration(100);
+    const est = estimateExploration(100, ORIGINAL_GAME_NUMBERS);
     expect(est).toHaveProperty('turns', 100);
     expect(est).toHaveProperty('ambushChance');
     expect(est).toHaveProperty('encounterSiteChance');
@@ -52,49 +60,42 @@ describe('estimateExploration', () => {
     expect(est).toHaveProperty('expectedEncounterSites');
   });
 
-  it('calculates cumulative probabilities using constants', () => {
-    const est = estimateExploration(100);
-    expect(est.ambushChance).toBeCloseTo(
-      cumulativeProbability(EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN, 100)
-    );
-  });
-
-  it('calculates expected values as turns * per-turn chance', () => {
-    const est = estimateExploration(200);
-    expect(est.expectedAmbushes).toBeCloseTo(
-      200 * EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN
-    );
+  it.each([
+    [ORIGINAL_GAME_NUMBERS, 0.005, 0.0015, 0.0005, 0.0002],
+    [CHANGED_NUMBERS, 0.02, 0.01, 0.008, 0.006],
+  ])('calculates all chances from the given numbers', (numbers, ambush, site, node, cache) => {
+    const est = estimateExploration(200, numbers);
+    expect(est.ambushChance).toBeCloseTo(cumulativeProbability(ambush, 200), 10);
+    expect(est.encounterSiteChance).toBeCloseTo(cumulativeProbability(site, 200), 10);
+    expect(est.resourceNodeChance).toBeCloseTo(cumulativeProbability(node, 200), 10);
+    expect(est.hiddenCacheChance).toBeCloseTo(cumulativeProbability(cache, 200), 10);
+    expect(est.expectedAmbushes).toBeCloseTo(200 * ambush, 10);
+    expect(est.expectedEncounterSites).toBeCloseTo(200 * site, 10);
   });
 
   it('returns 0 zone exit chance when no zone exit chance provided', () => {
-    const est = estimateExploration(100);
+    const est = estimateExploration(100, ORIGINAL_GAME_NUMBERS);
     expect(est.zoneExitChance).toBe(0);
   });
 
   it('returns 0 zone exit chance when null', () => {
-    const est = estimateExploration(100, null);
+    const est = estimateExploration(100, ORIGINAL_GAME_NUMBERS, null);
     expect(est.zoneExitChance).toBe(0);
   });
 
   it('calculates zone exit chance when provided', () => {
-    const est = estimateExploration(100, 0.01);
+    const est = estimateExploration(100, ORIGINAL_GAME_NUMBERS, 0.01);
     expect(est.zoneExitChance).toBeCloseTo(cumulativeProbability(0.01, 100));
   });
 
-  it('uses champion-adjusted hidden cache chance when provided', () => {
-    const est = estimateExploration(
-      100,
-      null,
-      1,
-      EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE * 2,
-    );
-    expect(est.hiddenCacheChance).toBeCloseTo(
-      cumulativeProbability(EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE * 2, 100),
-    );
+  it('multiplies the hidden cache chance for a champion', () => {
+    const est = estimateExploration(100, CHANGED_NUMBERS, null, { hiddenCacheRateMultiplier: 1.1 });
+    expect(est.hiddenCacheChance).toBeCloseTo(cumulativeProbability(0.0066, 100), 10);
+    expect(est.resourceNodeChance).toBeCloseTo(cumulativeProbability(0.008, 100), 10);
   });
 
   it('supports separate rate multipliers for prospecting', () => {
-    const est = estimateExploration(1000, null, {
+    const est = estimateExploration(1000, ORIGINAL_GAME_NUMBERS, null, {
       spawnRateMultiplier: 1,
       encounterSiteRateMultiplier: 1 / 3,
       resourceNodeRateMultiplier: 3,
@@ -105,8 +106,8 @@ describe('estimateExploration', () => {
     expect(est.resourceNodeChance).toBeCloseTo(cumulativeProbability(0.0015, 1000));
   });
 
-  it('keeps the legacy scalar multiplier behavior for ambushes and sites only', () => {
-    const est = estimateExploration(1000, null, 0.75);
+  it('applies the spawn rate multiplier to ambushes and sites only', () => {
+    const est = estimateExploration(1000, ORIGINAL_GAME_NUMBERS, null, { spawnRateMultiplier: 0.75 });
 
     expect(est.expectedAmbushes).toBeCloseTo(3.75);
     expect(est.expectedEncounterSites).toBeCloseTo(1.125);
@@ -119,8 +120,25 @@ describe('simulateExploration', () => {
 
   it('returns empty array with deterministic no-trigger rolls', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
-    const outcomes = simulateExploration(5);
+    const outcomes = simulateExploration(5, ORIGINAL_GAME_NUMBERS);
     expect(outcomes).toEqual([]);
+  });
+
+  it.each([
+    [ORIGINAL_GAME_NUMBERS, [0.004, 0.0014, 0.0004, 0.0001], [0.005, 0.0015, 0.0005, 0.0002]],
+    [CHANGED_NUMBERS, [0.019, 0.009, 0.007, 0.005], [0.02, 0.01, 0.008, 0.006]],
+  ])('compares each roll with the given numbers', (numbers, hits, misses) => {
+    const random = vi.spyOn(Math, 'random');
+    for (const roll of [...hits, 0.999, ...misses]) random.mockReturnValueOnce(roll);
+    random.mockReturnValue(0.999);
+
+    // One roll each for ambush, site, node, cache and event in every turn
+    expect(simulateExploration(2, numbers)).toEqual([
+      { type: 'ambush', turnOccurred: 1 },
+      { type: 'encounter_site', turnOccurred: 1 },
+      { type: 'resource_node', turnOccurred: 1 },
+      { type: 'hidden_cache', turnOccurred: 1 },
+    ]);
   });
 
   it('detects ambush when roll is below threshold', () => {
@@ -128,27 +146,30 @@ describe('simulateExploration', () => {
     vi.spyOn(Math, 'random')
       .mockReturnValueOnce(0.001) // ambush triggers (< 0.005)
       .mockReturnValue(0.999);    // everything else fails
-    const outcomes = simulateExploration(1);
+    const outcomes = simulateExploration(1, ORIGINAL_GAME_NUMBERS);
     expect(outcomes.some(o => o.type === 'ambush')).toBe(true);
   });
 
   it('discovers zone exit at most once', () => {
     vi.spyOn(Math, 'random')
       .mockReturnValue(0.0001); // everything triggers
-    const outcomes = simulateExploration(5, 0.5);
+    const outcomes = simulateExploration(5, ORIGINAL_GAME_NUMBERS, 0.5);
     const zoneExits = outcomes.filter(o => o.type === 'zone_exit');
     expect(zoneExits.length).toBe(1);
   });
 
-  it('uses champion-adjusted hidden cache chance when provided', () => {
-    vi.spyOn(Math, 'random')
-      .mockReturnValueOnce(0.9)
-      .mockReturnValueOnce(0.9)
-      .mockReturnValueOnce(0.9)
-      .mockReturnValueOnce(0.4)
-      .mockReturnValue(0.9);
-    const outcomes = simulateExploration(1, null, 1, 0.5);
-    expect(outcomes.some((o) => o.type === 'hidden_cache')).toBe(true);
+  it('multiplies the hidden cache chance for a champion', () => {
+    const rollCache = (hiddenCacheRateMultiplier: number) => {
+      vi.spyOn(Math, 'random')
+        .mockReturnValueOnce(0.9)
+        .mockReturnValueOnce(0.9)
+        .mockReturnValueOnce(0.9)
+        .mockReturnValueOnce(0.0065)
+        .mockReturnValue(0.9);
+      return simulateExploration(1, CHANGED_NUMBERS, null, { hiddenCacheRateMultiplier });
+    };
+    expect(rollCache(1)).toEqual([]);
+    expect(rollCache(1.1)).toEqual([{ type: 'hidden_cache', turnOccurred: 1 }]);
   });
 
   it('uses separate rate multipliers for resource node checks', () => {
@@ -158,7 +179,7 @@ describe('simulateExploration', () => {
       .mockReturnValueOnce(0.001) // resource node: hit with 3x multiplier
       .mockReturnValue(0.9);
 
-    const outcomes = simulateExploration(1, null, {
+    const outcomes = simulateExploration(1, ORIGINAL_GAME_NUMBERS, null, {
       spawnRateMultiplier: 1,
       encounterSiteRateMultiplier: 1,
       resourceNodeRateMultiplier: 3,
@@ -169,7 +190,7 @@ describe('simulateExploration', () => {
 
   it('results are sorted by turnOccurred', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.0001);
-    const outcomes = simulateExploration(3, 0.5);
+    const outcomes = simulateExploration(3, ORIGINAL_GAME_NUMBERS, 0.5);
     for (let i = 1; i < outcomes.length; i++) {
       expect(outcomes[i].turnOccurred).toBeGreaterThanOrEqual(outcomes[i - 1].turnOccurred);
     }
@@ -214,7 +235,7 @@ describe('simulateExploration with spawnRateMultiplier', () => {
     vi.spyOn(Math, 'random')
       .mockReturnValueOnce(0.008) // ambush check -> hit (0.008 < 0.01)
       .mockReturnValue(0.999);    // everything else -> miss
-    const outcomes = simulateExploration(1, null, 2.0);
+    const outcomes = simulateExploration(1, ORIGINAL_GAME_NUMBERS, null, { spawnRateMultiplier: 2 });
     expect(outcomes.some(o => o.type === 'ambush')).toBe(true);
   });
 
@@ -223,7 +244,7 @@ describe('simulateExploration with spawnRateMultiplier', () => {
     vi.spyOn(Math, 'random')
       .mockReturnValueOnce(0.008) // ambush: 0.008 > 0.005 -> miss
       .mockReturnValue(0.999);
-    const outcomes = simulateExploration(1, null, 1.0);
+    const outcomes = simulateExploration(1, ORIGINAL_GAME_NUMBERS, null, { spawnRateMultiplier: 1 });
     expect(outcomes.some(o => o.type === 'ambush')).toBe(false);
   });
 
@@ -231,22 +252,22 @@ describe('simulateExploration with spawnRateMultiplier', () => {
     vi.spyOn(Math, 'random')
       .mockReturnValueOnce(0.008)
       .mockReturnValue(0.999);
-    const outcomes = simulateExploration(1);
+    const outcomes = simulateExploration(1, ORIGINAL_GAME_NUMBERS);
     expect(outcomes.some(o => o.type === 'ambush')).toBe(false);
   });
 });
 
 describe('estimateExploration with spawnRateMultiplier', () => {
   it('scales ambush and encounter site expectations', () => {
-    const base = estimateExploration(100);
-    const boosted = estimateExploration(100, null, 1.5);
+    const base = estimateExploration(100, ORIGINAL_GAME_NUMBERS);
+    const boosted = estimateExploration(100, ORIGINAL_GAME_NUMBERS, null, { spawnRateMultiplier: 1.5 });
     expect(boosted.expectedAmbushes).toBeCloseTo(base.expectedAmbushes * 1.5);
     expect(boosted.expectedEncounterSites).toBeCloseTo(base.expectedEncounterSites * 1.5);
   });
 
   it('does not scale resource, cache, or zone exit chances', () => {
-    const base = estimateExploration(100, 0.01);
-    const boosted = estimateExploration(100, 0.01, 2.0);
+    const base = estimateExploration(100, ORIGINAL_GAME_NUMBERS, 0.01);
+    const boosted = estimateExploration(100, ORIGINAL_GAME_NUMBERS, 0.01, { spawnRateMultiplier: 2 });
     expect(boosted.resourceNodeChance).toBeCloseTo(base.resourceNodeChance);
     expect(boosted.hiddenCacheChance).toBeCloseTo(base.hiddenCacheChance);
     expect(boosted.zoneExitChance).toBeCloseTo(base.zoneExitChance);

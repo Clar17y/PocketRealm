@@ -20,6 +20,7 @@ import type { ActivityLogEntry } from '@/app/game/gameController.types';
 import type { EventModifierBadge } from '@/lib/api';
 import { ItemIcon } from '@/components/common/ItemIcon';
 import { NpcDialogueBanner } from '@/components/common/NpcDialogueBanner';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { useNpcDialogue } from '@/hooks/useNpcDialogue';
 import type { NpcKey } from '@pocketrealm/shared/constants/npcDialogue';
 import { ScreenContainer } from '../common/ScreenContainer';
@@ -120,20 +121,21 @@ export function Gathering({
   showNpcDialogue = true,
 }: GatheringProps) {
   const { dialogueEvent } = useNpcDialogue();
+  const { 'GATHERING_CONSTANTS.BASE_TURN_COST': baseTurnCost } = useGameNumbers();
   const npcKey = skillType ? GATHERING_NPC_MAP[skillType] : undefined;
 
   const getEventYieldMultiplier = (node: ResourceNode) =>
     computeResourceYieldMultiplier(node.eventModifiers ?? []);
 
   const getEventTurnCostPerAction = (node: ResourceNode) =>
-    computeEventTurnCost(getEventYieldMultiplier(node));
+    computeEventTurnCost(baseTurnCost, getEventYieldMultiplier(node));
 
   const getNodeTurnsToDeplete = (node: ResourceNode) => {
     const levelsAbove = Math.max(0, skillLevel - node.levelRequired);
     const yieldMultiplier = 1 + levelsAbove * GATHERING_CONSTANTS.YIELD_MULTIPLIER_PER_LEVEL;
     const baseYield = Math.max(node.baseYield, GATHERING_CONSTANTS.BASE_YIELD);
     const yieldPerAction = Math.floor(baseYield * yieldMultiplier);
-    if (yieldPerAction <= 0) return inflateCost(GATHERING_CONSTANTS.BASE_TURN_COST, guildTaxRate);
+    if (yieldPerAction <= 0) return inflateCost(baseTurnCost, guildTaxRate);
     const turnCost = getEventTurnCostPerAction(node);
     const baseTurns = Math.ceil(node.remainingCapacity / yieldPerAction) * turnCost;
     return inflateCost(baseTurns, guildTaxRate);
@@ -170,14 +172,14 @@ export function Gathering({
     }
   }, [nodes, selectedNode]);
 
-  // Reset turn investment when a different node is selected
+  // Reset turn investment when a different node is selected or the cost of an action changes
   useEffect(() => {
     if (!selectedNode) return;
     const ttd = getNodeTurnsToDeplete(selectedNode);
     const minTurns = getNodeMinTurns(selectedNode);
     setTurnInvestment([Math.max(minTurns, Math.min(ttd, availableTurns))]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNode?.id]);
+  }, [selectedNode?.id, baseTurnCost]);
 
   const calculateYield = (node: ResourceNode, turns: number) => {
     // Match backend formula exactly: linear +10% per level above requirement
@@ -208,7 +210,7 @@ export function Gathering({
 
   // Percentage-based presets for selected node
   const turnsToDeplete = selectedNode ? getNodeTurnsToDeplete(selectedNode) : 0;
-  const sliderMin = selectedNode ? getNodeMinTurns(selectedNode) : GATHERING_CONSTANTS.BASE_TURN_COST;
+  const sliderMin = selectedNode ? getNodeMinTurns(selectedNode) : baseTurnCost;
   const sliderMax = turnsToDeplete > 0
     ? Math.max(sliderMin, Math.min(turnsToDeplete, availableTurns))
     : Math.min(1000, availableTurns);
@@ -394,7 +396,7 @@ export function Gathering({
               onValueChange={setTurnInvestment}
               min={sliderMin}
               max={sliderMax}
-              step={selectedNode ? getEventTurnCostPerAction(selectedNode) : GATHERING_CONSTANTS.BASE_TURN_COST}
+              step={selectedNode ? getEventTurnCostPerAction(selectedNode) : baseTurnCost}
               className="w-full"
             />
 
