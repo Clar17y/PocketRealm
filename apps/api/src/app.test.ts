@@ -23,3 +23,19 @@ describe('createApp request IDs', () => {
     expect(res.headers['x-request-id']).toBe(requestId);
   });
 });
+
+describe('createApp rate limits behind the two proxies of Render', () => {
+  it('counts visitors, not proxies or made-up addresses', async () => {
+    const app = buildApp();
+    const remaining = async (forwardedFor: string) => {
+      const res = await request(app).get('/api/v1/turns').set('x-forwarded-for', forwardedFor);
+      return Number(res.headers['ratelimit-remaining']);
+    };
+
+    const first = await remaining('203.0.113.7, 198.51.100.1');
+
+    expect(await remaining('203.0.113.7, 198.51.100.2')).toBe(first - 1);
+    expect(await remaining('192.0.2.1, 203.0.113.7, 198.51.100.1')).toBe(first - 2);
+    expect(await remaining('203.0.113.8, 198.51.100.1')).toBe(first);
+  });
+});

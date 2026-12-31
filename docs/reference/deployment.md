@@ -16,6 +16,7 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 - Start: `npm run start:api`
 - Health check path: `/health/live` (see [Health Check Endpoints](#health-check-endpoints))
 - Background timers: none fixed-cadence. Boss and expedition rounds resolve via an in-process `setTimeout` registry keyed by `nextRoundAt`, rehydrated from DB on boot. Run exactly one API worker while `ROUND_TIMER_WORKER_MODE=single`. Other maintenance work is activity-triggered or lazy-on-touch. See `docs/superpowers/specs/2026-04-11-event-driven-scheduling-design.md`.
+- Rate limits count visitors by the second address from the end of `X-Forwarded-For` (`trust proxy` in `apps/api/src/app.ts`), because Render puts two proxies in front of a paid service. Its free plan has three.
 - Metrics logger (60 s, in-memory only; does not touch Postgres)
 
 ### Other Backends (Render)
@@ -328,55 +329,39 @@ If the liveness check fails or reports an old version, halt and start the rollba
 
 ## Backup Verification & Restore
 
-Neon provides point-in-time recovery (PITR) as part of every paid plan. PocketRealm's Neon project uses the **7-day PITR retention window** on the Launch tier (upgrade to 30-day before launch if the user base warrants it).
+The game lives in the Neon project `PocketRealm-Frankfurt`, on the branch `production`. The [other backends](#other-backends-render) play on the same database, so a restore sets all of them back.
 
 ### What Neon gives us
 
-- **Continuous WAL archiving** — every write is captured; you can restore to any second within the retention window.
-- **Automatic daily snapshots** at 00:00 UTC — visible in the Neon console under **Branches → main → History**.
-- **Zero-config** — no cron, no S3 bucket to babysit.
+- **Instant restore** to any moment of the last 24 hours. That is the history window of the project (**Settings → Postgres**), and a longer one costs more storage.
+- **Daily snapshots** at 03:00 UTC, kept for 35 days. They show on the **Backup & Restore** page of `production`.
 
 ### Verifying a backup exists
 
 Do this weekly (add to team calendar) and before every destructive migration:
 
-1. Log in to the Neon console → select the PocketRealm project → **Branches** tab.
-2. Confirm the `main` branch shows a **History** entry within the last 24 h. Each entry lists the LSN and timestamp.
-3. Optional scripted check:
-
-```bash
-# Requires NEON_API_KEY in env. Lists the 5 most recent restore points for the main branch.
-curl -fsS "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches" \
-  -H "authorization: Bearer $NEON_API_KEY" \
-  | jq '.branches[] | select(.name=="main") | {id, last_reset_lsn, updated_at}'
-```
-
-If `updated_at` is stale or the API returns empty, open a Neon support ticket immediately.
+1. Log in to the Neon console → select the project → branch `production` → **Backup & Restore**.
+2. Confirm a snapshot from within the last 24 h. If there is none, look whether the schedule is still on.
+3. Before a destructive migration also click **Create snapshot**. It stays until somebody deletes it.
 
 ### Restoring from backup
 
-Neon restore is branch-based: you create a new branch at a prior LSN/timestamp, verify it, then swap it in as the new `main`.
+A restore replaces the data of the branch `production` in place. The address of the database stays the same, so nothing has to change at Render or Vercel.
 
-1. **Console flow (preferred, also supported via API):**
-   - Neon console → **Branches** → **Create branch**
-   - Parent: `main`
-   - Branch point: **Time** → pick a timestamp just before the incident
-   - Name: `restore-YYYYMMDD-HHMM`
-2. **Verify** the new branch:
-   - Update a local `DATABASE_URL` to point at the new branch's connection string.
-   - Run `npm run db:studio` and spot-check 2–3 known records that existed pre-incident.
-3. **Promote** the restored branch:
-   - Option A (full cutover): in Neon console, **Branches → restore-... → Set as primary**. This renames `main` to a timestamped archive and makes the restored branch the new `main`. Render/Vercel pick it up automatically because `DATABASE_URL` still points at the `main` branch endpoint.
-   - Option B (hotfix path): update Render's `DATABASE_URL` and `DIRECT_DATABASE_URL` to the restore branch directly, then trigger a redeploy. The [other backends](#other-backends-render) still have a copy of the old address, so sync their Blueprint before they run again.
-4. **Tell the API to read the static rows again**, in the promoted database and after all migrations. Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
+1. **Stop everything that writes:** suspend the API and the [other backends](#other-backends-render) at Render. Whatever they write after the restore point is lost, and their timers write even without players.
+2. **Pick the moment** on the **Backup & Restore** page of `production`: a time just before the incident, or a snapshot if that is more than 24 hours ago.
+3. **Preview the data** and check 2–3 records that existed before the incident. For a time, **Preview data** is part of the restore dialog. For a snapshot, choose **Multi-step restore**, which first makes a branch of its own to look at.
+4. **Restore**, or for a snapshot **Migrate connections and settings** on the new branch. Neon keeps the state from before as another branch, `production_old_<time>` or `production (old)`. Delete it when nobody needs it any more, because it costs storage.
+5. **Tell the API to read the static rows again**, after all migrations. Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
 
    ```sql
    UPDATE zones SET name = name WHERE false;
    SELECT value FROM game_numbers WHERE key = 'STATIC_DATA_REVISION';
    ```
 
-5. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)).
-6. **Announce** restore complete in Discord with the lost-data window.
+6. **Resume the services.** In a [rollback](#rollback-plan) revert the code first.
+7. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)).
+8. **Announce** restore complete in Discord with the lost-data window.
 
 ### Disaster-recovery drill
 

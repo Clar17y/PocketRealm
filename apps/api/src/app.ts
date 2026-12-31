@@ -123,9 +123,10 @@ export function createApp({ isAllowedCorsOrigin }: CreateAppOptions): express.Ex
   app.use(sentryContext);
   app.use(apiLatencyRecorder);
 
-  // Trust the first proxy hop (e.g. nginx/Caddy) so Express resolves req.ip
-  // to the real client IP rather than the reverse proxy's address.
-  app.set('trust proxy', 1);
+  // Render puts two proxies in front of the API, so the visitor is the second address
+  // from the end of X-Forwarded-For. With 1 the rate limits would count Render's
+  // proxies instead of visitors, with 3 a visitor could make up an address.
+  app.set('trust proxy', 2);
 
   app.use('/api/v1/', createLocalEndpointLimiter('global', RATE_LIMIT_CONSTANTS.DEFAULT_WINDOW_MS, RATE_LIMIT_CONSTANTS.GLOBAL_MAX, {
     skip: (req) => req.method === 'OPTIONS' || req.path === '/premium/webhook/stripe',
