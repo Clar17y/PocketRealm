@@ -76,7 +76,8 @@ All variables are required in production unless marked optional. Set them in Ren
 | `VAPID_PRIVATE_KEY` | yes | — | Web Push VAPID private key |
 | `VAPID_SUBJECT` | yes | — | `mailto:` contact for Web Push |
 | `RESEND_API_KEY` | yes | — | Transactional email sender (password resets, verification) |
-| `RESEND_FROM_EMAIL` | yes | — | Verified sender address for Resend |
+| `EMAIL_FROM` | yes | `noreply@pocketrealm.gg` | Verified sender address for Resend. The emails add the name `PocketRealm` unless it already has one. |
+| `APP_URL` | yes | `http://localhost:3002` | Address of the website, without a slash at the end. Links, pictures and fonts in emails use it, and so do the payment pages. |
 
 ### Discord Bot Worker (Render)
 

@@ -58,6 +58,7 @@ import { mockPrisma } from '../__test__/setup';
 import bcrypt from 'bcrypt';
 import { createEndpointLimiter } from '../middleware/rateLimiter';
 import { verifyRefreshToken } from '../middleware/auth';
+import { sendVerificationEmail } from '../services/emailService';
 import { checkAndSpawnEvents } from '../services/eventSchedulerService';
 import { disconnectPlayerSockets } from '../socket';
 import { authRouter } from './auth';
@@ -228,6 +229,11 @@ describe('POST /register', () => {
     // Verify the response
     expect(res.status).toHaveBeenCalledWith(201);
     expect(next).not.toHaveBeenCalled();
+
+    // Verify the welcome email promises the Champion trial
+    await vi.waitFor(() => {
+      expect(sendVerificationEmail).toHaveBeenCalledWith('rook@example.com', 'test-token', 'Rook', true);
+    });
   });
 
   it('cleans up expired refresh tokens before storing a registration refresh token', async () => {
@@ -727,5 +733,40 @@ describe('POST /logout', () => {
     expect(disconnectPlayerSockets).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith({ success: true });
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Champion trial in verification emails', () => {
+  const player = { accountId: 'account-1' };
+
+  function mockAccount(premiumTrialClaimed: boolean) {
+    mockPrisma.account.findUnique.mockReset().mockResolvedValueOnce({
+      email: 'rook@example.com',
+      emailVerified: false,
+      passwordHash: 'hashed-password',
+      premiumTrialClaimed,
+      activePlayer: { username: 'Rook' },
+    }).mockResolvedValue(null);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
+  });
+
+  it.each([
+    { premiumTrialClaimed: false, offersTrial: true },
+    { premiumTrialClaimed: true, offersTrial: false },
+  ])('offers it: $offersTrial, when already claimed: $premiumTrialClaimed', async ({ premiumTrialClaimed, offersTrial }) => {
+    mockAccount(premiumTrialClaimed);
+    await findHandler('post', '/resend-verification')({ player } as any, mockRes(), vi.fn());
+    expect(sendVerificationEmail).toHaveBeenLastCalledWith('rook@example.com', 'test-token', 'Rook', offersTrial);
+
+    mockAccount(premiumTrialClaimed);
+    const body = { email: 'new@example.com', password: 'supersecure' };
+    await findHandler('post', '/change-email')({ player, body } as any, mockRes(), vi.fn());
+    await vi.waitFor(() => {
+      expect(sendVerificationEmail).toHaveBeenLastCalledWith('new@example.com', 'test-token', 'Rook', offersTrial);
+    });
   });
 });

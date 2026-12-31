@@ -50,6 +50,7 @@ export async function changePlayerEmail(accountId: string, newEmail: string, cur
     where: { id: accountId },
     select: {
       passwordHash: true,
+      premiumTrialClaimed: true,
       activePlayer: { select: { username: true } },
     },
   });
@@ -84,7 +85,12 @@ export async function changePlayerEmail(accountId: string, newEmail: string, cur
   }
 
   createEmailVerificationToken(accountId)
-    .then(({ rawToken }) => sendVerificationEmail(newEmail, rawToken, account.activePlayer?.username ?? 'Adventurer'))
+    .then(({ rawToken }) => sendVerificationEmail(
+      newEmail,
+      rawToken,
+      account.activePlayer?.username ?? 'Adventurer',
+      !account.premiumTrialClaimed,
+    ))
     .catch((err) => logger.error({ err }, 'Failed to send verification email'));
 }
 
