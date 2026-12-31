@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.80',
+    date: '2026-12-31',
+    title: 'A Fairer Balance',
+    summary:
+      'Armour and weapons now ask for attributes: strength for plate and melee, dexterity for leather and bows, intelligence for cloth and staffs. Whatever you already wear stays on, and an Attribute Reset Scroll gives your points back. New armour, bow and staff values make the Arena much fairer for melee and ranged fighters. Ordinary monsters can drop gear of their own level, those from level 20 on hit harder, and roads have fewer ambushes. Guild expeditions start at level 15, three of their four themes are easier, and two or four pieces of an expedition set now give the bonuses that the shop promises, in expeditions only.',
+  },
+  {
     version: '0.79',
     date: '2026-06-30',
     title: 'Encounter Chest Reward Balance',

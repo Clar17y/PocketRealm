@@ -206,6 +206,21 @@ Running migrations through the pooler causes advisory-lock failures. If `directU
 
 ---
 
+## Database Client
+
+`packages/database` exports one `prisma` object. The direct client in `packages/database/src/direct` answers its calls. It takes the same calls as Prisma and gives the same answers, but writes the SQL itself and sends it with [`pg`](https://node-postgres.com). That needs much less processor time than Prisma's query engine.
+
+The Prisma schema stays the source of tables, migrations and types.
+
+What to know about the direct client:
+
+- It reads the same `DATABASE_URL` with the same parameters. If it doesn't support one of them, Prisma answers all calls instead, and a warning in the log says why. A server on another machine needs `sslmode=require` or `sslmode=disable`. With `require` the server's certificate has to be valid, which Prisma doesn't check. `sslaccept=accept_invalid_certs` turns that off.
+- It opens at least two connections, whatever `connection_limit` says. Reads share up to four connections, so a very slow read holds up others that are sent together with it or after it. Every write and every transaction borrows a connection of its own.
+- A call in a form that it doesn't know goes to Prisma, and a warning in the log names it. Inside of a transaction it throws `UnsupportedQuery` instead. `packages/database/src/direct/client.test.ts` compares every form with Prisma. A new form belongs there.
+- On one processor the API carries more players with `ACTIVITY_WORKER_MODE=off`, because the worker threads need the same processor. But when there are too many players, it then gets slow and gives errors instead of answering "busy".
+
+---
+
 ## Release Versioning
 
 Both the API and web apps read the version from the same root `package.json#version` field so Sentry release tags, startup logs, and the in-game changelog all agree.

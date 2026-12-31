@@ -44,22 +44,23 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 
 Some of these values are read from the `game_numbers` table while the server runs. The value in `gameConstants.ts` is then only the original one, which counts if the row is missing or not allowed.
 
-| Key | Allowed |
-|---|---|
-| `EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN` | 0 to 0.15 |
-| `EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN` | 0 to 0.02 |
-| `EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN`, `RESOURCE_NODE_CHANCE`, `HIDDEN_CACHE_CHANCE` | 0 to 0.01 |
-| `COMBAT_CONSTANTS.ENCOUNTER_TURN_COST`, `GATHERING_CONSTANTS.BASE_TURN_COST` | whole numbers from 1 to 1,000 |
-| `WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST`, `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST`, `SPAR_CONSTANTS.TURN_COST`, `PVP_CONSTANTS.SCOUT_TURN_COST`, `CHALLENGE_TURN_COST`, `REVENGE_TURN_COST` | whole numbers from 1 to 10,000 |
-| `PVP_CONSTANTS.K_FACTOR` | whole numbers from 0 to 100 |
-| `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | whole numbers from 1 to 95 |
-| `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
-| `EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT`, `SHARPSHOOTER_CRIT_CHANCE_PERCENT`, `SHARPSHOOTER_DOUBLE_HIT_PERCENT`, `ARCANIST_MANA_REGEN_PERCENT`, `ARCANIST_HEAL_SPLASH_PERCENT` | whole percentages from 0 to 100 |
+| Key | After all migrations | Allowed |
+|---|---|---|
+| `EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN` | 0.03 | 0 to 0.15 |
+| `EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN` | 0.005 | 0 to 0.02 |
+| `EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN`, `RESOURCE_NODE_CHANCE`, `HIDDEN_CACHE_CHANCE` | 0.0015, 0.0005, 0.0002 | 0 to 0.01 |
+| `COMBAT_CONSTANTS.ENCOUNTER_TURN_COST`, `GATHERING_CONSTANTS.BASE_TURN_COST` | 50, 30 | whole numbers from 1 to 1,000 |
+| `WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST`, `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST`, `SPAR_CONSTANTS.TURN_COST` | 200, 300, 200 | whole numbers from 1 to 10,000 |
+| `PVP_CONSTANTS.SCOUT_TURN_COST`, `CHALLENGE_TURN_COST`, `REVENGE_TURN_COST` | 100, 500, 250 | whole numbers from 1 to 10,000 |
+| `PVP_CONSTANTS.K_FACTOR` | 32 | whole numbers from 0 to 100 |
+| `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | 15, 16, 23 | whole numbers from 1 to 95 |
+| `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0.75, 0.5 | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
+| `EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT`, `SHARPSHOOTER_CRIT_CHANCE_PERCENT`, `SHARPSHOOTER_DOUBLE_HIT_PERCENT`, `ARCANIST_MANA_REGEN_PERCENT`, `ARCANIST_HEAL_SPLASH_PERCENT` | 10, 10, 15, 15, 30 | whole percentages from 0 to 100 |
 
 Change one with SQL. Every server on the database uses it within ten seconds. The website asks when a page with such a number opens, at most once a minute, so a page that is already open keeps the old one:
 
 ```sql
-UPDATE game_numbers SET value = 0.03 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN';
+UPDATE game_numbers SET value = 0.02 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN';
 ```
 
 - **Before raising a cost:** keep a revenge at or below a challenge, because the Arena's button shows and checks the cost of a challenge for both. A room that a player fights by hand is paid at its end. Without enough turns the win is lost, and nothing warns the player at the start.

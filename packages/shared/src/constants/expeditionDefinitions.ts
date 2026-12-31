@@ -44,8 +44,8 @@ function mobStats(p: {
 // --- Shared add mob definitions (referenced by regularAdd and miniBossAdds) ---
 
 const SPIDER_NEST_ADD: ExpeditionThemeMob = {
-  key: 'expSpiderling', name: 'Spiderling', hp: 100,
-  stats: mobStats({ hp: 100, atk: 14, def: 8, mdef: 4, dodge: 4, dmin: 6, dmax: 10, damageType: 'physical' }),
+  key: 'expSpiderling', name: 'Spiderling', hp: 70,
+  stats: mobStats({ hp: 70, atk: 14, def: 8, mdef: 4, dodge: 4, dmin: 5, dmax: 9, damageType: 'physical' }),
   actionTemplate: [
     { actionId: 'boss_physical_attack', targetMode: 'single_target' },
     { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -53,8 +53,8 @@ const SPIDER_NEST_ADD: ExpeditionThemeMob = {
 };
 
 const WOLF_PACK_ADD: ExpeditionThemeMob = {
-  key: 'expFrenziedWolf', name: 'Frenzied Wolf', hp: 100,
-  stats: mobStats({ hp: 100, atk: 16, def: 10, mdef: 4, dodge: 6, dmin: 8, dmax: 14, damageType: 'physical' }),
+  key: 'expFrenziedWolf', name: 'Frenzied Wolf', hp: 85,
+  stats: mobStats({ hp: 85, atk: 16, def: 10, mdef: 4, dodge: 6, dmin: 8, dmax: 14, damageType: 'physical' }),
   actionTemplate: [
     { actionId: 'boss_physical_attack', targetMode: 'single_target' },
     { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -62,8 +62,8 @@ const WOLF_PACK_ADD: ExpeditionThemeMob = {
 };
 
 const BANDIT_CAMP_ADD: ExpeditionThemeMob = {
-  key: 'expBanditGrunt', name: 'Bandit Grunt', hp: 90,
-  stats: mobStats({ hp: 90, atk: 14, def: 10, mdef: 6, dodge: 4, dmin: 8, dmax: 12, damageType: 'physical' }),
+  key: 'expBanditGrunt', name: 'Bandit Grunt', hp: 68,
+  stats: mobStats({ hp: 68, atk: 14, def: 10, mdef: 6, dodge: 4, dmin: 8, dmax: 12, damageType: 'physical' }),
   actionTemplate: [
     { actionId: 'boss_physical_attack', targetMode: 'single_target' },
     { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -88,8 +88,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     mobFamilyKeys: ['spiders'],
     trash: [
       {
-        key: 'expCavernSpider', name: 'Cavern Spider', hp: 150,
-        stats: mobStats({ hp: 150, atk: 16, def: 12, mdef: 8, dodge: 6, dmin: 8, dmax: 14, damageType: 'physical' }),
+        key: 'expCavernSpider', name: 'Cavern Spider', hp: 105,
+        stats: mobStats({ hp: 105, atk: 16, def: 12, mdef: 8, dodge: 6, dmin: 7, dmax: 13, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -97,8 +97,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
         ],
       },
       {
-        key: 'expWebweaver', name: 'Webweaver', hp: 120,
-        stats: mobStats({ hp: 120, atk: 14, def: 10, mdef: 6, dodge: 8, dmin: 6, dmax: 12, damageType: 'physical' }),
+        key: 'expWebweaver', name: 'Webweaver', hp: 84,
+        stats: mobStats({ hp: 84, atk: 14, def: 10, mdef: 6, dodge: 8, dmin: 5, dmax: 11, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_root', targetMode: 'single_target' },
@@ -108,8 +108,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     ],
     elites: [
       {
-        key: 'expBroodguard', name: 'Broodguard', hp: 350,
-        stats: mobStats({ hp: 350, atk: 20, def: 16, mdef: 12, dodge: 6, dmin: 12, dmax: 20, damageType: 'physical' }),
+        key: 'expBroodguard', name: 'Broodguard', hp: 245,
+        stats: mobStats({ hp: 245, atk: 20, def: 16, mdef: 12, dodge: 6, dmin: 11, dmax: 18, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_poison_spray', targetMode: 'aoe' },
@@ -118,8 +118,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
         ],
       },
       {
-        key: 'expSilkStalker', name: 'Silk Stalker', hp: 280,
-        stats: mobStats({ hp: 280, atk: 22, def: 14, mdef: 10, dodge: 10, dmin: 14, dmax: 22, damageType: 'physical' }),
+        key: 'expSilkStalker', name: 'Silk Stalker', hp: 196,
+        stats: mobStats({ hp: 196, atk: 22, def: 14, mdef: 10, dodge: 10, dmin: 13, dmax: 20, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_impale', targetMode: 'single_target' },
@@ -129,8 +129,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
       },
     ],
     miniBoss: {
-      key: 'expSpiderMatriarch', name: 'Spider Matriarch', hp: 650,
-      stats: mobStats({ hp: 650, atk: 22, def: 18, mdef: 14, dodge: 8, dmin: 16, dmax: 26, damageType: 'physical' }),
+      key: 'expSpiderMatriarch', name: 'Spider Matriarch', hp: 455,
+      stats: mobStats({ hp: 455, atk: 22, def: 18, mdef: 14, dodge: 8, dmin: 14, dmax: 23, damageType: 'physical' }),
       actionTemplate: [
         { actionId: 'boss_physical_attack', targetMode: 'single_target' },
         { actionId: 'boss_poison_spray', targetMode: 'aoe' },
@@ -143,8 +143,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     miniBossAdds: [SPIDER_NEST_ADD],
     regularAdd: SPIDER_NEST_ADD,
     casterAdd: {
-      key: 'expVenomousSpitter', name: 'Venomous Spitter', hp: 70,
-      stats: mobStats({ hp: 70, atk: 12, def: 6, mdef: 10, dodge: 6, dmin: 4, dmax: 8, damageType: 'magic' }),
+      key: 'expVenomousSpitter', name: 'Venomous Spitter', hp: 49,
+      stats: mobStats({ hp: 49, atk: 12, def: 6, mdef: 10, dodge: 6, dmin: 4, dmax: 7, damageType: 'magic' }),
       actionTemplate: [
         { actionId: 'boss_magic_attack', targetMode: 'single_target' },
         { actionId: 'boss_venom_cloud', targetMode: 'aoe' },
@@ -153,8 +153,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     },
     finalBoss: {
       mob: {
-        key: 'expBroodqueen', name: 'The Broodqueen', hp: 1300,
-        stats: mobStats({ hp: 1300, atk: 28, def: 22, mdef: 16, dodge: 8, dmin: 20, dmax: 35, damageType: 'physical' }),
+        key: 'expBroodqueen', name: 'The Broodqueen', hp: 910,
+        stats: mobStats({ hp: 910, atk: 28, def: 22, mdef: 16, dodge: 8, dmin: 18, dmax: 32, damageType: 'physical' }),
         actionTemplate: [],
       },
       phase1: [
@@ -192,8 +192,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     mobFamilyKeys: ['wolves'],
     trash: [
       {
-        key: 'expTimberWolf', name: 'Timber Wolf', hp: 160,
-        stats: mobStats({ hp: 160, atk: 18, def: 14, mdef: 6, dodge: 8, dmin: 10, dmax: 16, damageType: 'physical' }),
+        key: 'expTimberWolf', name: 'Timber Wolf', hp: 136,
+        stats: mobStats({ hp: 136, atk: 18, def: 14, mdef: 6, dodge: 8, dmin: 10, dmax: 16, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -201,8 +201,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
         ],
       },
       {
-        key: 'expSnarler', name: 'Snarler', hp: 130,
-        stats: mobStats({ hp: 130, atk: 16, def: 12, mdef: 8, dodge: 6, dmin: 8, dmax: 14, damageType: 'physical' }),
+        key: 'expSnarler', name: 'Snarler', hp: 111,
+        stats: mobStats({ hp: 111, atk: 16, def: 12, mdef: 8, dodge: 6, dmin: 8, dmax: 14, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_smoke_bomb', targetMode: 'aoe' },
@@ -212,8 +212,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     ],
     elites: [
       {
-        key: 'expDireWolfExp', name: 'Dire Wolf', hp: 380,
-        stats: mobStats({ hp: 380, atk: 22, def: 18, mdef: 8, dodge: 8, dmin: 14, dmax: 24, damageType: 'physical' }),
+        key: 'expDireWolfExp', name: 'Dire Wolf', hp: 323,
+        stats: mobStats({ hp: 323, atk: 22, def: 18, mdef: 8, dodge: 8, dmin: 14, dmax: 24, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -223,8 +223,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
         ],
       },
       {
-        key: 'expShadowWolf', name: 'Shadow Wolf', hp: 300,
-        stats: mobStats({ hp: 300, atk: 20, def: 14, mdef: 16, dodge: 12, dmin: 12, dmax: 20, damageType: 'magic' }),
+        key: 'expShadowWolf', name: 'Shadow Wolf', hp: 255,
+        stats: mobStats({ hp: 255, atk: 20, def: 14, mdef: 16, dodge: 12, dmin: 12, dmax: 20, damageType: 'magic' }),
         actionTemplate: [
           { actionId: 'boss_magic_attack', targetMode: 'single_target' },
           { actionId: 'boss_fear_howl', targetMode: 'aoe' },
@@ -234,8 +234,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
       },
     ],
     miniBoss: {
-      key: 'expPackAlphaExp', name: 'Pack Alpha', hp: 680,
-      stats: mobStats({ hp: 680, atk: 24, def: 20, mdef: 10, dodge: 8, dmin: 18, dmax: 28, damageType: 'physical' }),
+      key: 'expPackAlphaExp', name: 'Pack Alpha', hp: 578,
+      stats: mobStats({ hp: 578, atk: 24, def: 20, mdef: 10, dodge: 8, dmin: 18, dmax: 28, damageType: 'physical' }),
       actionTemplate: [
         { actionId: 'boss_physical_attack', targetMode: 'single_target' },
         { actionId: 'boss_rally', targetMode: 'single_target' },
@@ -248,8 +248,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     miniBossAdds: [WOLF_PACK_ADD],
     regularAdd: WOLF_PACK_ADD,
     casterAdd: {
-      key: 'expHowlingSpirit', name: 'Howling Spirit', hp: 65,
-      stats: mobStats({ hp: 65, atk: 14, def: 6, mdef: 12, dodge: 8, dmin: 4, dmax: 8, damageType: 'magic' }),
+      key: 'expHowlingSpirit', name: 'Howling Spirit', hp: 55,
+      stats: mobStats({ hp: 55, atk: 14, def: 6, mdef: 12, dodge: 8, dmin: 4, dmax: 8, damageType: 'magic' }),
       actionTemplate: [
         { actionId: 'boss_magic_attack', targetMode: 'single_target' },
         { actionId: 'boss_shadow_bleed', targetMode: 'aoe' },
@@ -258,8 +258,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     },
     finalBoss: {
       mob: {
-        key: 'expFenris', name: 'Fenris, the Ancient', hp: 1400,
-        stats: mobStats({ hp: 1400, atk: 30, def: 24, mdef: 12, dodge: 8, dmin: 22, dmax: 38, damageType: 'physical' }),
+        key: 'expFenris', name: 'Fenris, the Ancient', hp: 1190,
+        stats: mobStats({ hp: 1190, atk: 30, def: 24, mdef: 12, dodge: 8, dmin: 22, dmax: 38, damageType: 'physical' }),
         actionTemplate: [],
       },
       phase1: [
@@ -297,8 +297,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     mobFamilyKeys: ['bandits'],
     trash: [
       {
-        key: 'expBanditThug', name: 'Bandit Thug', hp: 170,
-        stats: mobStats({ hp: 170, atk: 18, def: 14, mdef: 8, dodge: 6, dmin: 10, dmax: 16, damageType: 'physical' }),
+        key: 'expBanditThug', name: 'Bandit Thug', hp: 128,
+        stats: mobStats({ hp: 128, atk: 18, def: 14, mdef: 8, dodge: 6, dmin: 10, dmax: 16, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -306,8 +306,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
         ],
       },
       {
-        key: 'expBanditArcherExp', name: 'Bandit Archer', hp: 130,
-        stats: mobStats({ hp: 130, atk: 20, def: 10, mdef: 6, dodge: 8, dmin: 12, dmax: 18, damageType: 'physical' }),
+        key: 'expBanditArcherExp', name: 'Bandit Archer', hp: 98,
+        stats: mobStats({ hp: 98, atk: 20, def: 10, mdef: 6, dodge: 8, dmin: 12, dmax: 18, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
@@ -317,8 +317,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     ],
     elites: [
       {
-        key: 'expBanditAssassin', name: 'Bandit Assassin', hp: 320,
-        stats: mobStats({ hp: 320, atk: 24, def: 16, mdef: 10, dodge: 12, dmin: 16, dmax: 26, damageType: 'physical' }),
+        key: 'expBanditAssassin', name: 'Bandit Assassin', hp: 240,
+        stats: mobStats({ hp: 240, atk: 24, def: 16, mdef: 10, dodge: 12, dmin: 16, dmax: 26, damageType: 'physical' }),
         actionTemplate: [
           { actionId: 'boss_physical_attack', targetMode: 'single_target' },
           { actionId: 'boss_impale', targetMode: 'single_target' },
@@ -327,8 +327,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
         ],
       },
       {
-        key: 'expBanditShaman', name: 'Bandit Shaman', hp: 280,
-        stats: mobStats({ hp: 280, atk: 18, def: 12, mdef: 18, dodge: 8, dmin: 10, dmax: 18, damageType: 'magic' }),
+        key: 'expBanditShaman', name: 'Bandit Shaman', hp: 210,
+        stats: mobStats({ hp: 210, atk: 18, def: 12, mdef: 18, dodge: 8, dmin: 10, dmax: 18, damageType: 'magic' }),
         actionTemplate: [
           { actionId: 'boss_magic_attack', targetMode: 'single_target' },
           { actionId: 'boss_weaken', targetMode: 'aoe' },
@@ -338,8 +338,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
       },
     ],
     miniBoss: {
-      key: 'expWarChief', name: 'War Chief', hp: 640,
-      stats: mobStats({ hp: 640, atk: 24, def: 20, mdef: 12, dodge: 6, dmin: 18, dmax: 30, damageType: 'physical' }),
+      key: 'expWarChief', name: 'War Chief', hp: 480,
+      stats: mobStats({ hp: 480, atk: 24, def: 20, mdef: 12, dodge: 6, dmin: 18, dmax: 30, damageType: 'physical' }),
       actionTemplate: [
         { actionId: 'boss_physical_attack', targetMode: 'single_target' },
         { actionId: 'boss_rally', targetMode: 'single_target' },
@@ -352,8 +352,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     miniBossAdds: [BANDIT_CAMP_ADD],
     regularAdd: BANDIT_CAMP_ADD,
     casterAdd: {
-      key: 'expKnifeThrower', name: 'Knife Thrower', hp: 70,
-      stats: mobStats({ hp: 70, atk: 18, def: 8, mdef: 6, dodge: 8, dmin: 6, dmax: 10, damageType: 'physical' }),
+      key: 'expKnifeThrower', name: 'Knife Thrower', hp: 53,
+      stats: mobStats({ hp: 53, atk: 18, def: 8, mdef: 6, dodge: 8, dmin: 6, dmax: 10, damageType: 'physical' }),
       actionTemplate: [
         { actionId: 'boss_physical_attack', targetMode: 'single_target' },
         { actionId: 'boss_throwing_knives', targetMode: 'aoe' },
@@ -362,8 +362,8 @@ export const EXPEDITION_THEMES: readonly ExpeditionTheme[] = [
     },
     finalBoss: {
       mob: {
-        key: 'expBanditKing', name: 'The Bandit King', hp: 1300,
-        stats: mobStats({ hp: 1300, atk: 28, def: 22, mdef: 14, dodge: 8, dmin: 20, dmax: 36, damageType: 'physical' }),
+        key: 'expBanditKing', name: 'The Bandit King', hp: 975,
+        stats: mobStats({ hp: 975, atk: 28, def: 22, mdef: 14, dodge: 8, dmin: 20, dmax: 36, damageType: 'physical' }),
         actionTemplate: [],
       },
       phase1: [

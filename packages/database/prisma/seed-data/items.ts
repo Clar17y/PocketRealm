@@ -319,22 +319,22 @@ const weapons = [
   weapon(IDS.wep.goblinHexStaff, 'Goblin Hex Staff', 2, 'magic', 8, { magicPower: 13 }),
   // Tier 3
   weapon(IDS.wep.ironLongsword, 'Iron Longsword', 3, 'melee', 12, { attack: 14 }),
-  weapon(IDS.wep.willowWarbow, 'Willow Warbow', 3, 'ranged', 12, { rangedPower: 12 }),
+  weapon(IDS.wep.willowWarbow, 'Willow Warbow', 3, 'ranged', 12, { rangedPower: 15 }),
   weapon(IDS.wep.elderwoodStaff, 'Elderwood Staff', 3, 'magic', 12, { magicPower: 17 }),
   weapon(IDS.wep.crawlerFangBlade, 'Crawler Fang Blade', 3, 'melee', 16, { attack: 16, critChance: 0.02 }),
-  weapon(IDS.wep.harpyTalonBow, 'Harpy Talon Bow', 3, 'ranged', 16, { rangedPower: 14, dodge: 2 }),
+  weapon(IDS.wep.harpyTalonBow, 'Harpy Talon Bow', 3, 'ranged', 16, { rangedPower: 17, dodge: 2 }),
   weapon(IDS.wep.faeCrystalStaff, 'Fae Crystal Staff', 3, 'magic', 16, { magicPower: 21 }),
   // Tier 4
   weapon(IDS.wep.darkIronGreatsword, 'Dark Iron Greatsword', 4, 'melee', 20, { attack: 22 }),
-  weapon(IDS.wep.bogwoodLongbow, 'Bogwood Longbow', 4, 'ranged', 20, { rangedPower: 19 }),
-  weapon(IDS.wep.crystalStaffWep, 'Crystal Staff', 4, 'magic', 20, { magicPower: 26 }),
+  weapon(IDS.wep.bogwoodLongbow, 'Bogwood Longbow', 4, 'ranged', 20, { rangedPower: 27 }),
+  weapon(IDS.wep.crystalStaffWep, 'Crystal Staff', 4, 'magic', 20, { magicPower: 28 }),
   weapon(IDS.wep.hydraFangSabre, 'Hydra Fang Sabre', 4, 'melee', 25, { attack: 24, critChance: 0.03 }),
-  weapon(IDS.wep.wraithBow, 'Wraith Bow', 4, 'ranged', 25, { rangedPower: 22, magicPower: 4 }),
-  weapon(IDS.wep.witchsSceptre, "Witch's Sceptre", 4, 'magic', 25, { magicPower: 32 }),
+  weapon(IDS.wep.wraithBow, 'Wraith Bow', 4, 'ranged', 25, { rangedPower: 30, magicPower: 4 }),
+  weapon(IDS.wep.witchsSceptre, "Witch's Sceptre", 4, 'magic', 25, { magicPower: 30 }),
   // Tier 5
   weapon(IDS.wep.mithrilBlade, 'Mithril Blade', 5, 'melee', 30, { attack: 30 }),
-  weapon(IDS.wep.ancientBow, 'Ancient Bow', 5, 'ranged', 30, { rangedPower: 27 }),
-  weapon(IDS.wep.lichStaff, 'Lich Staff', 5, 'magic', 30, { magicPower: 38 }),
+  weapon(IDS.wep.ancientBow, 'Ancient Bow', 5, 'ranged', 30, { rangedPower: 35 }),
+  weapon(IDS.wep.lichStaff, 'Lich Staff', 5, 'magic', 30, { magicPower: 32 }),
 ];
 
 // ── Armor (generated) ────────────────────────────────────────────────────────
@@ -348,6 +348,15 @@ const SLOT_SCALE: Record<string, number> = {
   gloves: 0.5,
   belt: 0.5,
 };
+
+/** What a piece gives if the chest piece gives `chestStats`: at least 1 of each stat. A chance keeps two digits. */
+function scaleStats(chestStats: Record<string, number>, slot: string): Record<string, number> {
+  const scale = SLOT_SCALE[slot];
+  return Object.fromEntries(Object.entries(chestStats).map(([stat, value]) => [
+    stat,
+    Number.isInteger(value) ? Math.max(1, Math.round(value * scale)) : Math.round(value * scale * 100) / 100,
+  ]));
+}
 
 type ArmorTierDef = {
   tier: number;
@@ -377,33 +386,33 @@ const armorTiers: ArmorTierDef[] = [
     tier: 2,
     reqLevel: 5,
     slots: ['head', 'chest', 'legs'],
-    heavy: { prefix: 'Tin Plate', chestName: 'Tin Plate Cuirass', stats: { armor: 8 } },
-    medium: { prefix: 'Wolf Leather', chestName: 'Wolf Leather Vest', stats: { armor: 5, dodge: 2 } },
-    light: { prefix: 'Woven', chestName: 'Woven Tunic', stats: { armor: 2, magicDefence: 4, dodge: 3 } },
+    heavy: { prefix: 'Tin Plate', chestName: 'Tin Plate Cuirass', stats: { armor: 8, magicDefence: 6, health: 5 } },
+    medium: { prefix: 'Wolf Leather', chestName: 'Wolf Leather Vest', stats: { armor: 5, magicDefence: 1, dodge: 2 } },
+    light: { prefix: 'Woven', chestName: 'Woven Tunic', stats: { armor: 2, magicDefence: 8, dodge: 2 } },
   },
   {
     tier: 3,
     reqLevel: 12,
     slots: ['head', 'chest', 'legs', 'boots', 'gloves'],
-    heavy: { prefix: 'Iron', chestName: 'Iron Breastplate', stats: { armor: 13 } },
-    medium: { prefix: 'Warg Hide', chestName: 'Warg Hide Coat', stats: { armor: 9, dodge: 3 } },
-    light: { prefix: 'Fae Silk', chestName: 'Fae Silk Robe', stats: { armor: 4, magicDefence: 7, dodge: 4 } },
+    heavy: { prefix: 'Iron', chestName: 'Iron Breastplate', stats: { armor: 13, magicDefence: 6, health: 3 } },
+    medium: { prefix: 'Warg Hide', chestName: 'Warg Hide Coat', stats: { armor: 9, magicDefence: 2, dodge: 2, health: 2 } },
+    light: { prefix: 'Fae Silk', chestName: 'Fae Silk Robe', stats: { armor: 4, magicDefence: 8, dodge: 2 } },
   },
   {
     tier: 4,
     reqLevel: 20,
     slots: ['head', 'chest', 'legs', 'boots', 'gloves', 'belt'],
-    heavy: { prefix: 'Dark Iron', chestName: 'Dark Iron Platemail', stats: { armor: 20 } },
-    medium: { prefix: 'Croc Scale', chestName: 'Croc Scale Vest', stats: { armor: 13, dodge: 4 } },
-    light: { prefix: 'Cursed', chestName: 'Cursed Garb', stats: { armor: 5, magicDefence: 11, dodge: 4 } },
+    heavy: { prefix: 'Dark Iron', chestName: 'Dark Iron Platemail', stats: { armor: 20, magicDefence: 6 } },
+    medium: { prefix: 'Croc Scale', chestName: 'Croc Scale Vest', stats: { armor: 13, magicDefence: 3, dodge: 4 } },
+    light: { prefix: 'Cursed', chestName: 'Cursed Garb', stats: { armor: 5, magicDefence: 11, dodge: 3, health: 1 } },
   },
   {
     tier: 5,
     reqLevel: 30,
     slots: ['head', 'chest', 'legs', 'boots', 'gloves', 'belt'],
-    heavy: { prefix: 'Mithril', chestName: 'Mithril Warplate', stats: { armor: 26 } },
-    medium: { prefix: 'Naga Scale', chestName: 'Naga Scale Armour', stats: { armor: 18, dodge: 5 } },
-    light: { prefix: 'Spectral', chestName: 'Spectral Robe', stats: { armor: 6, magicDefence: 15, dodge: 5 } },
+    heavy: { prefix: 'Mithril', chestName: 'Mithril Warplate', stats: { armor: 26, magicDefence: 8 } },
+    medium: { prefix: 'Naga Scale', chestName: 'Naga Scale Armour', stats: { armor: 20, magicDefence: 3, dodge: 5, health: 3 } },
+    light: { prefix: 'Spectral', chestName: 'Spectral Robe', stats: { armor: 6, magicDefence: 15, dodge: 5, health: 2 } },
   },
 ];
 
@@ -423,13 +432,6 @@ function generateArmor() {
             ? wDef.chestName
             : `${wDef.prefix} ${SLOT_NAMES[weight][slot]}`;
 
-        // Scale stats by slot
-        const scale = SLOT_SCALE[slot];
-        const baseStats: Record<string, number> = {};
-        for (const [stat, val] of Object.entries(wDef.stats)) {
-          baseStats[stat] = Math.max(1, Math.round(val * scale));
-        }
-
         items.push(
           it({
             id,
@@ -439,7 +441,7 @@ function generateArmor() {
             tier: td.tier,
             weightClass: weight,
             requiredLevel: td.reqLevel,
-            baseStats,
+            baseStats: scaleStats(wDef.stats, slot),
             maxDurability: 60 + td.tier * 20,
             sellPrice: td.tier * 8,
           }),
@@ -461,17 +463,17 @@ const advancedGear = [
   // Tier 2
   it({ id: IDS.adv.wolfFangNecklace, name: 'Wolf Fang Necklace', itemType: 'armor', slot: 'neck', tier: 2, requiredLevel: 5, baseStats: { attack: 3, critChance: 0.01 }, maxDurability: 80, sellPrice: 0 }),
   it({ id: IDS.adv.banditsLuckyRing, name: "Bandit's Lucky Ring", itemType: 'armor', slot: 'ring', tier: 2, requiredLevel: 5, baseStats: { luck: 3, dodge: 2 }, maxDurability: 80, sellPrice: 0 }),
-  it({ id: IDS.adv.ironbarkGloves, name: 'Ironbark Gloves', itemType: 'armor', slot: 'gloves', tier: 2, weightClass: 'heavy', requiredLevel: 5, baseStats: { armor: 4, magicDefence: 3 }, maxDurability: 80, sellPrice: 0 }),
-  it({ id: IDS.adv.batWingBoots, name: 'Bat Wing Boots', itemType: 'armor', slot: 'boots', tier: 2, weightClass: 'light', requiredLevel: 5, baseStats: { dodge: 5 }, maxDurability: 80, sellPrice: 0 }),
+  it({ id: IDS.adv.ironbarkGloves, name: 'Ironbark Gloves', itemType: 'armor', slot: 'gloves', tier: 2, weightClass: 'heavy', requiredLevel: 5, baseStats: { armor: 4, magicDefence: 6, health: 3 }, maxDurability: 80, sellPrice: 0 }),
+  it({ id: IDS.adv.batWingBoots, name: 'Bat Wing Boots', itemType: 'armor', slot: 'boots', tier: 2, weightClass: 'light', requiredLevel: 5, baseStats: { magicDefence: 2, dodge: 4 }, maxDurability: 80, sellPrice: 0 }),
   it({ id: IDS.adv.goblinTrinketCharm, name: 'Goblin Trinket Charm', itemType: 'armor', slot: 'charm', tier: 2, requiredLevel: 5, baseStats: { luck: 2, health: 3 }, maxDurability: 80, sellPrice: 0 }),
   it({ id: 'vex_wayfarer_aegis', name: 'Wayfarer Aegis', itemType: 'armor', slot: 'off_hand', tier: 2, weightClass: 'medium', requiredLevel: 8, baseStats: { accuracy: 10, armor: 4, health: 8 }, maxDurability: 100, sellPrice: 0 }),
   // Tier 3
   it({ id: IDS.adv.spriteDustRing, name: 'Sprite Dust Ring', itemType: 'armor', slot: 'ring', tier: 3, requiredLevel: 12, baseStats: { magicPower: 4, luck: 2 }, maxDurability: 100, sellPrice: 0 }),
   it({ id: IDS.adv.faeCrown, name: 'Fae Crown', itemType: 'armor', slot: 'charm', tier: 3, requiredLevel: 12, baseStats: { magicDefence: 5, dodge: 3 }, maxDurability: 100, sellPrice: 0 }),
   it({ id: IDS.adv.heartwoodShield, name: 'Heartwood Shield', itemType: 'armor', slot: 'off_hand', tier: 3, weightClass: 'heavy', requiredLevel: 12, baseStats: { armor: 6, health: 4 }, maxDurability: 100, sellPrice: 0 }),
-  it({ id: IDS.adv.crystalCoreBelt, name: 'Crystal Core Belt', itemType: 'armor', slot: 'belt', tier: 3, weightClass: 'heavy', requiredLevel: 12, baseStats: { armor: 5, health: 5 }, maxDurability: 100, sellPrice: 0 }),
-  it({ id: IDS.adv.chitinGauntlets, name: 'Chitin Gauntlets', itemType: 'armor', slot: 'gloves', tier: 3, weightClass: 'medium', requiredLevel: 12, baseStats: { attack: 4, armor: 3 }, maxDurability: 100, sellPrice: 0 }),
-  it({ id: IDS.adv.wargRiderBelt, name: 'Warg Rider Belt', itemType: 'armor', slot: 'belt', tier: 3, weightClass: 'medium', requiredLevel: 12, baseStats: { attack: 3, dodge: 3, health: 2 }, maxDurability: 100, sellPrice: 0 }),
+  it({ id: IDS.adv.crystalCoreBelt, name: 'Crystal Core Belt', itemType: 'armor', slot: 'belt', tier: 3, weightClass: 'heavy', requiredLevel: 12, baseStats: { armor: 5, magicDefence: 3, health: 7 }, maxDurability: 100, sellPrice: 0 }),
+  it({ id: IDS.adv.chitinGauntlets, name: 'Chitin Gauntlets', itemType: 'armor', slot: 'gloves', tier: 3, weightClass: 'medium', requiredLevel: 12, baseStats: { attack: 4, armor: 3, magicDefence: 1, health: 1 }, maxDurability: 100, sellPrice: 0 }),
+  it({ id: IDS.adv.wargRiderBelt, name: 'Warg Rider Belt', itemType: 'armor', slot: 'belt', tier: 3, weightClass: 'medium', requiredLevel: 12, baseStats: { attack: 3, magicDefence: 1, dodge: 2, health: 3 }, maxDurability: 100, sellPrice: 0 }),
   it({ id: IDS.adv.warlordsSignet, name: "Warlord's Signet", itemType: 'armor', slot: 'ring', tier: 3, requiredLevel: 12, baseStats: { attack: 3, critDamage: 0.1 }, maxDurability: 100, sellPrice: 0 }),
   it({ id: IDS.adv.windcallersCharm, name: "Windcaller's Charm", itemType: 'armor', slot: 'charm', tier: 3, requiredLevel: 12, baseStats: { dodge: 6 }, maxDurability: 100, sellPrice: 0 }),
   // Tier 4
@@ -480,8 +482,8 @@ const advancedGear = [
   it({ id: 'vex_spiritbound_aegis', name: 'Spiritbound Aegis', itemType: 'armor', slot: 'off_hand', tier: 4, weightClass: 'medium', requiredLevel: 16, baseStats: { accuracy: 14, magicDefence: 8, armor: 5, health: 12 }, maxDurability: 140, sellPrice: 0 }),
   it({ id: IDS.adv.covenAmulet, name: 'Coven Amulet', itemType: 'armor', slot: 'neck', tier: 4, requiredLevel: 20, baseStats: { magicPower: 6, critChance: 0.02 }, maxDurability: 120, sellPrice: 0 }),
   it({ id: IDS.adv.stormCrystalCharm, name: 'Storm Crystal Charm', itemType: 'armor', slot: 'charm', tier: 4, requiredLevel: 20, baseStats: { magicPower: 5, critDamage: 0.15 }, maxDurability: 120, sellPrice: 0 }),
-  it({ id: IDS.adv.diamondGolemBelt, name: 'Diamond Golem Belt', itemType: 'armor', slot: 'belt', tier: 4, weightClass: 'heavy', requiredLevel: 20, baseStats: { armor: 8, magicDefence: 6 }, maxDurability: 120, sellPrice: 0 }),
-  it({ id: IDS.adv.goblinKingsCrown, name: "Goblin King's Crown", itemType: 'armor', slot: 'head', tier: 4, weightClass: 'medium', requiredLevel: 20, baseStats: { luck: 5, attack: 4, health: 4 }, maxDurability: 120, sellPrice: 0 }),
+  it({ id: IDS.adv.diamondGolemBelt, name: 'Diamond Golem Belt', itemType: 'armor', slot: 'belt', tier: 4, weightClass: 'heavy', requiredLevel: 20, baseStats: { armor: 8, magicDefence: 9 }, maxDurability: 120, sellPrice: 0 }),
+  it({ id: IDS.adv.goblinKingsCrown, name: "Goblin King's Crown", itemType: 'armor', slot: 'head', tier: 4, weightClass: 'medium', requiredLevel: 20, baseStats: { luck: 5, attack: 4, magicDefence: 2, health: 4 }, maxDurability: 120, sellPrice: 0 }),
 ];
 
 // ── Backpacks ───────────────────────────────────────────────────────────────
@@ -505,21 +507,23 @@ const bossTrophyMaterials = [
 
 const bossEquipment = [
   { ...weapon(IDS.bossGear.wolfsbaneBlade, 'Wolfsbane Blade', 2, 'melee', 8, { attack: 13, accuracy: 4, critChance: 0.03 }), maxDurability: 110, sellPrice: 0 },
-  it({ id: IDS.bossGear.alphaPeltChest, name: 'Alpha Pelt Chest', itemType: 'armor', slot: 'chest', tier: 2, weightClass: 'medium', requiredLevel: 8, baseStats: { armor: 7, health: 8, dodge: 3 }, maxDurability: 120, sellPrice: 0 }),
-  { ...weapon(IDS.bossGear.spiritStaff, 'Spirit Staff', 4, 'magic', 16, { magicPower: 24, accuracy: 4, critChance: 0.04 }), maxDurability: 130, sellPrice: 0 },
-  it({ id: IDS.bossGear.etherealRobes, name: 'Ethereal Robes', itemType: 'armor', slot: 'chest', tier: 4, weightClass: 'light', requiredLevel: 16, baseStats: { magicDefence: 12, health: 12, dodge: 4, magicPower: 3 }, maxDurability: 140, sellPrice: 0 }),
+  it({ id: IDS.bossGear.alphaPeltChest, name: 'Alpha Pelt Chest', itemType: 'armor', slot: 'chest', tier: 2, weightClass: 'medium', requiredLevel: 8, baseStats: { armor: 7, magicDefence: 1, health: 8, dodge: 3 }, maxDurability: 120, sellPrice: 0 }),
+  { ...weapon(IDS.bossGear.spiritStaff, 'Spirit Staff', 4, 'magic', 16, { magicPower: 20, accuracy: 4, critChance: 0.04 }), maxDurability: 130, sellPrice: 0 },
+  it({ id: IDS.bossGear.etherealRobes, name: 'Ethereal Robes', itemType: 'armor', slot: 'chest', tier: 4, weightClass: 'light', requiredLevel: 16, baseStats: { magicDefence: 12, health: 13, dodge: 3, magicPower: 3 }, maxDurability: 140, sellPrice: 0 }),
 ];
 
 // ── Expedition Shop Gear ─────────────────────────────────────────────────────
 
+/** `stats` are the ones of the chest piece. The other pieces have their share of them. */
+const expeditionSets: Record<ExpeditionSetId, { weightClass: WeightClass; stats: Record<string, number> }> = {
+  vanguard: { weightClass: 'heavy', stats: { armor: 23, magicDefence: 7, health: 8 } },
+  sharpshooter: { weightClass: 'medium', stats: { armor: 18, magicDefence: 4, dodge: 5, accuracy: 3, critChance: 0.04 } },
+  arcanist: { weightClass: 'light', stats: { armor: 7, magicDefence: 16, dodge: 3, magicPower: 5 } },
+};
+
 // The names are the ones of EXPEDITION_SHOP_ITEMS. The level is the original one of tier 1 expeditions.
-function expeditionGearPiece(
-  setId: ExpeditionSetId,
-  weightClass: WeightClass,
-  slot: string,
-  name: string,
-  baseStats: Record<string, number>,
-) {
+function expeditionGearPiece(setId: ExpeditionSetId, slot: string, name: string) {
+  const { weightClass, stats } = expeditionSets[setId];
   return it({
     id: `expedition_${setId}_${slot}`,
     name,
@@ -529,52 +533,52 @@ function expeditionGearPiece(
     weightClass,
     setId,
     requiredLevel: EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER[0],
-    baseStats,
+    baseStats: scaleStats(stats, slot),
     maxDurability: 140,
     sellPrice: 0,
   });
 }
 
 const expeditionGear = [
-  expeditionGearPiece('vanguard', 'heavy', 'head', 'Vanguard Helm', { armor: 12, health: 30 }),
-  expeditionGearPiece('vanguard', 'heavy', 'chest', 'Vanguard Cuirass', { armor: 18, health: 50 }),
-  expeditionGearPiece('vanguard', 'heavy', 'gloves', 'Vanguard Gauntlets', { armor: 8, health: 20 }),
-  expeditionGearPiece('vanguard', 'heavy', 'legs', 'Vanguard Greaves', { armor: 14, health: 40 }),
-  expeditionGearPiece('vanguard', 'heavy', 'boots', 'Vanguard Sabatons', { armor: 8, health: 20 }),
-  expeditionGearPiece('sharpshooter', 'medium', 'head', 'Sharpshooter Hood', { accuracy: 8, critChance: 0.03, critDamage: 0.05 }),
-  expeditionGearPiece('sharpshooter', 'medium', 'chest', 'Sharpshooter Vest', { accuracy: 12, critChance: 0.05, critDamage: 0.08 }),
-  expeditionGearPiece('sharpshooter', 'medium', 'gloves', 'Sharpshooter Bracers', { accuracy: 5, critChance: 0.02, critDamage: 0.03 }),
-  expeditionGearPiece('sharpshooter', 'medium', 'legs', 'Sharpshooter Leggings', { accuracy: 10, critChance: 0.04, critDamage: 0.06 }),
-  expeditionGearPiece('sharpshooter', 'medium', 'boots', 'Sharpshooter Treads', { accuracy: 5, critChance: 0.02, critDamage: 0.03 }),
-  expeditionGearPiece('arcanist', 'light', 'head', 'Arcanist Circlet', { magicDefence: 10, magicPower: 6 }),
-  expeditionGearPiece('arcanist', 'light', 'chest', 'Arcanist Robes', { magicDefence: 16, magicPower: 10 }),
-  expeditionGearPiece('arcanist', 'light', 'gloves', 'Arcanist Wraps', { magicDefence: 6, magicPower: 4 }),
-  expeditionGearPiece('arcanist', 'light', 'legs', 'Arcanist Trousers', { magicDefence: 12, magicPower: 8 }),
-  expeditionGearPiece('arcanist', 'light', 'boots', 'Arcanist Slippers', { magicDefence: 6, magicPower: 4 }),
+  expeditionGearPiece('vanguard', 'head', 'Vanguard Helm'),
+  expeditionGearPiece('vanguard', 'chest', 'Vanguard Cuirass'),
+  expeditionGearPiece('vanguard', 'gloves', 'Vanguard Gauntlets'),
+  expeditionGearPiece('vanguard', 'legs', 'Vanguard Greaves'),
+  expeditionGearPiece('vanguard', 'boots', 'Vanguard Sabatons'),
+  expeditionGearPiece('sharpshooter', 'head', 'Sharpshooter Hood'),
+  expeditionGearPiece('sharpshooter', 'chest', 'Sharpshooter Vest'),
+  expeditionGearPiece('sharpshooter', 'gloves', 'Sharpshooter Bracers'),
+  expeditionGearPiece('sharpshooter', 'legs', 'Sharpshooter Leggings'),
+  expeditionGearPiece('sharpshooter', 'boots', 'Sharpshooter Treads'),
+  expeditionGearPiece('arcanist', 'head', 'Arcanist Circlet'),
+  expeditionGearPiece('arcanist', 'chest', 'Arcanist Robes'),
+  expeditionGearPiece('arcanist', 'gloves', 'Arcanist Wraps'),
+  expeditionGearPiece('arcanist', 'legs', 'Arcanist Trousers'),
+  expeditionGearPiece('arcanist', 'boots', 'Arcanist Slippers'),
 ];
 
 // ── Achievement Family Reward Items ──────────────────────────────────────────
 
 const achievementFamilyItems = [
-  it({ id: 'achievement_vermin_gloves', name: "Ratcatcher's Gloves", itemType: 'armor', slot: 'gloves', tier: 5, weightClass: 'light', baseStats: { attack: 5, dodge: 3 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_spiders_boots', name: 'Venomweave Boots', itemType: 'armor', slot: 'boots', tier: 5, weightClass: 'light', baseStats: { dodge: 3 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_boars_chest', name: 'Tuskhide Pauldrons', itemType: 'armor', slot: 'chest', tier: 5, weightClass: 'heavy', baseStats: { health: 15, armor: 8 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_wolves_chest', name: 'Wolf Pelt Cloak', itemType: 'armor', slot: 'chest', tier: 5, weightClass: 'light', baseStats: { dodge: 5 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_vermin_gloves', name: "Ratcatcher's Gloves", itemType: 'armor', slot: 'gloves', tier: 5, weightClass: 'light', baseStats: { attack: 5, dodge: 3, health: 1 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_spiders_boots', name: 'Venomweave Boots', itemType: 'armor', slot: 'boots', tier: 5, weightClass: 'light', baseStats: { dodge: 3, health: 1 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_boars_chest', name: 'Tuskhide Pauldrons', itemType: 'armor', slot: 'chest', tier: 5, weightClass: 'heavy', baseStats: { health: 15, armor: 8, magicDefence: 8 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_wolves_chest', name: 'Wolf Pelt Cloak', itemType: 'armor', slot: 'chest', tier: 5, weightClass: 'light', baseStats: { dodge: 5, health: 2 }, maxDurability: 200, sellPrice: 0 }),
   { ...weapon('achievement_bandits_weapon', "Bandit Lord's Blade", 5, 'melee', 30, { attack: 12, critChance: 0.05 }), maxDurability: 200, sellPrice: 0 },
   it({ id: 'achievement_treants_shield', name: 'Ironbark Shield', itemType: 'armor', slot: 'off_hand', tier: 5, weightClass: 'heavy', baseStats: { armor: 15, health: 5 }, maxDurability: 200, sellPrice: 0 }),
   it({ id: 'achievement_spirits_charm', name: 'Spectral Lantern', itemType: 'armor', slot: 'charm', tier: 5, baseStats: { magicPower: 12, magicDefence: 5 }, maxDurability: 200, sellPrice: 0 }),
   it({ id: 'achievement_fae_ring', name: 'Pixie Dust Ring', itemType: 'armor', slot: 'ring', tier: 5, baseStats: { luck: 10, dodge: 5 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_bats_helm', name: 'Echolocation Helm', itemType: 'armor', slot: 'head', tier: 5, weightClass: 'light', baseStats: { dodge: 4, accuracy: 8 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_goblins_helm', name: "Goblin King's Crown", itemType: 'armor', slot: 'head', tier: 5, weightClass: 'light', baseStats: { luck: 12, attack: 5 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_bats_helm', name: 'Echolocation Helm', itemType: 'armor', slot: 'head', tier: 5, weightClass: 'light', baseStats: { dodge: 4, accuracy: 8, health: 2 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_goblins_helm', name: "Goblin King's Crown", itemType: 'armor', slot: 'head', tier: 5, weightClass: 'light', baseStats: { luck: 12, attack: 5, health: 2 }, maxDurability: 200, sellPrice: 0 }),
   it({ id: 'achievement_golems_charm', name: 'Crystal Core Charm', itemType: 'armor', slot: 'charm', tier: 5, baseStats: { magicDefence: 15, armor: 5 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_crawlers_legs', name: 'Chitin Legguards', itemType: 'armor', slot: 'legs', tier: 5, weightClass: 'heavy', baseStats: { armor: 12, health: 8 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_harpies_boots', name: 'Featherstep Boots', itemType: 'armor', slot: 'boots', tier: 5, weightClass: 'light', baseStats: { dodge: 3, accuracy: 4 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_undead_gloves', name: "Death Knight's Gauntlets", itemType: 'armor', slot: 'gloves', tier: 5, weightClass: 'heavy', baseStats: { attack: 12, critDamage: 0.1 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_crawlers_legs', name: 'Chitin Legguards', itemType: 'armor', slot: 'legs', tier: 5, weightClass: 'heavy', baseStats: { armor: 12, magicDefence: 7, health: 8 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_harpies_boots', name: 'Featherstep Boots', itemType: 'armor', slot: 'boots', tier: 5, weightClass: 'light', baseStats: { dodge: 3, accuracy: 4, health: 1 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_undead_gloves', name: "Death Knight's Gauntlets", itemType: 'armor', slot: 'gloves', tier: 5, weightClass: 'heavy', baseStats: { attack: 12, critDamage: 0.1, magicDefence: 4 }, maxDurability: 200, sellPrice: 0 }),
   it({ id: 'achievement_swampBeasts_belt', name: "Mire Walker's Belt", itemType: 'armor', slot: 'belt', tier: 5, baseStats: { health: 12, armor: 5 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_witches_helm', name: 'Hexweave Cowl', itemType: 'armor', slot: 'head', tier: 5, weightClass: 'light', baseStats: { magicPower: 12, magicDefence: 5 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_witches_helm', name: 'Hexweave Cowl', itemType: 'armor', slot: 'head', tier: 5, weightClass: 'light', baseStats: { magicPower: 12, magicDefence: 5, health: 2 }, maxDurability: 200, sellPrice: 0 }),
   it({ id: 'achievement_elementals_neck', name: 'Primordial Shard Necklace', itemType: 'armor', slot: 'neck', tier: 5, baseStats: { magicPower: 8, magicDefence: 8 }, maxDurability: 200, sellPrice: 0 }),
   it({ id: 'achievement_serpents_ring', name: "Naga Queen's Ring", itemType: 'armor', slot: 'ring', tier: 5, baseStats: { magicDefence: 12, dodge: 5 }, maxDurability: 200, sellPrice: 0 }),
-  it({ id: 'achievement_abominations_chest', name: 'Fleshknit Vest', itemType: 'armor', slot: 'chest', tier: 5, weightClass: 'light', baseStats: { health: 20 }, maxDurability: 200, sellPrice: 0 }),
+  it({ id: 'achievement_abominations_chest', name: 'Fleshknit Vest', itemType: 'armor', slot: 'chest', tier: 5, weightClass: 'light', baseStats: { health: 22 }, maxDurability: 200, sellPrice: 0 }),
 ];
 
 // ── Export ────────────────────────────────────────────────────────────────────

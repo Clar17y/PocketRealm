@@ -67,7 +67,7 @@ describe('item seed combat data', () => {
       requiredLevel: 8,
       maxDurability: 120,
     });
-    expect(alphaPeltChest?.baseStats).toEqual({ armor: 7, health: 8, dodge: 3 });
+    expect(alphaPeltChest?.baseStats).toEqual({ armor: 7, magicDefence: 1, health: 8, dodge: 3 });
 
     expect({
       itemType: spiritStaff?.itemType,
@@ -82,7 +82,7 @@ describe('item seed combat data', () => {
       requiredLevel: 16,
       maxDurability: 130,
     });
-    expect(spiritStaff?.baseStats).toEqual({ magicPower: 24, accuracy: 4, critChance: 0.04 });
+    expect(spiritStaff?.baseStats).toEqual({ magicPower: 20, accuracy: 4, critChance: 0.04 });
 
     expect({
       itemType: etherealRobes?.itemType,
@@ -97,7 +97,7 @@ describe('item seed combat data', () => {
       requiredLevel: 16,
       maxDurability: 140,
     });
-    expect(etherealRobes?.baseStats).toEqual({ magicDefence: 12, health: 12, dodge: 4, magicPower: 3 });
+    expect(etherealRobes?.baseStats).toEqual({ magicDefence: 12, health: 13, dodge: 3, magicPower: 3 });
   });
 
   it('defines Vex Aegis off-hand templates', () => {
