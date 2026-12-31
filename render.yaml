@@ -24,9 +24,9 @@ services:
       - &host
         key: HOST
         value: 0.0.0.0
-      - &proxies # Render puts this many addresses into X-Forwarded-For.
+      - &proxies # Render puts this many addresses into X-Forwarded-For, and one more on its free plan.
         key: TRUST_PROXY
-        value: 3
+        value: 2
       - &shared
         key: SHARED_WORLD
         value: 1
