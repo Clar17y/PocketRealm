@@ -3,6 +3,7 @@ import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   EXPEDITION_CONSTANTS, getExpeditionSetBonuses, percentOf, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob, type GameNumbers } from '@pocketrealm/shared';
 import { calculateMaxHp, mobToCombatantStats } from '@pocketrealm/game-engine';
+import { logger } from '../logger';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
 import { toMobTemplate } from '../utils/routeHelpers';
 import { validateEnum } from '../utils/validateEnum';
@@ -178,6 +179,22 @@ export async function cleanupExpeditionBots(expeditionId: string): Promise<void>
   await prisma.player.deleteMany({
     where: { id: { in: botMembers.map((m) => m.playerId) } },
   });
+}
+
+/**
+ * Runs one step after the expedition has moved on. Nobody can repeat it then, so an error must not keep the other steps
+ * from running.
+ */
+export async function tryStep(
+  step: string,
+  owner: { expeditionId: string } | { playerId: string },
+  run: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    logger.error({ err, step, ...owner }, 'Expedition step failed');
+  }
 }
 
 /**

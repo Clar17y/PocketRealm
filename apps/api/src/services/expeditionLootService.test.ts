@@ -117,6 +117,16 @@ describe('distributeRoomLoot', () => {
     expect(rollAndGrantLoot).toHaveBeenCalledTimes(3);
   });
 
+  it('goes on with the next mob when the loot of one fails', async () => {
+    vi.mocked(enrichLootWithNames).mockRejectedValueOnce(new Error('Connection lost'));
+    vi.mocked(enrichLootWithNames).mockResolvedValueOnce([{ itemTemplateId: 'tmpl-1', quantity: 2, itemName: 'Iron Ore' }]);
+
+    const result = await distributeRoomLoot([{ playerId: 'p1', roomDamage: 100, roomHealing: 0 }], 'trash', 1, ['mob-1', 'mob-2']);
+
+    expect(rollAndGrantLoot).toHaveBeenCalledTimes(2);
+    expect(result['p1']!.loot).toEqual([{ itemTemplateId: 'tmpl-1', quantity: 2, itemName: 'Iron Ore' }]);
+  });
+
   it('enriches loot drops with item names', async () => {
     const mockDrops = [
       { itemTemplateId: 'tmpl-1', quantity: 2, rarity: 'common' },

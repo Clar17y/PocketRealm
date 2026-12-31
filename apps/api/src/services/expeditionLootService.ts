@@ -1,7 +1,7 @@
 import { prisma } from '@pocketrealm/database';
 import { EXPEDITION_CONSTANTS, type ExpeditionRoomType } from '@pocketrealm/shared';
-import { logger } from '../logger';
 import { lockExpedition, lockPlayers } from '../utils/rowLocks';
+import { tryStep } from './expeditionHelpers';
 import { rollAndGrantLoot, enrichLootWithNames } from './lootService';
 
 // ---------------------------------------------------------------------------
@@ -64,8 +64,8 @@ export async function distributeRoomLoot(
 
     // Roll loot from each mob's drop table
     const allLoot: ExpeditionLootDrop[] = [];
-    await tryStep('loot', { playerId: contributor.playerId }, async () => {
-      for (const mobTemplateId of mobTemplateIds) {
+    for (const mobTemplateId of mobTemplateIds) {
+      await tryStep('loot', { playerId: contributor.playerId }, async () => {
         const drops = await rollAndGrantLoot(
           contributor.playerId,
           mobTemplateId,
@@ -81,8 +81,8 @@ export async function distributeRoomLoot(
             itemName: drop.itemName ?? undefined,
           });
         }
-      }
-    });
+      });
+    }
 
     result[contributor.playerId] = { loot: allLoot };
   }
@@ -93,22 +93,6 @@ export async function distributeRoomLoot(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Runs one step after the expedition has moved on. Nobody can repeat it then, so an error must not keep the other steps
- * from running.
- */
-export async function tryStep(
-  step: string,
-  owner: { expeditionId: string } | { playerId: string },
-  run: () => Promise<unknown>,
-): Promise<void> {
-  try {
-    await run();
-  } catch (err) {
-    logger.error({ err, step, ...owner }, 'Expedition step failed');
-  }
-}
 
 /** What each member gets for clearing a room of this type. */
 export function getRoomTokens(roomType: ExpeditionRoomType, tier: number): number {

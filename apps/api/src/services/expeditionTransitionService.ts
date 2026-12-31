@@ -4,7 +4,7 @@ import { logger } from '../logger';
 import {
   EXPEDITION_CONSTANTS, type ExpeditionRoomDefinition } from '@pocketrealm/shared';
 import { generateExpeditionRooms } from '@pocketrealm/game-engine';
-import { awardRoomTokens, awardCompletionBonus, distributeRoomLoot, tryStep } from './expeditionLootService';
+import { awardRoomTokens, awardCompletionBonus, distributeRoomLoot } from './expeditionLootService';
 import type { ExpeditionContributor } from './expeditionLootService';
 import { AppError } from '../middleware/errorHandler';
 import { addGuildLog } from './guildService';
@@ -19,6 +19,7 @@ import {
   loadExpeditionTheme,
   buildUpdatedAttemptLogs,
   setExpeditionCooldowns,
+  tryStep,
 } from './expeditionHelpers';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
