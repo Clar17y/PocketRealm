@@ -196,6 +196,12 @@ export interface ExpeditionMemberData {
   signedUpAt: string;
 }
 
+/** What every member of a raid party has, a hired companion too. */
+export type RaidMemberData = Omit<
+  ExpeditionMemberData,
+  'targetMobId' | 'healTargetPlayerId' | 'tokensEarned' | 'signedUpAt'
+>;
+
 // --- Round Log (detailed action-level breakdown) ---
 
 export interface SplashCascadeAttempt {
@@ -377,7 +383,7 @@ export interface ExpeditionTheme {
 
 export type ExpeditionSetId = 'vanguard' | 'sharpshooter' | 'arcanist';
 
-/** What a player's worn pieces of raid sets give in a guild expedition. */
+/** What a player's worn pieces of raid sets give in a guild expedition or a companion raid. */
 export interface ExpeditionSetBonuses {
   maxHpPercent: number;
   critChancePercent: number;

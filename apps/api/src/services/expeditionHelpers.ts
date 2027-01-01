@@ -1,7 +1,7 @@
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { prisma, type Prisma } from '@pocketrealm/database';
 import {
-  EXPEDITION_CONSTANTS, getExpeditionSetBonuses, percentOf, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob, type GameNumbers } from '@pocketrealm/shared';
+  EXPEDITION_CONSTANTS, getExpeditionSetBonuses, percentOf, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionMobInfo, type ExpeditionMobState, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob, type GameNumbers } from '@pocketrealm/shared';
 import { calculateMaxHp, mobToCombatantStats } from '@pocketrealm/game-engine';
 import { logger } from '../logger';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
@@ -67,6 +67,17 @@ export interface GuildExpeditionMemberRow {
 // Data Transformation Functions
 // ---------------------------------------------------------------------------
 
+export function toMobInfo(mob: ExpeditionMobState): ExpeditionMobInfo {
+  return {
+    id: mob.id,
+    name: mob.name,
+    prefix: mob.prefix,
+    hp: mob.hp,
+    maxHp: mob.maxHp,
+    activeEffects: mob.activeEffects ?? [],
+  };
+}
+
 export function toExpeditionData(exp: GuildExpeditionRow): ExpeditionData {
   const rooms = parseJsonArray<ExpeditionRoomDefinition>(exp.roomDefinitions, 'roomDefinitions');
   const currentRoomDef = rooms[exp.currentRoom];
@@ -93,14 +104,7 @@ export function toExpeditionData(exp: GuildExpeditionRow): ExpeditionData {
     attemptNumber: (exp.wipeCount ?? 0) + 1,
     participantCount: exp._count?.members ?? 0,
     mobsRemaining: aliveMobs.length,
-    currentRoomMobs: aliveMobs.map(m => ({
-      id: m.id,
-      name: m.name,
-      prefix: m.prefix,
-      hp: m.hp,
-      maxHp: m.maxHp,
-      activeEffects: m.activeEffects ?? [],
-    })),
+    currentRoomMobs: aliveMobs.map(toMobInfo),
     roundLogs,
     attemptLogs: parseJsonArray<ExpeditionAttemptLog>(exp.expeditionAttemptLogs, 'expeditionAttemptLogs'),
     themeId: exp.themeId ?? null,

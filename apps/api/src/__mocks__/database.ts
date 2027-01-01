@@ -109,6 +109,8 @@ export const prisma = {
   friendMail: mockModel(),
   playerExpeditionBestiary: mockModel(),
   expeditionCooldown: mockModel(),
+  companion: mockModel(),
+  companionRaid: mockModel(),
   pushSubscription: mockModel(),
   emailVerificationToken: mockModel(),
   passwordResetToken: mockModel(),

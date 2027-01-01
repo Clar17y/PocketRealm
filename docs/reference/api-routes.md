@@ -272,6 +272,14 @@ PATCH  /expedition/:id/heal-target
 POST   /expedition/:id/recover
 ```
 
+### Raids (`/raids`): one player with hired companions
+```
+GET    /raids
+POST   /raids
+POST   /raids/fight
+POST   /raids/abandon
+```
+
 ### Shop (`/shop`)
 ```
 GET    /shop
