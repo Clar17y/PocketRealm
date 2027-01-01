@@ -107,7 +107,7 @@ export function RoadSceneWindow({ scene, end, wallet, error, isBusy, onChoose, o
           onClick={onClose}
           className="w-full text-sm text-[var(--rpg-text-secondary)] underline hover:text-[var(--rpg-text-primary)]"
         >
-          Decide later
+          Decide later, before you leave this zone
         </button>
       </>
     );

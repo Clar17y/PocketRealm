@@ -81,7 +81,8 @@ export async function getWaitingRoadScene(playerId: string): Promise<RoadSceneDa
 
 /**
  * Lets the player meet a scene at the end of an exploration or a journey, if chance has it. It waits until the player has
- * chosen, and until then there is no other one.
+ * chosen or leaves the zone, and until then there is no other one. The trigger `leave_road_scene` takes it back when the
+ * player leaves, whichever server moves them.
  */
 export async function meetRoadScene(
   playerId: string,
@@ -94,12 +95,13 @@ export async function meetRoadScene(
   const { tutorialStep } = await prisma.player.findUniqueOrThrow({ where: { id: playerId }, select: { tutorialStep: true } });
   if (tutorialStep >= TUTORIAL_STEP_WELCOME && tutorialStep < TUTORIAL_STEP_DONE) return null;
 
-  const waiting = await getWaitingRoadScene(playerId);
+  // A journey leaves behind what waited before, but its row is still there until the journey is saved.
+  const waiting = place === 'explore' ? await getWaitingRoadScene(playerId) : null;
   if (waiting) return waiting;
 
   const [rows, met] = await Promise.all([
     prisma.roadScene.findMany({ orderBy: { key: 'asc' } }),
-    prisma.playerRoadScene.findMany({ where: { playerId } }),
+    prisma.playerRoadScene.findMany({ where: { playerId, choice: { not: null } } }),
   ]);
   const scenes = rows.map(readRoadScene).filter((scene) => scene !== null);
   const scene = pickWeighted(findPossibleRoadScenes(scenes, met, { place, zoneName: zone.name }), () => 1);

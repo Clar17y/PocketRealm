@@ -22,8 +22,9 @@ const result: RoadSceneResult = {
 };
 const switchedOn = { ...ORIGINAL_GAME_NUMBERS, 'EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN': 0.0005 };
 
-function buildHook(playerId: string | undefined = 'hero') {
+function buildHook(activeZoneId: string | null = 'woods') {
   const params = {
+    activeZoneIdRef: { current: activeZoneId },
     runAction: async (_name: string, fn: () => Promise<void>) => { await fn(); },
     pushLog: vi.fn(),
     setTurns: vi.fn(),
@@ -35,10 +36,15 @@ function buildHook(playerId: string | undefined = 'hero') {
     activatePendingLoot: vi.fn().mockResolvedValue(undefined),
     loadAll: vi.fn().mockResolvedValue(undefined),
   };
-  const hook = renderHook((props: { playerId: string | undefined }) => useRoadScene({ ...params, ...props }), {
-    initialProps: { playerId },
+  const hook = renderHook((props: { playerId: string; activeZoneId: string | null }) => useRoadScene({ ...params, ...props }), {
+    initialProps: { playerId: 'hero', activeZoneId },
   });
-  return { ...hook, params };
+  const arrive = (zoneId: string, newScene?: RoadSceneData) => {
+    params.activeZoneIdRef.current = zoneId;
+    act(() => hook.result.current.meetRoadScene(newScene));
+    hook.rerender({ playerId: 'hero', activeZoneId: zoneId });
+  };
+  return { ...hook, params, arrive };
 }
 
 describe('useRoadScene', () => {
@@ -60,9 +66,47 @@ describe('useRoadScene', () => {
     await waitFor(() => expect(hook.result.current.roadScene).toEqual(scene));
     expect(hook.result.current.isRoadSceneOpen).toBe(false);
 
-    hook.rerender({ playerId: 'other' });
+    hook.rerender({ playerId: 'other', activeZoneId: 'woods' });
     await waitFor(() => expect(hook.result.current.roadScene).toBeNull());
     expect(apiMock.getWaitingRoadScene).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the waiting scene also if it asks before the zones are there', async () => {
+    apiMock.getWaitingRoadScene.mockResolvedValue({ data: { scene } });
+    const hook = buildHook(null);
+    hook.arrive('woods');
+    await waitFor(() => expect(hook.result.current.roadScene).toEqual(scene));
+    expect(apiMock.getWaitingRoadScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an answer that comes after the player has left the zone', async () => {
+    let answer = (_: { data: { scene: RoadSceneData } }) => {};
+    apiMock.getWaitingRoadScene.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const hook = buildHook();
+    const next = { ...scene, key: 'bridge' };
+    hook.arrive('town', next);
+    await act(async () => answer({ data: { scene } }));
+    expect(hook.result.current.roadScene).toEqual(next);
+  });
+
+  it('loses the scene when the player leaves the zone, even if they come back', async () => {
+    const hook = buildHook();
+    act(() => hook.result.current.meetRoadScene(scene));
+    hook.arrive('woods');
+    expect(hook.result.current.roadScene).toEqual(scene);
+
+    hook.arrive('town');
+    expect(hook.result.current.roadScene).toBeNull();
+    hook.arrive('woods');
+    expect(hook.result.current.roadScene).toBeNull();
+  });
+
+  it('opens the scene of a journey where the player arrives', async () => {
+    const hook = buildHook();
+    act(() => hook.result.current.meetRoadScene(scene));
+    const next = { ...scene, key: 'bridge' };
+    hook.arrive('town', next);
+    expect(hook.result.current).toMatchObject({ roadScene: next, isRoadSceneOpen: true });
   });
 
   it('opens with a new scene, and keeps it if the player decides later', async () => {

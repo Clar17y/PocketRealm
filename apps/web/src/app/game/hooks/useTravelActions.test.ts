@@ -17,17 +17,22 @@ function buildHook({
   const clearPendingLootSession = vi.fn();
   const setActionError = vi.fn();
   const meetRoadScene = vi.fn();
+  const pushLog = vi.fn();
 
   const hook = renderHook(() => useTravelActions({
     hpStateRef: { current: { currentHp: 100, maxHp: 100 } } as never,
     activeZoneId: 'zone-a',
-    zones: [{ id: 'zone-a', name: 'Town', zoneType: 'town' }, { id: 'zone-b', name: 'Forest', zoneType: 'wilds' }],
+    zones: [
+      { id: 'zone-a', name: 'Town', zoneType: 'town' },
+      { id: 'zone-b', name: 'Forest', zoneType: 'wilds' },
+      { id: 'zone-c', name: 'Cave', zoneType: 'wilds' },
+    ],
     zoneConnections: [
       { fromId: 'zone-a', toId: 'zone-b', explorationThreshold: 0 },
       { fromId: 'zone-b', toId: 'zone-c', explorationThreshold: 0 },
     ],
     runAction: async (_name, fn) => { await fn(); },
-    pushLog: vi.fn(),
+    pushLog,
     setTurns: vi.fn(),
     setActiveZoneId: vi.fn(),
     setActionError,
@@ -51,6 +56,7 @@ function buildHook({
     reloadPendingLootSession,
     setActionError,
     meetRoadScene,
+    pushLog,
   };
 }
 
@@ -228,29 +234,33 @@ describe('useTravelActions', () => {
     },
   });
 
-  it('shows a road scene of the first stop at the end of the whole route', async () => {
+  it('travels on to the next stop', async () => {
     apiMock.travelToZone
-      .mockResolvedValueOnce(hop('zone-b', { roadScene: { key: 'toll' } }))
-      .mockResolvedValueOnce(hop('zone-c', {}));
+      .mockResolvedValueOnce(hop('zone-b', {}))
+      .mockResolvedValueOnce(hop('zone-c', { roadScene: { key: 'toll' } }));
     const hook = buildHook({ pendingLootSession: null });
 
     await act(async () => { await hook.result.current.handleTravelToZone('zone-c'); });
     await act(async () => { await hook.result.current.handleTravelPlaybackComplete(); });
-    expect(apiMock.travelToZone).toHaveBeenCalledTimes(2);
+    expect(apiMock.travelToZone.mock.calls).toEqual([['zone-b'], ['zone-c']]);
     expect(hook.meetRoadScene).not.toHaveBeenCalled();
 
     await act(async () => { await hook.result.current.handleTravelPlaybackComplete(); });
     expect(hook.meetRoadScene.mock.calls).toEqual([[{ key: 'toll' }]]);
   });
 
-  it('shows the road scene also when the second stop fails', async () => {
-    apiMock.travelToZone
-      .mockResolvedValueOnce(hop('zone-b', { travelCost: 0, roadScene: { key: 'toll' } }))
-      .mockResolvedValueOnce({ error: { message: 'Not enough turns', code: 'INSUFFICIENT_TURNS' } });
-    const hook = buildHook({ pendingLootSession: null });
+  it.each(['handleTravelPlaybackComplete', 'handleTravelPlaybackSkip'] as const)(
+    'ends the route at a stop with a road scene, because travelling on would end the scene (%s)',
+    async (finish) => {
+      apiMock.travelToZone.mockResolvedValueOnce(hop('zone-b', { roadScene: { key: 'toll' } }));
+      const hook = buildHook({ pendingLootSession: null });
 
-    await act(async () => { await hook.result.current.handleTravelToZone('zone-c'); });
-    expect(hook.setActionError).toHaveBeenCalledWith('Not enough turns');
-    expect(hook.meetRoadScene.mock.calls).toEqual([[{ key: 'toll' }]]);
-  });
+      await act(async () => { await hook.result.current.handleTravelToZone('zone-c'); });
+      await act(async () => { await hook.result.current[finish](); });
+
+      expect(apiMock.travelToZone).toHaveBeenCalledTimes(1);
+      expect(hook.meetRoadScene.mock.calls).toEqual([[{ key: 'toll' }]]);
+      expect(hook.pushLog).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'You stop here on the way to Cave.' }));
+    },
+  );
 });
