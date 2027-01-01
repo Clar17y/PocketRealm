@@ -113,6 +113,22 @@ describe('estimateExploration', () => {
     expect(est.expectedEncounterSites).toBeCloseTo(1.125);
     expect(est.resourceNodeChance).toBeCloseTo(cumulativeProbability(0.0005, 1000));
   });
+
+  it.each([
+    { perception: 10, bonusPerPoint: 0, multiplier: 1 },
+    { perception: 10, bonusPerPoint: 0.03, multiplier: 1.3 },
+    { perception: 50, bonusPerPoint: 0.03, multiplier: 1.6 },
+  ])('finds $multiplier times as much with $perception Perception at $bonusPerPoint a point, but no more ambushes', ({
+    perception, bonusPerPoint, multiplier,
+  }) => {
+    const numbers = { ...ORIGINAL_GAME_NUMBERS, 'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': bonusPerPoint };
+    const est = estimateExploration(1000, numbers, null, { perception });
+
+    expect(est.expectedAmbushes).toBeCloseTo(5);
+    expect(est.expectedEncounterSites).toBeCloseTo(1.5 * multiplier);
+    expect(est.resourceNodeChance).toBeCloseTo(cumulativeProbability(0.0005 * multiplier, 1000), 10);
+    expect(est.hiddenCacheChance).toBeCloseTo(cumulativeProbability(0.0002 * multiplier, 1000), 10);
+  });
 });
 
 describe('simulateExploration', () => {

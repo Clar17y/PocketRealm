@@ -62,9 +62,10 @@ describe('GET /exploration/estimate', () => {
   it.each([
     [true, 1.1],
     [false, 1],
-  ])('passes the shared numbers and the cache bonus into estimateExploration (premium: %s)', async (isPremium, hiddenCacheRateMultiplier) => {
+  ])('passes the shared numbers, the cache bonus and Perception into estimateExploration (premium: %s)', async (isPremium, hiddenCacheRateMultiplier) => {
     mockPrisma.player.findUnique.mockResolvedValue({
       account: { isPremium, premiumExpiresAt: new Date('2099-01-01T00:00:00.000Z') },
+      attributes: { perception: 7 },
     });
     const req = {
       player: { playerId: 'p1', username: 'TestPlayer' },
@@ -78,6 +79,7 @@ describe('GET /exploration/estimate', () => {
     expect(mockEstimateExploration).toHaveBeenCalledWith(100, NUMBERS, 0.01, {
       spawnRateMultiplier: 1,
       hiddenCacheRateMultiplier,
+      perception: 7,
     });
   });
 

@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { asyncHandler } from '../../utils/asyncHandler';
 import {
   ALL_SKILLS,
+  ATTRIBUTE_TYPES,
   CHARACTER_CONSTANTS,
   SKILL_CONSTANTS,
+  type AttributeType,
 } from '@pocketrealm/shared';
 import {
   grantAdminPremium,
@@ -52,14 +54,7 @@ const grantXpSchema = z.object({
   amount: z.number().int().min(1),
 });
 
-const attributeKeyEnum = z.enum([
-  'vitality',
-  'strength',
-  'dexterity',
-  'intelligence',
-  'luck',
-  'evasion',
-]);
+const attributeKeyEnum = z.enum(ATTRIBUTE_TYPES as [AttributeType, ...AttributeType[]]);
 
 const setAttributesSchema = z.object({
   attributePoints: z.number().int().min(0).optional(),

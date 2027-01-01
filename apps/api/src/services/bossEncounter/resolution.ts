@@ -8,8 +8,6 @@ import {
   GUILD_CONSTANTS, WORLD_EVENT_CONSTANTS, type BossRoundSummary } from '@pocketrealm/shared';
 import {
   buildPlayerCombatStats,
-  calculateManaRegenPerRound,
-  calculateStaminaRegenPerRound,
   initThreatTable,
   resolveBossRound as resolveBossRoundEngine,
   type BossRoundInput,
@@ -204,14 +202,10 @@ async function resolveBossRoundInner(
         maxHp: hpState.maxHp,
         stamina: signup.currentStamina,
         maxStamina: resources.maxStamina,
-        staminaRegenPerRound: calculateStaminaRegenPerRound(
-          resources.meleeLevel,
-          resources.rangedLevel,
-          resources.evasionLevel,
-        ),
+        staminaRegenPerRound: resources.staminaRegenPerRound,
         mana: signup.currentMana,
         maxMana: resources.maxMana,
-        manaRegenPerRound: calculateManaRegenPerRound(resources.magicLevel),
+        manaRegenPerRound: resources.manaRegenPerRound,
         templateRound: signup.templateRound,
         activeEffects: [],
       };

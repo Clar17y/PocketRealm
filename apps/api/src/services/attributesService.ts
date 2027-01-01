@@ -2,11 +2,13 @@ import { prisma } from '@pocketrealm/database';
 import {
   ATTRIBUTE_TYPES,
   DEFAULT_PLAYER_ATTRIBUTES,
+  getAvailableAttributes,
   type AttributeType,
   type PlayerAttributes,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockPlayers } from '../utils/rowLocks';
+import { getGameNumbers } from './gameNumbersService';
 
 function coerceAttributeValue(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
@@ -62,6 +64,9 @@ export async function allocateAttributePoints(
   const spendPoints = Math.max(0, Math.floor(points));
   if (spendPoints <= 0) {
     throw new AppError(400, 'Points must be a positive integer', 'INVALID_POINTS');
+  }
+  if (!getAvailableAttributes(await getGameNumbers()).includes(attribute)) {
+    throw new AppError(400, 'This attribute is not available yet', 'ATTRIBUTE_NOT_AVAILABLE');
   }
 
   return prisma.$transaction(async (tx) => {

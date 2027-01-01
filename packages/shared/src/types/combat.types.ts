@@ -98,6 +98,8 @@ export interface CombatLogEntry {
   healAmount?: number;
   healResourceType?: 'hp' | 'stamina' | 'mana';
   leechHeal?: number;
+  /** The second hit of one action, from Speed: no hit roll, no effect and no cost of its own */
+  doubleHit?: true;
   effectsApplied?: Array<{
     stat: string;
     modifier: number;
@@ -175,5 +177,7 @@ export interface CombatantStats {
   speed: number;
   critChance?: number;
   critDamage?: number;
+  /** Chance that a hit is followed by a second one */
+  doubleHitChance?: number;
   damageType: DamageType;
 }

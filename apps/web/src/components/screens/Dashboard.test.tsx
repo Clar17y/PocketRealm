@@ -32,6 +32,9 @@ describe('Dashboard attributes', () => {
 
     expect(screen.getByText('+5 max HP and faster healing')).toBeTruthy();
     expect(screen.getByText('Better forging and hidden caches')).toBeTruthy();
+    for (const notInTheGameYet of ['Spirit', 'Speed', 'Perception']) {
+      expect(screen.queryByText(notInTheGameYet)).toBeNull();
+    }
   });
 
   it('say what a point does once the server has other numbers', () => {
@@ -39,9 +42,16 @@ describe('Dashboard attributes', () => {
       'HP_CONSTANTS.HP_PER_VITALITY': 3,
       'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': 0.015,
       'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': 1,
+      'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': 5,
+      'CHARACTER_CONSTANTS.REGEN_PER_SPIRIT': 0.3,
+      'CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED': 0.0125,
+      'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': 0.03,
     });
 
     expect(screen.getByText('+3 max HP and faster healing')).toBeTruthy();
     expect(screen.getByText('+1.5% crit chance, better crafting, gathering, forging and hidden caches')).toBeTruthy();
+    expect(screen.getByText('+5 max stamina and mana, +0.3 of both each round')).toBeTruthy();
+    expect(screen.getByText('+1.25% chance to hit twice, and you go first more often')).toBeTruthy();
+    expect(screen.getByText('+3% sites, resources and hidden caches found, up to 60%')).toBeTruthy();
   });
 });

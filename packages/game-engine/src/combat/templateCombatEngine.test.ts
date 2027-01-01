@@ -2076,4 +2076,68 @@ describe('runTemplateCombat', () => {
       spy.mockRestore();
     });
   });
+
+  describe('double hit', () => {
+    const INITIATIVE = [0.9, 0.1]; // A goes first
+
+    /** Answers the dice in turn. After that every attack rolls a 1 and misses. */
+    function rollInTurn(...rolls: number[]) {
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+      for (const roll of rolls) random.mockReturnValueOnce(roll);
+    }
+
+    it('rolls damage and crit again, without a hit roll, an effect or a cost', () => {
+      // d20, hit, damage, crit, then the second hit with its damage and crit
+      rollInTurn(...INITIATIVE, 0.85, 0.1, 0, 0.9, 0.24, 0.5, 0.1);
+      const a = makeCombatant('Archer', {
+        template: templateOf('death_mark'),
+        stats: makeStats({ damageMin: 10, damageMax: 19, critChance: 0.45, doubleHitChance: 0.25 }),
+      });
+      const b = makeCombatant('Ogre', { stats: makeStats({ hp: 500, maxHp: 500 }) });
+
+      const [first, second] = runTemplateCombat(a, b).log;
+
+      // 10 x 2.5 = 25, then 15 x 2.5 = 37 and half as much again for the crit
+      expect(first).toMatchObject({
+        message: 'Archer uses Death Mark on Ogre for 25 damage!', damage: 25, isCritical: false, combatantBHpAfter: 475,
+        effectsApplied: [expect.objectContaining({ stat: 'defence' })],
+      });
+      expect(first.doubleHit).toBeUndefined();
+      expect(second).toMatchObject({
+        message: 'Archer hits Ogre again for 55 damage! CRITICAL HIT!', damage: 55, isCritical: true, combatantBHpAfter: 420,
+        doubleHit: true, combatantAStaminaAfter: first.combatantAStaminaAfter,
+      });
+      expect(second.hitChance).toBeUndefined();
+      expect(second.effectsApplied).toBeUndefined();
+    });
+
+    it('can win the fight and counts for experience', () => {
+      rollInTurn(...INITIATIVE, 0.85, 0.1, 0, 0.9, 0.24, 0, 0.9);
+      const a = makeCombatant('Archer', { template: templateOf('normal_attack'), stats: makeStats({ doubleHitChance: 0.25 }) });
+      const b = makeCombatant('Rat', { stats: makeStats({ hp: 15, maxHp: 15 }) });
+
+      const result = runTemplateCombat(a, b);
+
+      expect(result.outcome).toBe('victory');
+      expect(result.log.map(entry => entry.message)).toEqual([
+        'Archer uses Normal Attack on Rat for 10 damage!',
+        'Archer hits Rat again for 10 damage!',
+        'Rat falls defeated!',
+      ]);
+      expect(result.damageByScalingStat.melee).toBe(20);
+    });
+
+    it.each([
+      { name: 'the roll is not below the chance', rolls: [0.85, 0.1, 0, 0.9, 0.25] },
+      { name: 'the attack misses', rolls: [0.85, 0.99] },
+      { name: 'the first hit wins the fight', rolls: [0.85, 0.1, 0, 0.9], hp: 10 },
+      { name: 'the attacker has no Speed', rolls: [0.85, 0.1, 0, 0.9], doubleHitChance: 0 },
+    ])('stays away when $name', ({ rolls, hp = 500, doubleHitChance = 0.25 }) => {
+      rollInTurn(...INITIATIVE, ...rolls);
+      const a = makeCombatant('Archer', { template: templateOf('normal_attack'), stats: makeStats({ doubleHitChance }) });
+      const b = makeCombatant('Ogre', { stats: makeStats({ hp, maxHp: hp }) });
+
+      expect(runTemplateCombat(a, b).log.filter(entry => entry.doubleHit)).toEqual([]);
+    });
+  });
 });

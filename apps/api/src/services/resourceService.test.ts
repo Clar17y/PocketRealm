@@ -22,8 +22,11 @@ vi.mock('./guildTaxService', () => ({
   calculateInflatedCost: vi.fn((cost: number, _rate: number) => cost),
   calculateEffectiveTurns: vi.fn((turns: number, _rate: number) => turns),
 }));
+vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
+import { getGameNumbers } from './gameNumbersService';
 import {
   getResourceState,
   restStamina,
@@ -35,12 +38,13 @@ import { getPlayerTaxRateTx, applyGuildTaxTx } from './guildTaxService';
 const now = new Date('2025-06-01T12:00:00Z');
 
 // Default skill levels: all at 1 → avgPhysical=1, magic=1
-// maxStamina = 100 + 1*3 + 0 = 103
-// maxMana = 50 + 1*3 + 0 = 53
+// maxStamina = 100 + 1*3 = 103
+// maxMana = 50 + 1*3 = 53
 const DEFAULT_STAMINA = 80;
 const DEFAULT_MANA = 30;
 
 function setupDefaultMocks() {
+  vi.mocked(getGameNumbers).mockResolvedValue(ORIGINAL_GAME_NUMBERS);
   mockPrisma.player.findUnique.mockResolvedValue({
     currentStamina: DEFAULT_STAMINA,
     lastStaminaRegenAt: now,
@@ -111,6 +115,27 @@ describe('getResourceState', () => {
     const result = await getResourceState('p1', now);
     expect(result.stamina.current).toBe(103); // capped at max
     expect(result.mana.current).toBe(53); // capped at max
+  });
+
+  it('adds what the points in Spirit give', async () => {
+    const without = await getResourceState('p1', now);
+    vi.mocked(getGameNumbers).mockResolvedValue({
+      ...ORIGINAL_GAME_NUMBERS,
+      'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': 5,
+      'CHARACTER_CONSTANTS.REGEN_PER_SPIRIT': 0.3,
+    });
+    mockPrisma.player.findUnique.mockResolvedValue({
+      ...await mockPrisma.player.findUnique(),
+      attributes: { spirit: 10 },
+    });
+
+    const withSpirit = await getResourceState('p1', now);
+
+    for (const resource of ['stamina', 'mana'] as const) {
+      expect(withSpirit[resource].max).toBe(without[resource].max + 50);
+      expect(withSpirit[resource].regenPerRound).toBeCloseTo(without[resource].regenPerRound + 3);
+      expect(withSpirit[resource].restHealPerTurn).toBeCloseTo(without[resource].restHealPerTurn + 3);
+    }
   });
 
   it('throws 404 when player not found', async () => {

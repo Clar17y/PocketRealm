@@ -283,10 +283,14 @@ export function buildPlayerCombatStats(
     evasion: input.attributes.evasion,
     damageMin: 1 + Math.floor(totalAttack / 5),
     damageMax: 5 + Math.floor(totalAttack / 2),
-    speed: Math.floor(input.attributes.evasion / CHARACTER_CONSTANTS.EVASION_TO_SPEED_DIVISOR),
+    speed: Math.floor(
+      input.attributes.evasion / CHARACTER_CONSTANTS.EVASION_TO_SPEED_DIVISOR
+        + input.attributes.speed * numbers['CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED'],
+    ),
     critChance: (equipmentStats.critChance ?? 0)
       + input.attributes.luck * numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'],
     critDamage: equipmentStats.critDamage ?? 0,
+    doubleHitChance: input.attributes.speed * numbers['CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED'],
     damageType: input.attackStyle === 'magic' ? 'magic' : 'physical',
   };
 }
