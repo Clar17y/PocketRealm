@@ -100,33 +100,39 @@ export default function EncounterSitesPage() {
       </p>
       <p>
         Rooms that were fully cleared through decay rather than combat do not
-        contribute to the auto-resolve loot bonus. Plan accordingly: the longer
+        contribute to the template bonus. Plan accordingly: the longer
         a site sits unfinished, the lower your expected chest quality.
       </p>
 
       <h2>Combat Modes</h2>
-      <p>Each room can be fought in one of two ways:</p>
+      <p>
+        Each room can be fought in one of two ways. Both play the same fight by
+        the same rules, and it is lost if monsters are left after{' '}
+        <Const>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS}</Const> rounds.
+      </p>
 
       <h3>Auto-Resolve</h3>
       <p>
-        Auto-resolve uses your active combat template to simulate the entire
-        room instantly, up to{' '}
-        <Const>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS}</Const> rounds.
-        You do not control individual rounds, but you receive a bonus on the
-        final chest: rooms cleared by auto-resolve contribute proportionally to
-        a loot multiplier (up to{' '}
+        Your active combat template fights the whole room. Every room that it
+        wins alone earns a bonus for the final chest: a loot multiplier (up to{' '}
         <Const>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}x</Const>{' '}
         on material rolls) and a recipe chance multiplier (up to{' '}
         <Const>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_RECIPE_MULTIPLIER}x</Const>).
       </p>
 
-      <h3>Manual Combat</h3>
+      <h3>Round by Round</h3>
       <p>
-        Manual combat lets you control each round individually. You can switch
-        combat templates between rounds and target specific mobs within the
-        room. Manual combat does not grant the auto-resolve chest bonus, but
-        gives you full tactical control, which is useful when your template is not
-        optimised for the mob types present.
+        Before every round you see what the monsters have announced and the next
+        move of your template. Play that move, or another one that you have
+        learned, drink a potion, or tap the monster that you want to hit. Your
+        template goes on after a move of yours, and you can leave the rest of
+        the fight to it at any time.
+      </p>
+      <p>
+        As long as you only play the moves of your template, the room keeps its
+        bonus. A move or a target of your own, or another template in the middle
+        of the fight, gives it up for this room. An open fight waits for you
+        when you leave, but you can&apos;t begin it again.
       </p>
 
       <h3>Announced Attacks</h3>
@@ -135,7 +141,7 @@ export default function EncounterSitesPage() {
         Ward stops it and costs the monster its next move, see{' '}
         <a href="/wiki/combat/defensive-mechanics">Defensive Mechanics</a>.
         Your <a href="/wiki/combat/templates">combat template</a> can react to
-        it, so this works with auto-resolve, too.
+        it, so this works with Auto-Resolve, too.
       </p>
 
       <h2>Turn Cost</h2>
@@ -245,13 +251,13 @@ export default function EncounterSitesPage() {
         </tbody>
       </table>
       <p>
-        Auto-resolve bonus: rooms cleared via auto-resolve contribute
+        Template bonus: rooms that your template has won alone contribute
         proportionally to a multiplier on material rolls (up to{' '}
         <Const>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}x</Const>) and
         recipe chance (up to{' '}
         <Const>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_RECIPE_MULTIPLIER}x</Const>).
-        A site where every room was auto-resolved receives the full multiplier;
-        partially auto-resolved sites receive a proportional share.
+        If that is every room of the site, you get the full multiplier,
+        otherwise a proportional share.
       </p>
       <p>
         Promoted-role bonus: defeating Elites and Mini-Bosses inside the site
@@ -296,17 +302,17 @@ export default function EncounterSitesPage() {
           {
             name: 'AUTO_RESOLVE_MAX_ROUNDS',
             value: ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS,
-            description: 'Maximum rounds simulated during auto-resolve',
+            description: 'Rounds after which a fight is lost if monsters are left',
           },
           {
             name: 'AUTO_RESOLVE_DROP_MULTIPLIER',
             value: `${ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}x`,
-            description: 'Maximum chest material roll multiplier from auto-resolving all rooms',
+            description: 'Chest material roll multiplier if the template has won all rooms alone',
           },
           {
             name: 'AUTO_RESOLVE_RECIPE_MULTIPLIER',
             value: `${ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_RECIPE_MULTIPLIER}x`,
-            description: 'Maximum recipe chance multiplier from auto-resolving all rooms',
+            description: 'Recipe chance multiplier if the template has won all rooms alone',
           },
           {
             name: 'ROLE_REWARD_BONUSES.elite.materialRollMultiplier',

@@ -101,7 +101,9 @@ interface CombatScreenProps {
   isOffline?: boolean;
   // Encounter site combat
   templates?: CombatTemplateData[];
-  onActivateTemplate?: (templateId: string) => void;
+  /** Moves from the skill tree */
+  unlockedActions?: string[];
+  onActivateTemplate?: (templateId: string) => Promise<void>;
   onStateUpdates?: (updates: StateUpdates) => void;
   updateQuestProgress?: (updates?: QuestProgressUpdate[]) => void;
   refreshPendingEncounters?: (options?: RefreshPendingEncounterOptions) => Promise<PendingEncounter[] | undefined>;
@@ -153,6 +155,7 @@ export function CombatScreen({
   manaState,
   isOffline,
   templates,
+  unlockedActions,
   onActivateTemplate,
   onStateUpdates,
   updateQuestProgress,
@@ -178,7 +181,6 @@ export function CombatScreen({
     mobFamilyName: string;
     currentRoom: number;
     totalRooms: number;
-    hasDecayedMobs: boolean;
     mobs: ExpeditionMobInfo[];
     resumeSession?: boolean;
   } | null>(null);
@@ -223,7 +225,6 @@ export function CombatScreen({
     mobFamilyName: site.mobFamilyName,
     currentRoom: site.currentRoom,
     totalRooms: site.totalRooms,
-    hasDecayedMobs: site.decayedMobs > 0,
     mobs: (site.currentRoomMobs ?? []).map(m => ({
       id: makeEncounterMobId(m.slot),
       name: m.name,
@@ -294,7 +295,7 @@ export function CombatScreen({
   }, [lastCombat, displayedFight, mobMaxHp, outcomeLabel, playerMaxHp]);
 
   return (
-    <ScreenContainer>
+    <ScreenContainer bottomInset={activeView === 'encounters' && activeSiteCombat !== null}>
       {/* Strategy Selection Modal — removed, strategy is chosen per-room in combat view */}
 
       {/* Low HP Warning Dialog */}
@@ -375,7 +376,7 @@ export function CombatScreen({
               activeEffects: [],
             }}
             templates={templates ?? []}
-            hasDecayedMobs={activeSiteCombat.hasDecayedMobs}
+            unlockedActions={unlockedActions ?? []}
             onAutoResolve={async () => {
               const result = await autoResolveEncounterRoom(activeSiteCombat.siteId);
               if (result.stateUpdates) onStateUpdates?.(result.stateUpdates);
@@ -390,8 +391,8 @@ export function CombatScreen({
               if (result.pendingLootSessionId) await activatePendingLoot?.(result.pendingLootSessionId);
               return result;
             }}
-            onResolveRound={async (action) => {
-              const result = await resolveEncounterRound(activeSiteCombat.siteId, action);
+            onResolveRound={async (choice) => {
+              const result = await resolveEncounterRound(activeSiteCombat.siteId, choice);
               if (result.stateUpdates) onStateUpdates?.(result.stateUpdates);
               updateQuestProgress?.(result.questProgress);
               if (result.pendingLootSessionId) await activatePendingLoot?.(result.pendingLootSessionId);
@@ -423,7 +424,6 @@ export function CombatScreen({
                   maxMana: manaState?.max ?? 0,
                   activeEffects: [],
                 },
-                hasDecayedMobs: refreshedSite.decayedMobs > 0,
               };
             }}
             onComplete={(combatOutcome) => {
@@ -440,7 +440,7 @@ export function CombatScreen({
               refreshPendingEncounters?.();
               advanceTutorial?.(TUTORIAL_STEP_COMBAT);
             }}
-            onActivateTemplate={onActivateTemplate ?? (() => {})}
+            onActivateTemplate={onActivateTemplate ?? (async () => {})}
             setError={setError ?? (() => {})}
             resumeSession={activeSiteCombat.resumeSession}
             isFirstFight={isFirstFight}

@@ -3,18 +3,19 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { PixelCard } from '@/components/PixelCard';
 import { PixelButton } from '@/components/PixelButton';
+import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { CopyButton } from '@/components/common/CopyButton';
-import {
-  RoomProgressBar,
-  CombatActionButtons,
-  TemplateQuickSwitch,
-  CombatRoundLog,
-} from '@/components/common/combat';
+import { DockedActionBar } from '@/components/common/DockedActionBar';
+import { RoomProgressBar, TemplateQuickSwitch, CombatRoundLog } from '@/components/common/combat';
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
 import { ANNOUNCED_ATTACKS_HOW_TO } from '@/components/combat/announcedAttacks.constants';
+import { FightModeBar } from '@/components/combat/FightModeBar';
 import { FightStage } from '@/components/combat/FightStage';
 import { beatsOfRounds } from '@/components/combat/fightStageUtils';
+import { MoveBar } from '@/components/combat/MoveBar';
 import { RoundCaption } from '@/components/combat/RoundCaption';
+import { TEMPLATE_BONUS } from '@/components/combat/templateBonus.constants';
+import { TemplateBonusNote } from '@/components/combat/TemplateBonusNote';
 import { XpGrantList } from '@/components/combat/XpGrantList';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
 import { monsterImageSrc, zoneImageSrc } from '@/lib/assets';
@@ -23,13 +24,14 @@ import type {
   EncounterAutoResolveResponse,
   EncounterStartRoomResponse,
   EncounterManualRoundResponse,
+  EncounterRoundChoice,
   EncounterRoundSnapshot,
   EncounterPlayerState,
   EncounterFleeResult,
 } from '@/lib/api/combat';
 import { formatEncounterMobDisplayName, mobBaseName, parseEncounterMobSlot } from '@pocketrealm/shared';
 import type {
-  CombatTemplateData, EncounterMobRole, ExpeditionMobInfo, ExpeditionRoundLog, MobTelegraphEntry,
+  CombatTemplateData, ExpeditionMobInfo, ExpeditionRoundLog, MobTelegraphEntry, NextRoundView,
 } from '@pocketrealm/shared';
 
 type CombatState = 'room_preview' | 'auto_playback' | 'manual_combat' | 'room_result';
@@ -45,20 +47,20 @@ export interface EncounterSiteCombatViewProps {
   initialMobs: ExpeditionMobInfo[];
   playerState: EncounterPlayerState;
   templates: CombatTemplateData[];
-  hasDecayedMobs: boolean;
+  /** Moves from the skill tree */
+  unlockedActions: string[];
   onAutoResolve: () => Promise<EncounterAutoResolveResponse>;
   onStartRoom: () => Promise<EncounterStartRoomResponse>;
-  onResolveRound: (action: { action: string; targetMobSlot?: number }) => Promise<EncounterManualRoundResponse>;
+  onResolveRound: (choice: EncounterRoundChoice) => Promise<EncounterManualRoundResponse>;
   onAbandon: () => Promise<void>;
   onAdvanceRoom: () => Promise<{
     currentRoom: number;
     mobs: ExpeditionMobInfo[];
     playerState: EncounterPlayerState;
-    hasDecayedMobs: boolean;
     siteAutoCleared?: boolean;
   }>;
   onComplete: (outcome: 'cleared' | 'defeated' | 'abandoned') => void;
-  onActivateTemplate: (templateId: string) => void;
+  onActivateTemplate: (templateId: string) => Promise<void>;
   setError: (msg: string | null) => void;
   /** If true, probe for an existing combat session on mount and auto-resume */
   resumeSession?: boolean;
@@ -82,16 +84,7 @@ function updateMobsFromSnapshot(
   });
 }
 
-function startRoomMobsToExpeditionMobs(
-  mobs: ReadonlyArray<{
-    mobId: string;
-    name: string;
-    prefix: string | null;
-    role: EncounterMobRole;
-    hp: number;
-    maxHp: number;
-  }>,
-): ExpeditionMobInfo[] {
+function startRoomMobsToExpeditionMobs(mobs: EncounterStartRoomResponse['mobs']): ExpeditionMobInfo[] {
   return mobs.map(m => ({
     id: m.mobId,
     name: m.name,
@@ -99,8 +92,13 @@ function startRoomMobsToExpeditionMobs(
     role: m.role,
     hp: m.hp,
     maxHp: m.maxHp,
-    activeEffects: [],
+    activeEffects: m.activeEffects ?? [],
   }));
+}
+
+/** What the player can go by in the next round, if the server lets them pick their moves */
+function readNextRound({ byHand = false, nextAction, potions = {} }: Partial<NextRoundView>): NextRoundView | null {
+  return nextAction ? { byHand, nextAction, potions } : null;
 }
 
 export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
@@ -111,13 +109,15 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const [roundLogs, setRoundLogs] = useState<ExpeditionRoundLog[]>([]);
   /** Attacks announced for the first round. Later ones are in the log of the round before. */
   const [firstTelegraphs, setFirstTelegraphs] = useState<MobTelegraphEntry[]>([]);
+  /** Missing if the server doesn't let players pick their moves yet */
+  const [nextRound, setNextRound] = useState<NextRoundView | null>(null);
   const [targetMobId, setTargetMobId] = useState<string | null>(null);
+  const [isAskingToAbandon, setIsAskingToAbandon] = useState(false);
   const [loading, setLoading] = useState(false);
   const [outcome, setOutcome] = useState<'cleared' | 'defeated' | 'site_cleared' | null>(null);
   const [chestReward, setChestReward] = useState<EncounterAutoResolveResponse['chestReward'] | null>(null);
   const [fleeResult, setFleeResult] = useState<EncounterFleeResult | null>(null);
   const [respawnedTo, setRespawnedTo] = useState<string | null>(null);
-  const [hasDecayedMobs, setHasDecayedMobs] = useState(props.hasDecayedMobs);
   const [xpGrants, setXpGrants] = useState<EncounterSkillXpGrants>([]);
 
   const shareText = useMemo(() => {
@@ -156,10 +156,20 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     };
   }, []);
 
-  const showStartedRoom = (room: EncounterStartRoomResponse) => {
+  const showStartedRoom = (room: EncounterStartRoomResponse, nextState: CombatState) => {
+    if (room.siteAutoCleared) {
+      // The monsters have all gone in the meantime, and the chest is there already
+      setOutcome('site_cleared');
+      setChestReward(room.chestReward ?? null);
+      setState('room_result');
+      return;
+    }
     setMobs(startRoomMobsToExpeditionMobs(room.mobs));
     setPlayerState(room.playerState);
     setFirstTelegraphs(room.telegraphs ?? []);
+    setRoundLogs(room.roundLogs ?? []);
+    setNextRound(readNextRound(room));
+    setState(nextState);
   };
 
   // On mount, if resuming, probe for an existing manual combat session
@@ -171,10 +181,8 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     (async () => {
       try {
         const result = await props.onStartRoom();
-        showStartedRoom(result);
-        setRoundLogs(result.roundLogs ?? []);
-        // Otherwise the probe has created a fresh session
-        if (result.roundNumber > 0) setState('manual_combat');
+        // Without a round the probe has created a fresh session
+        showStartedRoom(result, result.roundNumber > 0 ? 'manual_combat' : 'room_preview');
       } catch {
         // No session exists or site error — stay in room_preview
       }
@@ -188,11 +196,13 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     try {
       const result = await props.onAutoResolve();
 
-      // Seed mob list from auto-resolve response (mobs weren't loaded in preview)
-      if (result.initialMobs) {
+      // The answer has the whole fight, also the rounds by hand that have been on the stage
+      const shownRounds = roundLogs.length;
+      if (shownRounds === 0) {
+        // Seed mob list from auto-resolve response (mobs weren't loaded in preview)
         setMobs(startRoomMobsToExpeditionMobs(result.initialMobs));
+        setFirstTelegraphs(result.telegraphs ?? []);
       }
-      setFirstTelegraphs(result.telegraphs ?? []);
 
       setPlaybackRounds(result.rounds);
       isPlayingBackRef.current = true;
@@ -209,11 +219,10 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       });
 
       // Start animated playback
-      if (result.telegraphs?.length) await waitForNextRound();
-      for (let i = 0; i < result.rounds.length; i++) {
+      if (shownRounds === 0 && result.telegraphs?.length) await waitForNextRound();
+      for (const snapshot of result.rounds.slice(shownRounds)) {
         if (!isPlayingBackRef.current) break;
 
-        const snapshot = result.rounds[i];
         setRoundLogs(prev => [...prev, snapshot.log]);
         setMobs(prev => updateMobsFromSnapshot(prev, snapshot.mobStates));
         setPlayerState(snapshot.playerState);
@@ -227,7 +236,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [props.onAutoResolve]);
+  }, [props.onAutoResolve, roundLogs.length]);
 
   const handleSkipPlayback = useCallback(() => {
     isPlayingBackRef.current = false;
@@ -246,8 +255,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const handleStartManual = useCallback(async () => {
     setLoading(true);
     try {
-      showStartedRoom(await props.onStartRoom());
-      setState('manual_combat');
+      showStartedRoom(await props.onStartRoom(), 'manual_combat');
     } catch (err) {
       props.setError((err as Error).message ?? 'Failed to start room');
     } finally {
@@ -255,18 +263,19 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     }
   }, [props.onStartRoom]);
 
-  const handleNextRound = useCallback(async () => {
+  /** The monster that the player has picked, as long as it lives */
+  const target = mobs.find(({ id, hp }) => id === targetMobId && hp > 0);
+  const targetMobSlot = target && parseMobSlot(target.id);
+
+  const handleRound = useCallback(async (action?: string) => {
     setLoading(true);
     try {
-      const targetSlot = targetMobId ? parseMobSlot(targetMobId) : undefined;
-      const result = await props.onResolveRound({
-        action: 'template',
-        targetMobSlot: targetSlot,
-      });
+      const result = await props.onResolveRound({ action, targetMobSlot });
 
       setRoundLogs(prev => [...prev, result.roundLog]);
       setMobs(prev => updateMobsFromSnapshot(prev, result.mobStates));
       setPlayerState(result.playerState);
+      setNextRound(readNextRound(result));
 
       if (result.outcome === 'cleared' || result.outcome === 'site_cleared') {
         setOutcome(result.outcome);
@@ -284,7 +293,20 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [targetMobId, props.onResolveRound]);
+  }, [targetMobSlot, props.onResolveRound]);
+
+  const handleSwitchTemplate = useCallback(async (templateId: string) => {
+    setLoading(true);
+    try {
+      await props.onActivateTemplate(templateId);
+      // The next move comes from the new template
+      if (nextRound) setNextRound(readNextRound(await props.onStartRoom()));
+    } catch (err) {
+      props.setError((err as Error).message ?? 'Failed to switch templates');
+    } finally {
+      setLoading(false);
+    }
+  }, [nextRound, props.onActivateTemplate, props.onStartRoom]);
 
   const handleContinue = useCallback(async () => {
     setLoading(true);
@@ -299,9 +321,9 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       setCurrentRoom(nextRoom.currentRoom);
       setMobs(nextRoom.mobs);
       setPlayerState(nextRoom.playerState);
-      setHasDecayedMobs(nextRoom.hasDecayedMobs);
       setFirstTelegraphs([]);
       setRoundLogs([]);
+      setNextRound(null);
       setOutcome(null);
       setChestReward(null);
       setFleeResult(null);
@@ -319,14 +341,13 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const handleRetry = useCallback(async () => {
     setLoading(true);
     try {
-      showStartedRoom(await props.onStartRoom());
-      setRoundLogs([]);
+      const room = await props.onStartRoom();
       setOutcome(null);
       setFleeResult(null);
       setRespawnedTo(null);
       setXpGrants([]);
       setTargetMobId(null);
-      setState('room_preview');
+      showStartedRoom(room, 'room_preview');
     } catch (err) {
       props.setError('Failed to retry room');
     } finally {
@@ -352,6 +373,14 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
 
   const lastLog = roundLogs.at(-1);
   const telegraphs = state === 'room_result' ? [] : lastLog?.telegraphs ?? firstTelegraphs;
+  const templateSwitch = (
+    <TemplateQuickSwitch
+      templates={props.templates}
+      activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
+      onActivate={(templateId) => void handleSwitchTemplate(templateId)}
+      disabled={loading}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -364,8 +393,8 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
             text: 'Encounter sites are multi-room dungeons. Clear each room to advance. Your HP, stamina, and mana carry between rooms but regenerate naturally while you\'re between fights.',
           },
           {
-            heading: 'Auto-Resolve vs Manual',
-            text: 'Auto-resolve uses your active combat template to clear a room instantly. Fighting manually lets you control each round. Auto-resolved rooms earn a bonus loot chance on site completion.',
+            heading: 'By Template or by Hand',
+            text: `If your template fights alone, the room pays ${TEMPLATE_BONUS}. Round by round you see its next move and can replace it, or tap the monster you want to hit.`,
           },
           ANNOUNCED_ATTACKS_HOW_TO,
           {
@@ -374,11 +403,11 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
           },
           {
             heading: 'Mob Decay',
-            text: 'Encounter site mobs decay over time. If all mobs in remaining rooms decay, the site auto-clears and you receive your chest reward. Decayed rooms disable the auto-resolve bonus.',
+            text: 'Encounter site mobs decay over time. If all mobs in remaining rooms decay, the site auto-clears and you receive your chest reward. A room that has decayed completely earns no extra loot.',
           },
           {
             heading: 'Chest Reward',
-            text: 'Clearing all rooms unlocks a chest with materials and a chance at a recipe. More rooms auto-resolved = better bonus rolls.',
+            text: 'Clearing all rooms unlocks a chest with materials and a chance at a recipe. The more rooms your template has won alone, the more is in it.',
           },
         ]}
       />
@@ -415,8 +444,8 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
               telegraphs={telegraphs}
             />
           )}
-          targetId={targetMobId}
-          onSetTarget={state === 'room_preview' || state === 'manual_combat' ? setTargetMobId : undefined}
+          targetId={target?.id}
+          onSetTarget={state === 'manual_combat' && !loading ? setTargetMobId : undefined}
         />
       </div>
 
@@ -429,46 +458,55 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         </div>
       )}
 
-      {state === 'room_preview' && (
-        <>
-          {hasDecayedMobs && (
-            <div className="text-xs text-[var(--rpg-gold)] bg-[var(--rpg-gold)]/10 border border-[var(--rpg-gold)]/30 rounded px-3 py-2">
-              Decayed mobs detected — auto-resolve bonus disabled for this room.
-            </div>
-          )}
-          <CombatActionButtons
-            loading={loading}
-            actions={props.isFirstFight ? [
-              { key: 'auto', label: 'Fight!', subtext: 'Your plan makes every move. Sit back and watch.', onClick: handleAutoResolve },
-            ] : [
-              { key: 'auto', label: 'Auto-Resolve', subtext: 'Uses active template — bonus loot chance', onClick: handleAutoResolve },
-              { key: 'manual', label: 'Fight Manually', subtext: 'Control each round — switch templates mid-fight', onClick: handleStartManual },
-              { key: 'abandon', label: 'Abandon', onClick: handleAbandon, variant: 'danger' },
-            ]}
-          />
-          <TemplateQuickSwitch
-            templates={props.templates}
-            activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
-            onActivate={props.onActivateTemplate}
-          />
-        </>
-      )}
+      {state === 'room_preview' && (props.isFirstFight ? (
+        <DockedActionBar>
+          <PixelButton className="w-full leading-tight" onClick={() => void handleAutoResolve()} disabled={loading}>
+            Fight!
+            <span className="block text-xs font-normal">Your plan makes every move. Sit back and watch.</span>
+          </PixelButton>
+        </DockedActionBar>
+      ) : (
+        <FightModeBar
+          disabled={loading}
+          onStartFight={() => void handleStartManual()}
+          onAutoResolve={() => void handleAutoResolve()}
+        />
+      ))}
 
       {state === 'manual_combat' && (
-        <>
-          <CombatActionButtons
-            loading={loading}
-            actions={[
-              { key: 'next-round', label: 'Next Round', onClick: handleNextRound },
-              { key: 'abandon', label: 'Abandon', onClick: handleAbandon, variant: 'danger' },
-            ]}
-          />
-          <TemplateQuickSwitch
-            templates={props.templates}
-            activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
-            onActivate={props.onActivateTemplate}
-          />
-        </>
+        <DockedActionBar>
+          {nextRound ? (
+            <MoveBar
+              unlockedActions={props.unlockedActions}
+              next={nextRound.nextAction}
+              stamina={playerState.stamina}
+              mana={playerState.mana}
+              activeEffects={playerState.activeEffects}
+              potions={nextRound.potions}
+              telegraphs={telegraphs}
+              disabled={loading}
+              onPlay={(action) => void handleRound(action)}
+              onAutoResolve={() => void handleAutoResolve()}
+            />
+          ) : (
+            <PixelButton className="w-full" onClick={() => void handleRound()} disabled={loading}>Next Round</PixelButton>
+          )}
+        </DockedActionBar>
+      )}
+
+      {(state === 'room_preview' || state === 'manual_combat') && !props.isFirstFight && (
+        <div className="space-y-3 text-xs text-[var(--rpg-text-secondary)]">
+          {state === 'manual_combat' && nextRound && <TemplateBonusNote byHand={nextRound.byHand} place="room" />}
+          {templateSwitch}
+          <button
+            type="button"
+            onClick={() => setIsAskingToAbandon(true)}
+            disabled={loading}
+            className="underline hover:text-[var(--rpg-text-primary)] disabled:opacity-50"
+          >
+            Abandon this site
+          </button>
+        </div>
       )}
 
       {/* Room result */}
@@ -481,14 +519,10 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
                   Room {currentRoom} Cleared!
                 </h3>
                 <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
-                  {roundLogs.length} rounds — carry HP: {Math.floor(playerState.hp)}/{playerState.maxHp}
+                  {roundLogs.length} rounds, {Math.floor(playerState.hp)}/{playerState.maxHp} HP left
                 </p>
                 <XpGrantList grants={xpGrants} />
-                <TemplateQuickSwitch
-                  templates={props.templates}
-                  activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
-                  onActivate={props.onActivateTemplate}
-                />
+                {templateSwitch}
                 <div className="mt-2">
                   <PixelButton onClick={handleContinue} disabled={loading}>
                     Continue to Room {currentRoom + 1}
@@ -545,12 +579,26 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
                 </div>
                 <div className="flex gap-2 mt-2">
                   <PixelButton onClick={handleRetry} disabled={loading}>Retry Room</PixelButton>
-                  <PixelButton onClick={handleAbandon} variant="danger" disabled={loading}>Abandon Site</PixelButton>
+                  <PixelButton onClick={() => setIsAskingToAbandon(true)} variant="danger" disabled={loading}>Abandon Site</PixelButton>
                 </div>
               </>
             )}
           </PixelCard>
         </div>
+      )}
+
+      {isAskingToAbandon && (
+        <ConfirmModal
+          title="Abandon this site?"
+          message="The site and its chest are gone for good. What you have earned in its rooms stays yours."
+          confirmLabel="Abandon"
+          variant="danger"
+          onConfirm={() => {
+            setIsAskingToAbandon(false);
+            void handleAbandon();
+          }}
+          onCancel={() => setIsAskingToAbandon(false)}
+        />
       )}
 
       {/* Round logs */}

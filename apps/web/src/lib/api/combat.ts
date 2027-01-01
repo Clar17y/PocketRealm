@@ -1,10 +1,12 @@
 import type {
+  BossActiveEffect,
   EncounterMobRole,
   EncounterPlayerState,
   EncounterRoomMobState,
   EncounterRoundSnapshot,
   ExpeditionRoundLog,
   MobTelegraphEntry,
+  NextRoundView,
   QuestProgressUpdate,
   RoadSceneData,
   StateUpdates,
@@ -294,7 +296,7 @@ export interface CombatResultResponse {
   playerStartMana?: number;
   mobMaxHp: number;
   log: CombatLogEntryResponse[];
-  /** Encounter site room combat: round-by-round logs. Auto-resolve stores RoundSnapshot[], manual stores ExpeditionRoundLog[]. */
+  /** Encounter site room combat: the rounds as RoundSnapshot[], in older fights by hand as ExpeditionRoundLog[]. */
   rounds?: Record<string, unknown>[];
   /** Encounter site room combat: chest reward data if site was cleared. */
   chestReward?: unknown;
@@ -589,6 +591,7 @@ export interface EncounterAutoResolveResponse {
   initialMobs: Array<{ mobId: string; slot: number; name: string; prefix: string | null; role: EncounterMobRole; hp: number; maxHp: number }>;
   /** Attacks announced for the first round. Not every server sends them yet. */
   telegraphs?: MobTelegraphEntry[];
+  byHand?: boolean;
   chestReward?: {
     rarity: string;
     materials: Array<{ itemTemplateId: string; name: string; quantity: number }>;
@@ -609,7 +612,8 @@ export interface EncounterAutoResolveResponse {
   }>;
 }
 
-export interface EncounterStartRoomResponse {
+/** Not every server lets players pick their moves yet. Those that don't leave out `nextAction`. */
+export interface EncounterStartRoomResponse extends Partial<NextRoundView> {
   currentRoom: number;
   totalRooms: number;
   mobs: Array<{
@@ -619,7 +623,7 @@ export interface EncounterStartRoomResponse {
     role: EncounterMobRole;
     hp: number;
     maxHp: number;
-    mobTemplateId: string;
+    activeEffects?: BossActiveEffect[];
   }>;
   playerState: EncounterPlayerState;
   /** 0 = fresh start, >0 = resuming an existing session */
@@ -629,12 +633,12 @@ export interface EncounterStartRoomResponse {
   telegraphs?: MobTelegraphEntry[];
   /** True when all remaining rooms decayed — site auto-cleared with chest reward. */
   siteAutoCleared?: boolean;
-  chestReward?: unknown;
+  chestReward?: EncounterAutoResolveResponse['chestReward'];
   pendingLootSessionId?: string | null;
   stateUpdates?: StateUpdates;
 }
 
-export interface EncounterManualRoundResponse {
+export interface EncounterManualRoundResponse extends Partial<NextRoundView> {
   roundNumber: number;
   roundLog: ExpeditionRoundLog;
   mobStates: EncounterRoomMobState[];
@@ -676,13 +680,19 @@ export async function startEncounterRoom(siteId: string): Promise<EncounterStart
   return res.data;
 }
 
+/** What the player decides in a round by hand. What they leave out is up to their template. */
+export interface EncounterRoundChoice {
+  action?: string;
+  targetMobSlot?: number;
+}
+
 export async function resolveEncounterRound(
   siteId: string,
-  action: { action: string; targetMobSlot?: number },
+  choice: EncounterRoundChoice,
 ): Promise<EncounterManualRoundResponse> {
   const res = await fetchApi<EncounterManualRoundResponse>(`/api/v1/combat/sites/${siteId}/round`, {
     method: 'POST',
-    body: JSON.stringify(action),
+    body: JSON.stringify(choice),
   });
   if (!res.data) throw new Error(res.error?.message ?? 'Failed to resolve round');
   return res.data;

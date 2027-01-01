@@ -16,7 +16,5 @@ export { ThreatMeter } from './ThreatMeter';
 export type { ThreatEntry, ThreatMeterProps } from './ThreatMeter';
 export { PlayerResourceBars } from './PlayerResourceBars';
 export type { PlayerResourceState, PlayerResourceBarsProps } from './PlayerResourceBars';
-export { CombatActionButtons } from './CombatActionButtons';
-export type { CombatAction, CombatActionButtonsProps } from './CombatActionButtons';
 export { TemplateQuickSwitch } from './TemplateQuickSwitch';
 export type { TemplateQuickSwitchProps } from './TemplateQuickSwitch';

@@ -2,8 +2,10 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeEncounterMobId } from '@pocketrealm/shared';
-import type { ExpeditionRoundLog, MobTelegraphEntry } from '@pocketrealm/shared';
-import type { EncounterAutoResolveResponse, EncounterRoundSnapshot, EncounterStartRoomResponse } from '@/lib/api/combat';
+import type { CombatTemplateData, ExpeditionRoundLog, MobTelegraphEntry } from '@pocketrealm/shared';
+import type {
+  EncounterAutoResolveResponse, EncounterManualRoundResponse, EncounterRoundSnapshot, EncounterStartRoomResponse,
+} from '@/lib/api/combat';
 import { EncounterSiteCombatView } from './EncounterSiteCombatView';
 
 const scrollIntoView = vi.fn();
@@ -68,6 +70,40 @@ const result: EncounterAutoResolveResponse = {
   ],
 };
 
+/** A room that has just begun, with a template that attacks next */
+const started: EncounterStartRoomResponse = {
+  currentRoom: 1,
+  totalRooms: 2,
+  mobs: result.initialMobs,
+  playerState,
+  roundNumber: 0,
+  roundLogs: [],
+  telegraphs: [bite],
+  byHand: false,
+  nextAction: { actionId: 'light_attack', intendedActionId: 'light_attack' },
+  potions: {},
+};
+
+/** A round that leaves the given monsters standing */
+function playedRound(round: number, mobsAlive: number[], changes: Partial<EncounterManualRoundResponse> = {}): EncounterManualRoundResponse {
+  return {
+    roundNumber: round,
+    roundLog: log(round),
+    mobStates: snapshot(round, mobsAlive).mobStates,
+    playerState,
+    outcome: 'ongoing',
+    siteCleared: false,
+    byHand: false,
+    nextAction: { actionId: 'heavy_attack', intendedActionId: 'heavy_attack' },
+    potions: {},
+    ...changes,
+  };
+}
+
+async function click(name: string | RegExp) {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+}
+
 function renderRoom(props: Partial<React.ComponentProps<typeof EncounterSiteCombatView>> = {}) {
   const { container } = render(
     <EncounterSiteCombatView
@@ -80,7 +116,7 @@ function renderRoom(props: Partial<React.ComponentProps<typeof EncounterSiteComb
       initialMobs={[wolf, scout]}
       playerState={playerState}
       templates={[]}
-      hasDecayedMobs={false}
+      unlockedActions={[]}
       onAutoResolve={vi.fn(async () => result)}
       onStartRoom={vi.fn()}
       onResolveRound={vi.fn()}
@@ -151,20 +187,118 @@ describe('EncounterSiteCombatView', () => {
     expect(caption()).toContain('Round 1 / 2');
   });
 
-  it('warns in a fight by hand from the start', async () => {
-    const started: EncounterStartRoomResponse = {
-      currentRoom: 1,
-      totalRooms: 2,
-      mobs: result.initialMobs.map((mob) => ({ ...mob, mobTemplateId: mob.name })),
-      playerState,
-      roundNumber: 0,
-      telegraphs: [bite],
-    };
+  it('warns in a fight round by round from the start', async () => {
     const { caption, warnings } = renderRoom({ onStartRoom: async () => started });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Fight Manually/ })); });
+    await click(/^Round by Round/);
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
 
     expect(caption()).toBe('Tap a monster to target it.Tough Young Wolf is preparing Bite!');
     expect(warnings()).toBe(1);
+  });
+
+  it('plays the template\'s moves until the player makes one of their own', async () => {
+    const onResolveRound = vi.fn()
+      .mockResolvedValueOnce(playedRound(1, [1, 2]))
+      .mockResolvedValueOnce(playedRound(2, [1, 2], { byHand: true }));
+    renderRoom({ onStartRoom: async () => started, onResolveRound });
+    await click(/^Round by Round/);
+
+    await click('Next Round: Light Attack');
+    expect(onResolveRound).toHaveBeenLastCalledWith({});
+    expect(screen.getByText(/^Your template still earns 50% more loot/)).toBeTruthy();
+
+    await click(/^Counter/);
+    expect(onResolveRound).toHaveBeenLastCalledWith({ action: 'counter' });
+    expect(screen.getByText('You fight by hand, so this room pays its ordinary loot.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next Round: Heavy Attack' })).toBeTruthy();
+  });
+
+  it('aims at the monster that the player has tapped, as long as it lives', async () => {
+    const onResolveRound = vi.fn()
+      .mockResolvedValueOnce(playedRound(1, [1, 2]))
+      .mockResolvedValueOnce(playedRound(2, [1]))
+      .mockResolvedValueOnce(playedRound(3, [1]));
+    renderRoom({ onStartRoom: async () => started, onResolveRound });
+    expect(screen.queryByRole('button', { name: /^Target/ })).toBeNull();
+    await click(/^Round by Round/);
+
+    await click('Target Bandit Scout');
+    for (let round = 1; round <= 3; round += 1) await click(/^Next Round/);
+
+    expect(onResolveRound.mock.calls.map(([choice]) => choice.targetMobSlot)).toEqual([2, 2, undefined]);
+  });
+
+  it('leaves the rest to the template and only plays what has not been on the stage', async () => {
+    const { caption } = renderRoom({
+      onStartRoom: async () => started,
+      onResolveRound: async () => playedRound(1, [2]),
+    });
+    await click(/^Round by Round/);
+    await click(/^Next Round/);
+    await click('Auto-Resolve the Rest');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(caption()).toBe('Round 2 / 2Power Strike');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(screen.getByText(/^2 rounds/)).toBeTruthy();
+  });
+
+  it('asks for the next move again after a change of the template', async () => {
+    const templates = ['Brawler', 'Guardian'].map((name, index) => ({ id: name, name, isActive: index === 0 })) as CombatTemplateData[];
+    const onActivateTemplate = vi.fn();
+    const onStartRoom = vi.fn()
+      .mockResolvedValueOnce(started)
+      .mockResolvedValueOnce({ ...started, nextAction: { actionId: 'defend', intendedActionId: 'defend' } });
+    renderRoom({ templates, onActivateTemplate, onStartRoom });
+    await click(/^Round by Round/);
+
+    await act(async () => { fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'Guardian' } }); });
+
+    expect(onActivateTemplate).toHaveBeenCalledWith('Guardian');
+    expect(screen.getByRole('button', { name: 'Next Round: Defend' })).toBeTruthy();
+  });
+
+  it('offers no moves on a server that does not know them yet', async () => {
+    const { nextAction: _nextAction, byHand: _byHand, potions: _potions, ...olderAnswer } = started;
+    const onResolveRound = vi.fn(async () => ({ ...playedRound(1, [1, 2]), nextAction: undefined }));
+    renderRoom({ onStartRoom: async () => olderAnswer, onResolveRound });
+    await click(/^Round by Round/);
+
+    expect(screen.queryByRole('group', { name: 'Your own move' })).toBeNull();
+    await click('Next Round');
+    expect(onResolveRound).toHaveBeenCalledWith({});
+    expect(screen.getByRole('button', { name: 'Next Round' })).toBeTruthy();
+  });
+
+  it('shows the chest if all monsters have left before the fight', async () => {
+    // Nothing else is in the server's answer then.
+    const empty = {
+      siteAutoCleared: true,
+      chestReward: { rarity: 'common', materials: [{ itemTemplateId: 'hide', name: 'Wolf Hide', quantity: 3 }], recipe: null },
+    } as unknown as EncounterStartRoomResponse;
+    renderRoom({ onStartRoom: async () => empty });
+    await click(/^Round by Round/);
+
+    expect(screen.getByText('Site Cleared!')).toBeTruthy();
+    expect(screen.getByText('Wolf Hide x3')).toBeTruthy();
+  });
+
+  it('abandons the site only after a second look', async () => {
+    const onAbandon = vi.fn();
+    const onComplete = vi.fn();
+    renderRoom({ onAbandon, onComplete });
+    await click('Abandon this site');
+    expect(onAbandon).not.toHaveBeenCalled();
+
+    await click('Abandon');
+    expect(onAbandon).toHaveBeenCalledOnce();
+    expect(onComplete).toHaveBeenCalledWith('abandoned');
+  });
+
+  it('gives a new player nothing to choose in their first fight', () => {
+    renderRoom({ isFirstFight: true });
+
+    expect(screen.getByRole('button', { name: /^Fight!/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Round by Round|Auto-Resolve|Abandon/ })).toBeNull();
   });
 });

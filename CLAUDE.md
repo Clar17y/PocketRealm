@@ -95,6 +95,7 @@ Use Grep/Glob/Read for: exact text matching, file patterns, reading current work
 - **Testing Distribution:** `docs/reference/testing.md`
 - **Deployment:** `docs/reference/deployment.md`
 - **Endless Dungeon (rules for all three servers):** `docs/reference/endless-dungeon.md`
+- **Rounds by Hand in Encounter Sites (rules for all three servers):** `docs/reference/rounds-by-hand.md`
 - **Business Rules:** `docs/business-rules.md`
 - **Game Design:** `docs/superpowers/plans/2026-01-31-game-design.md`
 - **Asset Workflow:** `docs/assets/stable-diffusion-workflow.md`
