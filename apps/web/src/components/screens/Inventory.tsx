@@ -328,6 +328,7 @@ export function Inventory({
           isInTown={isInTown}
           noFacility={noFacility}
           wearer={wearer}
+          wornNames={items.flatMap((item) => (item.equippedSlot && (item.durability?.current ?? 1) > 0 ? [item.name] : []))}
           onClose={clearSelectedItem}
           onBusyChange={setBusy}
           onTryAction={tryAction}

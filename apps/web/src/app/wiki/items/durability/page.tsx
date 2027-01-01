@@ -16,7 +16,7 @@ export default function DurabilityPage() {
   return (
     <WikiSection
       title="Durability & Selling"
-      summary="Equipment degrades during combat and must be repaired. Broken items suffer stat penalties. Selling items is affected by rarity and durability."
+      summary="Equipment degrades during combat and must be repaired. Broken items give no stats. Selling items is affected by rarity and durability."
       related={[
         { label: 'Rarity System', href: '/wiki/items/rarity' },
         { label: 'Inventory', href: '/wiki/items/inventory' },

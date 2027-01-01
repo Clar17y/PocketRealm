@@ -31,6 +31,7 @@ function renderModal(strength: number) {
       isInTown={false}
       noFacility={false}
       wearer={{ characterLevel: 30, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, strength }, skills: [] }}
+      wornNames={[]}
       onClose={vi.fn()}
       onBusyChange={vi.fn()}
       onTryAction={vi.fn()}
