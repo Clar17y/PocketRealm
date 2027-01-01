@@ -29,7 +29,7 @@ export function DungeonStage({ stage, shownRounds, hint, ...target }: DungeonSta
       id: mob.mobId,
       name: formatEncounterMobDisplayName(mob, { includeRole: false }),
       role: mob.role,
-      imageSrc: monsterImageSrc(mobBaseName(mob)),
+      imageSrc: monsterImageSrc(mobBaseName(mob), mob.prefix),
       hp: state?.hp ?? mob.hp,
       maxHp: mob.maxHp,
       effects: state?.activeEffects,

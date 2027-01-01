@@ -19,6 +19,8 @@ SHEETS = {
 PLACES = ['Top left', 'Top right', 'Bottom left', 'Bottom right']
 
 GHOST = 'the whole figure only in pale ice blue and white with a dark blue outline, glowing white eyes'
+# Ancient queens and witches get a beard without this
+OLD_WOMAN = 'very old and mighty: the wrinkled face of an old woman with a smooth chin, very long loose white hair down to the hips, golden rings and bracelets, moss and small red mushrooms growing on the shoulders'
 
 # What an affix looks like, for each kind of body. The signs are the same everywhere: bandages, iron plates, blue for fast,
 # red for wild, violet and bright green for poison, a horned skull and cyan for magic, gold, moss and white hair for age.
@@ -32,7 +34,7 @@ KINDS = {
         'swift': 'lean, running to the left in one long stride, a long light blue scarf streaming behind it, a light blade in each hand',
         'ferocious': 'roaring with bared teeth, glowing red eyes, red war paint in stripes on face and body, weapon raised high',
         'venomous': 'poisoned and poisonous: violet blotches on the skin, bright green boils, bright green venom dripping from mouth and weapon',
-        'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan signs painted on the body, and a gnarled staff with a cyan flame',
+        'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan spirals and dots painted on the body, and a gnarled staff with a cyan flame',
         'ancient': 'very old and mighty: long white hair or beard, golden rings and bracelets, moss and small red mushrooms growing on shoulders and clothes',
         'spectral': f'a ghost: {GHOST}, the legs dissolve into a few thick curling wisps',
     },
@@ -45,7 +47,7 @@ KINDS = {
         'swift': 'lean and long, in full sprint to the left, all legs stretched, with a bright blue streak along the whole back',
         'ferocious': 'roaring with long fangs, glowing red eyes, hair or skin on end, red war paint in stripes across the body',
         'venomous': 'poisonous: violet blotches on the body, bright green boils on the back, bright green drool dripping from the mouth',
-        'shaman': 'with a horned animal skull and feathers on its head, a necklace of teeth, glowing cyan signs on the body, and two small cyan flames floating beside it',
+        'shaman': 'with a horned animal skull and feathers on its head, a necklace of teeth, glowing cyan spirals and dots on the body, and two small cyan flames floating beside it',
         'ancient': 'very old and mighty: long white mane and beard, golden rings around the legs, moss and small red mushrooms growing on the back',
         'spectral': f'a ghost: {GHOST}, back and tail end in a few thick curling wisps',
     },
@@ -58,7 +60,7 @@ KINDS = {
         'swift': 'slim, shooting to the left with the wings folded back like a swallow, a bright blue streak along wings and back',
         'ferocious': 'screeching with long fangs, glowing red eyes, red war paint in stripes on wings and chest',
         'venomous': 'poisonous: violet blotches on the wings, bright green boils on the body, bright green venom dripping from the fangs',
-        'shaman': 'with a small horned skull and feathers on its head, glowing cyan signs on both wings, and a cyan flame between its claws',
+        'shaman': 'with a small horned skull and feathers on its head, glowing cyan spirals and dots on both wings, and a cyan flame between its claws',
         'ancient': 'very old and mighty: long white beard and fur collar, golden rings on ears and wing claws, moss and small red mushrooms on the shoulders',
         'spectral': f'a ghost: {GHOST}, the edges of the wings dissolve into thick curling wisps',
     },
@@ -71,7 +73,7 @@ KINDS = {
         'swift': 'flat and long-legged, dashing to the left, with bright blue stripes along back and legs',
         'ferocious': 'jaws wide open, glowing red eyes, front legs raised, red war paint in stripes on back and legs',
         'venomous': 'poisonous: violet blotches, bright green boils on the back, bright green venom dripping from the jaws',
-        'shaman': 'with a horned animal skull and feathers on its head, glowing cyan signs on the back, and two small cyan flames floating beside it',
+        'shaman': 'with a horned animal skull and feathers on its head, glowing cyan spirals and dots on the back, and two small cyan flames floating beside it',
         'ancient': 'very old and mighty: long white bristles like a beard, golden rings around the legs, moss and small red mushrooms growing on the back',
         'spectral': f'a ghost: {GHOST}, the tips of the legs dissolve into thick curling wisps',
     },
@@ -84,7 +86,7 @@ KINDS = {
         'swift': 'slim, shooting to the left in long curves, with a bright blue stripe along the whole back',
         'ferocious': 'mouth wide open, glowing red eyes, body raised high, red war paint in stripes across the body',
         'venomous': 'poisonous: violet blotches on the scales, bright green boils, bright green venom dripping from the fangs',
-        'shaman': 'with a horned animal skull and feathers on its head, a necklace of teeth, glowing cyan signs along the body, and two small cyan flames floating beside it',
+        'shaman': 'with a horned animal skull and feathers on its head, a necklace of teeth, glowing cyan spirals and dots along the body, and two small cyan flames floating beside it',
         'ancient': 'very old and mighty: long white whiskers like a beard, golden rings around the body, moss and small red mushrooms growing on the back',
         'spectral': f'a ghost: {GHOST}, the tail dissolves into thick curling wisps',
     },
@@ -97,7 +99,7 @@ KINDS = {
         'swift': 'slim with long legs, running to the left in one long stride, with glowing bright blue lines along arms and legs',
         'ferocious': 'roaring, glowing red eyes, red glow in all cracks, red war paint on chest and arms, both fists raised',
         'venomous': 'poisonous: violet crusts on the body, bright green slime running out of the cracks and dripping from the fists',
-        'shaman': 'with a horned animal skull and feathers on its head, a necklace of teeth, glowing cyan signs on the body, and a cyan flame above its open hand',
+        'shaman': 'with a horned animal skull and feathers on its head, a necklace of teeth, glowing cyan spirals and dots on the body, and a cyan flame above its open hand',
         'ancient': 'very old and mighty: weathered, a long white beard of lichen, golden bands around arms and neck, grass, moss and small red mushrooms on the shoulders',
         'spectral': f'a ghost: {GHOST}, the legs dissolve into a few thick curling wisps',
     },
@@ -110,7 +112,7 @@ KINDS = {
         'swift': 'slender like a sapling, running to the left on long root legs, with bright blue leaves streaming behind it',
         'ferocious': 'mouth wide open with teeth of splinters, glowing red eyes, red sap in stripes like war paint, both claws raised',
         'venomous': 'poisonous: violet fungus on the bark, bright green boils, bright green slime dripping from the branches',
-        'shaman': 'with a horned animal skull and feathers on its crown, a necklace of teeth, glowing cyan signs on the trunk, and two small cyan flames floating beside it',
+        'shaman': 'with a horned animal skull and feathers on its crown, a necklace of teeth, glowing cyan spirals and dots on the trunk, and two small cyan flames floating beside it',
         'ancient': 'very old and mighty: gnarled, a long white beard of moss, golden rings around the branches, many small red mushrooms',
         'spectral': f'a ghost: {GHOST}, the roots dissolve into thick curling wisps',
     },
@@ -123,7 +125,7 @@ KINDS = {
         'swift': 'stretched long like a comet that flies to the left, with a bright blue tail of solid shapes',
         'ferocious': 'blazing and furious, mouth wide open, glowing red eyes, red flames and red stripes on the body',
         'venomous': 'poisonous: the body violet with bright green boils, bright green drops falling from it',
-        'shaman': 'with a horned animal skull and feathers on its head and glowing cyan signs circling around it',
+        'shaman': 'with a horned animal skull and feathers on its head and glowing cyan spirals and dots circling around it',
         'ancient': 'very old and mighty: a long white beard, golden rings around the body, moss and small red mushrooms growing on it',
         'spectral': f'a ghost: {GHOST}, hollow dark eyes instead of glowing ones, and thick curling wisps below',
     },
@@ -139,7 +141,8 @@ KINDS['harpy'] = KINDS['humanoid'] | {
     'swift': 'slim, shooting to the left with the wings folded back like a falcon, a bright blue streak along the wings',
     'ferocious': 'screeching with bared teeth, glowing red eyes, red war paint in stripes on face and body, wings and talons raised',
     'venomous': 'poisoned and poisonous: violet blotches on face and feathers, bright green boils, bright green venom dripping from mouth and talons',
-    'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan signs painted on the body, and a cyan flame held in one raised talon',
+    'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan spirals and dots painted on the body, and a cyan flame held in one raised talon',
+    'ancient': OLD_WOMAN,
 }
 KINDS['legless'] = KINDS['humanoid'] | {
     'frail': 'wounded: bandages around head and chest, one arm in a sling, leaning on a wooden crutch',
@@ -187,7 +190,7 @@ MONSTERS = [
     ('Giant Cave Spider', 'bug', 'a cave spider as big as a hound, with a pale cream body, long thin legs, a row of eight shining orange eyes and white silk hanging from its rear', {}),
     # Spiders
     ('Forest Spider', 'bug', 'a forest spider with hairy legs, mottled in bark brown and moss green, with a leaf pattern on its round rear and small shining eyes', {}),
-    ('Web Spinner', 'bug', 'a pale ivory spider with a round fat rear and long thin legs that holds a small net of white silk between its front legs', {}),
+    ('Web Spinner', 'bug', 'a pale ivory spider with a round fat rear and long thin legs that holds a round ball of white silk thread between its front legs', {}),
     ('Venomous Spider', 'bug', 'a spider with a blackish violet body, bright violet bands on the long legs, pale fangs and one bright green drop of venom', {
         'venomous': 'overflowing with poison: the rear swollen by big bright green glowing bubbles, bright green slime dripping from fangs and legs'}),
     ('Brood Mother', 'bug', 'a spider as big as a dog with coarse black and brown bristles, a swollen rear in which glowing amber eggs show, and several tiny spiders riding on her back', {}),
@@ -202,7 +205,7 @@ MONSTERS = [
         'swift': 'lean, running to the left in one long stride, a long light blue scarf streaming behind it, a small bow in one hand and an arrow in the other'}),
     ('Goblin Warrior', 'humanoid', 'a stocky green goblin in scavenged iron plates on a leather harness, with a notched sword and a dented round iron shield', {}),
     ('Goblin Shaman', 'humanoid', 'a green goblin in a patchwork robe of stolen cloth and moss, hung with small bones, with glowing green eyes, a gnarled staff with a small skull, and green fire in its free hand', {
-        'shaman': 'a master of magic: a large horned skull with many feathers on its head, glowing cyan signs on the body, a huge staff with a cyan flame and two cyan flames floating beside it'}),
+        'shaman': 'a master of magic: a large horned skull with many feathers on its head, glowing cyan spirals and dots on the body, a huge staff with a cyan flame and two cyan flames floating beside it'}),
     ('Goblin Miner', 'humanoid', 'a muscular green goblin covered in grey dust, in a dented iron miner helmet that is too large and carries a burning candle, with a pickaxe in both hands', {}),
     ('Goblin Sapper', 'humanoid', 'a wiry green goblin with a mad grin and singed eyebrows, a belt of round black bombs across its chest, holding a bomb with a burning fuse', {
         'gigantic': 'a giant of its kind: a huge fat goblin with a small head that lifts a bomb as big as a barrel over its shoulder'}),
@@ -226,10 +229,10 @@ MONSTERS = [
     ('Bandit Warlord', 'humanoid', 'the warlord of the bandits in full plate armour repaired with plates of different colours, a closed helmet with two horns, a torn dark red cape and a two-handed war hammer', {}),
     # Harpies
     ('Harpy', 'harpy', 'a harpy: wild brown hair, golden eyes, large brown feathered wings instead of arms, the whole body covered in brown feathers with a leather harness full of trinkets, strong yellow bird legs with talons, screeching', {}),
-    ('Harpy Scout', 'harpy', 'a small lean harpy with narrow pointed wings instead of arms, the whole body covered in mottled grey-brown feathers, a short feather crest instead of hair, sharp eyes and thin bird legs with talons', {}),
+    ('Harpy Scout', 'harpy', 'a small lean harpy with narrow pointed wings instead of arms, the whole body covered in mottled grey-brown feathers, a short feather crest instead of hair, the face of a young woman with sharp eyes and thin bird legs with talons', {}),
     ('Harpy Windcaller', 'harpy', 'a large harpy with pale blue and grey wings instead of arms, a wavy pattern on the feathers, the whole body covered in long feathers like a gown, blue face paint, and small white whirlwinds around her talons', {
         'attack': 'beating both wings to the left and sending a white whirlwind forward'}),
-    ('Harpy Matriarch', 'harpy', 'the queen of the harpies, very large, with deep grey wings with silver streaks instead of arms, half open like a cloak, the whole body covered in feathers, a golden collar, a crown of tall feathers, cold yellow eyes and huge talons', {}),
+    ('Harpy Matriarch', 'harpy', 'the queen of the harpies, very large, with deep grey wings with silver streaks instead of arms, half open like a cloak, the whole body covered in feathers, a golden collar, a crown of tall feathers, the stern face of a woman with cold yellow eyes and huge talons', {}),
     # Crawlers
     ('Cave Lurker', 'bug', 'a flat creature with many legs like a giant centipede and cricket, its grey-brown shell looks like the stone of the cave, with very long feelers and pale eyes, creeping low', {}),
     ('Rock Crawler', 'bug', 'an armoured creature as big as a dog, like a mixture of woodlouse and crab, with overlapping dark slate-grey plates like stone, strong jaws and hooked claws', {}),
@@ -252,9 +255,9 @@ MONSTERS = [
         'swift': 'the seven tiny pixies fly to the left in a row like an arrow, each with a bright blue scarf', 'ferocious': 'the seven tiny pixies with angry faces, glowing red eyes and red war paint, with tiny raised spears',
         'venomous': 'the seven tiny pixies in violet with bright green boils, throwing bright green drops', 'shaman': 'the seven tiny pixies around a horned skull with feathers, with cyan flames in their hands',
         'ancient': 'the seven tiny pixies with long white beards and golden rings, riding on red mushrooms', 'spectral': 'the seven tiny pixies as ghosts, only in pale ice blue and white with a dark blue outline, ending in thick curling wisps'}),
-    ('Thorn Fairy', 'humanoid', 'a fairy as big as a cat with dark skin like a rose stem, black thorns on arms and back, a short dress of dark green leaves, wings like stained glass in teal and pink, red eyes and a long thorn as a spear', {}),
+    ('Thorn Fairy', 'humanoid', 'a fairy as big as a cat with dark skin like a rose stem, black thorns on arms and back, a short dress of dark green leaves, wings like stained glass in teal and pink, red eyes and a long thorn as a spear', {'ancient': OLD_WOMAN}),
     ('Fae Knight', 'humanoid', 'a slim, proud fae knight with silver hair, armour of living brown bark with blue crystals, a long shining sword and large angular turquoise wings', {}),
-    ('Fae Queen', 'humanoid', 'the queen of the fae, tall and slender, in a long gown of leaves and light, with a crown of crystal branches, huge wings with a pattern in pale gold, rose and turquoise, and a glowing wand', {}),
+    ('Fae Queen', 'humanoid', 'the queen of the fae, tall and slender, in a long gown of leaves and light, with a crown of crystal branches, huge wings with a pattern in pale gold, rose and turquoise, and a glowing wand', {'ancient': OLD_WOMAN}),
     # Golems
     ('Clay Golem', 'golem', 'a squat round golem of reddish brown clay, unfinished, with finger marks all over, two holes pressed in as eyes and a few glowing specks', {}),
     ('Stone Golem', 'golem', 'a broad golem of fitted grey stone blocks with granite fists, a little moss in the joints and dim yellow eyes', {}),
@@ -275,9 +278,9 @@ MONSTERS = [
     ('Ancient Treant', 'plant', 'a tall walking elderwood tree with silver-grey bark on which fine golden lines glow, a wide crown of pale green leaves and long arms', {}),
     ('Treant Patriarch', 'plant', 'the oldest of all trees: a vast trunk with silver-white bark, a crown of leaves in autumn red and gold, branches like antlers, a long beard of roots and a wise, angry face', {}),
     # Spirits
-    ('Forest Sprite', 'spirit', 'a spirit as big as a child, made of pale golden light with warm green edges, hair like leaves, a simple smiling face, dancing on one foot', {}),
+    ('Forest Sprite', 'spirit', 'a small leaf spirit as big as a cat: its body is a plump closed bud of overlapping bright green leaves, in the middle of it a simple smiling face of pale golden light, a tuft of leaves on top, thin twig arms and two small pale green dragonfly wings, floating', {}),
     ('Wisp', 'spirit', 'a small will-o-the-wisp: a bright blue-white flame ball with two dark eyes and a few sparks around it', {}),
-    ('Dryad', 'humanoid', 'a dryad: a tall slender figure of living wood with a face of pale bark, amber eyes, long hair of green leaves, a long dress of leaves and woven vines, and a vine whip in her hand', {}),
+    ('Dryad', 'humanoid', 'a dryad: a tall slender figure of living wood with a face of pale bark, amber eyes, long hair of green leaves, a long dress of leaves and woven vines, and a vine whip in her hand', {'ancient': OLD_WOMAN}),
     ('Ancient Spirit', 'spirit', 'a towering spirit of golden light in the shape of a human, with antlers of light, bright empty eyes and a long robe that ends in broad golden ribbons', {}),
     # Swamp beasts
     ('Bog Toad', 'swamp beast', 'a toad as big as a dog with warty, mottled grey-green skin, bulging amber eyes, mud on its back and a wide open mouth with a long pink tongue', {}),
@@ -296,15 +299,17 @@ MONSTERS = [
     # Witches
     ('Cursed Villager', 'humanoid', 'a cursed villager with grey skin and milky white eyes in torn simple village clothes, standing stiff and crooked with a pitchfork in the hands', {}),
     ('Hag Servant', 'humanoid', 'a stooped servant of the hags in layers of stained brown cloth, the face hidden under a low hood, both hands glowing green, a small lantern at the belt', {}),
-    ('Bog Witch', 'humanoid', 'a tall thin witch in blackish green robes with a pointed hood, glowing green signs painted on her face, and a crooked staff from which herbs and small bottles hang', {}),
-    ('Coven Mother', 'humanoid', 'the mother of the witches: tall and angular with grey-green skin, glowing white eyes, a crown of antlers, a long black and violet robe, and violet magic fire in both hands', {}),
+    ('Bog Witch', 'humanoid', 'a tall thin witch in blackish green robes with a pointed hood, glowing green spirals painted on her face, and a crooked staff from which herbs and small bottles hang', {'ancient': OLD_WOMAN}),
+    ('Coven Mother', 'humanoid', 'the mother of the witches: tall and angular with grey-green skin, glowing white eyes, a crown of antlers, a long black and violet robe, and violet magic fire in both hands', {'ancient': OLD_WOMAN}),
     # Serpents
     ('Marsh Viper', 'serpent', 'a short thick viper with a triangular head and mottled brown and green scales, coiled, head raised, showing its fangs', {}),
     ('Sea Snake', 'serpent', 'a sleek sea snake with bands of dark grey and blue-green, a narrow head, a tail like a flat fin, raised in the shape of an S', {}),
     ('Naga Warrior', 'legless', 'a naga warrior: a human upper body in bronze scale armour with cold yellow snake eyes, a strong shining green snake tail instead of legs, with a trident and a small round shield', {
+        'ancient': OLD_WOMAN,
         'swift': 'lean, shooting to the left on its stretched snake tail, a long light blue scarf streaming behind it, a light blade in each hand',
         'spectral': f'a ghost: {GHOST}, the snake tail dissolves into thick curling wisps'}),
     ('Naga Queen', 'legless', 'the queen of the naga: sapphire blue scales with golden edges all over the body like armour, a golden crown and a wide golden collar, a very long coiled snake tail instead of legs, and a golden sceptre with a white pearl', {
+        'ancient': OLD_WOMAN,
         'swift': 'lean, shooting to the left on her stretched snake tail, a long light blue scarf streaming behind her, a light golden blade in each hand',
         'spectral': f'a ghost: {GHOST}, the snake tail dissolves into thick curling wisps'}),
     # Abominations
@@ -312,7 +317,7 @@ MONSTERS = [
         'attack': 'the slime throws itself to the left like a wave', 'weak': 'clearly smaller: a flat pale puddle with one small bone in it', 'frail': 'dried up: grey-green crust with cracks and holes, held together with a few bandages, the skull looks out',
         'tough': 'the slime has swallowed stones, an iron helmet and a round shield, which cover it like armour', 'gigantic': 'a giant slime that fills the whole quarter, with three skulls, a sword and a whole rib cage inside',
         'swift': 'the slime shoots to the left like an arrow, flat and long, with a bright blue streak on top', 'ferocious': 'the slime has formed a wide open mouth with big teeth of bone, red streaks run through it, the skull has red glowing eyes',
-        'venomous': 'violet slime with many bright green bubbles', 'shaman': 'the slime wears a horned skull with feathers on top, glowing cyan signs swim inside, two small cyan flames float beside it',
+        'venomous': 'violet slime with many bright green bubbles', 'shaman': 'the slime wears a horned skull with feathers on top, glowing cyan spirals and dots swim inside, two small cyan flames float beside it',
         'ancient': 'dark green old slime with moss, small red mushrooms, a golden crown and golden coins inside', 'spectral': f'a ghost slime: {GHOST}, the skull inside is white, thick curling wisps on the right side'}),
     ('Tentacle Horror', 'tentacles', 'a knot of dark blue tentacles with pale tips and light blue undersides around one large glowing orange eye', {
         'attack': 'all tentacles strike to the left at once', 'weak': 'clearly smaller, with few thin limp tentacles, half closed eye, in faded colours', 'frail': 'wounded: several tentacles cut short and bandaged, a bandage across the eye',

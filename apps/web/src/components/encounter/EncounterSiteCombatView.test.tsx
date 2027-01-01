@@ -114,7 +114,7 @@ describe('EncounterSiteCombatView', () => {
     const { monsters } = renderRoom();
     const before = monsters();
     expect(before).toEqual([
-      '/assets/monsters/monster_young_wolf-pixelated-128.webp',
+      '/assets/monsters/tough/monster_young_wolf-pixelated-128.webp',
       '/assets/monsters/monster_bandit_scout-pixelated-128.webp',
     ]);
 

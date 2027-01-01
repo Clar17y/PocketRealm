@@ -9,9 +9,9 @@ export const changelog: ChangelogEntry[] = [
   {
     version: '0.89',
     date: '2027-01-01',
-    title: 'New Faces, New Armour',
+    title: 'Every Monster Redrawn',
     summary:
-      'All 29 monsters of the four raids have new pictures, larger and each with a shape of its own: wolves that snarl and howl, spiders that weave, spit and carry their eggs, bandits in the middle of a strike, and plants that bite. The four bosses have twice the detail. Six monsters that were too dark to see are redrawn as well: Dire Wolf, Bat Swarm Lord, Venomous Spider, Shard Elemental, Tentacle Horror and Eldritch Abomination. The 15 pieces of the Vanguard, Sharpshooter and Arcanist sets have pictures of their own instead of borrowed ones, and your hero wears them in fights.',
+      'All 134 monsters have new pictures, livelier, clearer and each with a shape of its own. And now you see at a glance what you are up against: a Gigantic Goblin is a giant with a tree trunk, a Tough Skeleton wears iron, a Swift Wolf races towards you, and a Spectral one is a ghost. Each of the ten prefixes changes the look of every monster in camps, ambushes, training and the Endless Dungeon. The bestiary collects the variants that you have met. In the raids, all monsters are larger, and the four bosses have twice the detail. The 15 pieces of the Vanguard, Sharpshooter and Arcanist sets have pictures of their own instead of borrowed ones, and your hero wears them in fights. Every combat move has its own picture too, from the nova of Frost Nova to the blades in Whirlwind.',
   },
   {
     version: '0.88',

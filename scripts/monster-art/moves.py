@@ -1,6 +1,8 @@
-"""The drawing orders for the pictures of the combat moves, four on a sheet.
+"""The pictures of the combat moves: the drawing orders, four moves on a sheet, and the way from the sheets to the game.
 
-    python scripts/monster-art/moves.py OUT     writes OUT/moves-<number>.txt and OUT/runs.json
+    python scripts/monster-art/moves.py orders OUT          writes OUT/moves-<number>.txt and OUT/runs.json
+    python scripts/monster-art/moves.py cut SHEETS OUT      cuts SHEETS/moves-<number>-<version>.webp into
+                                                            OUT/<version>/move_<id>-pixelated-128.webp
 
 A tile shows a picture at 36 CSS pixels, so each move is one large simple shape. The numbers for stamina and mana cover
 the two left corners of a tile. The potions are missing here, because their tiles show the real potions.
@@ -12,6 +14,7 @@ from pathlib import Path
 PLACES = ['Top left', 'Top right', 'Bottom left', 'Bottom right']
 # Style pictures: an item and a figure with flames that have a black outline (see texts.py for the names)
 STYLES = ['raw2/vanguard_gauntlets:3', 'raw3/caldera_cult:2']
+FILLED = 58     # of the 64 art pixels of a picture
 
 MOVES = [
     ('light_attack', 'a small steel dagger at the lower end of one long, thin, curved white slash'),
@@ -31,7 +34,7 @@ MOVES = [
 
     ('defend', 'a large round wooden shield with an iron rim and an iron boss, seen from the front, with white sparks at its right edge'),
     ('counter', 'two steel sword blades that cross, with one big bright white and yellow star where they meet'),
-    ('ward', 'a light blue dome of solid magic with three white runes on it, and a violet lightning bolt that breaks into pieces on its right side'),
+    ('ward', 'a light blue dome of solid magic with a white star of light on it, and a violet lightning bolt that breaks into pieces on its right side'),
     ('taunt', 'a big shouting mouth, wide open, with teeth and a red tongue, and five sharp yellow lines of sound that burst out of it to the right'),
 
     ('battle_cry', 'a large curved war horn with golden rings, and three thick red waves of sound in front of its wide end'),
@@ -87,7 +90,7 @@ def text_of(four: list[tuple[str, str]]) -> str:
     ])
 
 
-def main(out: Path) -> None:
+def write_orders(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     runs = []
     for number, at in enumerate(range(0, len(MOVES), 4), 1):
@@ -98,5 +101,18 @@ def main(out: Path) -> None:
     print(len(runs), 'sheets for', len(MOVES), 'moves')
 
 
+def cut(sheets: Path, out: Path) -> None:
+    from sprites import figures, paint, place, save, trim      # needs numpy and Pillow
+    for path in sorted(sheets.glob('moves-*-*.webp')):
+        _, number, version = path.stem.split('-')
+        four = MOVES[int(number) * 4 - 4:int(number) * 4]
+        for (move, _), figure in zip(four, figures(path)):
+            icon = place(trim(paint(figure, FILLED / max(figure.shape[:2]))))
+            save(icon, out / version / f'move_{move}-pixelated-128.webp')
+
+
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    if sys.argv[1] == 'orders':
+        write_orders(Path(sys.argv[2]))
+    else:
+        cut(Path(sys.argv[2]), Path(sys.argv[3]))

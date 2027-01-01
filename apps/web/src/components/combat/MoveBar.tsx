@@ -12,7 +12,6 @@ import { ModalOverlay } from '@/components/common/ModalOverlay';
 import { getTemplatePickerSections } from '@/components/screens/templatePickerActions';
 import { useRecentMoves } from '@/hooks/useRecentMoves';
 import { moveImageSrc, uiIconSrc } from '@/lib/assets';
-import { SMALL_MOVE_IMAGES } from '@/lib/moveImages.constants';
 import { cn } from '@/lib/utils';
 
 export interface MoveBarProps {
@@ -58,7 +57,7 @@ function moveName(actionId: string): string {
 }
 
 function MoveImage({ actionId }: { actionId: string }) {
-  return <img src={moveImageSrc(actionId)} alt="" className={cn(TILE_PICTURE, SMALL_MOVE_IMAGES.has(actionId) && 'scale-180')} />;
+  return <img src={moveImageSrc(actionId)} alt="" className={TILE_PICTURE} />;
 }
 
 /** Needed in a hurry, so these moves always stand at the front. */

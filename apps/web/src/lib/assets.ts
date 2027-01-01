@@ -1,5 +1,3 @@
-import { MOVE_IMAGES } from './moveImages.constants';
-
 function slugify(value: string): string {
   return value
     .trim()
@@ -68,13 +66,25 @@ export function itemImageSrc(itemName: string, itemType: string): string {
   return `/assets/items/item_${key}-pixelated-128.webp`;
 }
 
-export function monsterImageSrc(monsterName: string): string {
-  const key = slugify(monsterName);
-  return `/assets/monsters/monster_${key}-pixelated-128.webp`;
+/** Every affix has a folder with a picture of each monster, because "goblin_shaman" is also a monster of its own. */
+export function monsterImageSrc(monsterName: string, prefix?: string | null): string {
+  const folder = prefix ? `${prefix}/` : '';
+  return `/assets/monsters/${folder}monster_${slugify(monsterName)}-pixelated-128.webp`;
 }
 
+/** The combat moves that use up an item, and so look like it */
+const POTION_MOVES: Record<string, string> = {
+  use_hp_potion: 'Health Potion',
+  use_stamina_potion: 'Stamina Potion',
+  use_mana_potion: 'Mana Potion',
+  use_cleanse_potion: 'Antivenom Potion',
+  use_resist_potion: 'Resist Potion',
+  use_elixir_of_power: 'Elixir of Power',
+};
+
 export function moveImageSrc(actionId: string): string {
-  return `/assets/${MOVE_IMAGES[actionId] ?? 'ui/ui_attack'}-pixelated-128.webp`;
+  const potion = POTION_MOVES[actionId];
+  return potion ? itemImageSrc(potion, 'consumable') : `/assets/moves/move_${actionId}-pixelated-128.webp`;
 }
 
 /** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */

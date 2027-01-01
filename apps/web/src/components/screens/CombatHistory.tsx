@@ -18,7 +18,7 @@ import { relativeTime } from '@/lib/format';
 import { CombatLogEntry } from '@/components/combat/CombatLogEntry';
 import { CombatRewardsSummary } from '@/components/combat/CombatRewardsSummary';
 import { RoundLogContent, MobRolePill } from '@/components/common/combat';
-import { splitEncounterMobDisplayName } from '@pocketrealm/shared';
+import { getAllMobPrefixes, splitEncounterMobDisplayName } from '@pocketrealm/shared';
 import type { ExpeditionRoundLog } from '@pocketrealm/shared';
 import { EventBadges } from '@/components/common/EventBadge';
 import { CopyButton } from '@/components/common/CopyButton';
@@ -69,6 +69,13 @@ function isRoomFight({ source }: CombatHistoryListItemResponse): boolean {
 
 function formatRoom({ source, siteRoom, siteTotalRooms }: CombatHistoryListItemResponse): string {
   return source === 'dungeon_floor' ? `Floor ${siteRoom}` : `Room ${siteRoom}/${siteTotalRooms}`;
+}
+
+/** The list has no field for the prefix, but the name that it shows begins with it. */
+function prefixOf({ mobName, mobDisplayName }: Pick<CombatHistoryListItemResponse, 'mobName' | 'mobDisplayName'>): string | undefined {
+  return getAllMobPrefixes().find(({ displayName }) => (
+    mobDisplayName?.startsWith(`${displayName} `) && !mobName?.startsWith(`${displayName} `)
+  ))?.key;
 }
 
 function fullTimestamp(iso: string): string {
@@ -434,7 +441,7 @@ export function CombatHistory() {
                       <>
                         {entry.mobName && (
                           <img
-                            src={monsterImageSrc(entry.mobName)}
+                            src={monsterImageSrc(entry.mobName, prefixOf(entry))}
                             alt={entry.mobName}
                             className="w-8 h-8 rounded object-cover shrink-0"
                           />
@@ -503,7 +510,7 @@ export function CombatHistory() {
             <div className="flex items-center gap-2 text-[var(--rpg-text-primary)] font-semibold font-almendra flex-wrap">
               {!isRoomFight(selectedEntry) && (selectedDetail?.mobName ?? selectedEntry.mobName) && (
                 <img
-                  src={monsterImageSrc((selectedDetail?.mobName ?? selectedEntry.mobName)!)}
+                  src={monsterImageSrc((selectedDetail?.mobName ?? selectedEntry.mobName)!, prefixOf(selectedDetail ?? selectedEntry))}
                   alt={selectedDetail?.mobDisplayName ?? selectedEntry.mobName ?? 'Mob'}
                   className="w-8 h-8 rounded object-cover shrink-0"
                 />
