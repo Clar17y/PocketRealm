@@ -1,14 +1,14 @@
 import { Router } from 'express';
 import { Prisma, prisma } from '@pocketrealm/database';
 import { createActivityLog } from '../../services/activityLogService';
-import type { EquipmentSlot, ItemStats } from '@pocketrealm/shared';
+import type { ItemStats } from '@pocketrealm/shared';
 import {
+  addStats,
   calculateForgeUpgradeSuccessChance,
-  getEligibleBonusStats,
   getForgeRerollCost,
   getForgeUpgradeCost,
   getNextRarity,
-  rollBonusStat,
+  rollBonusStats,
   rollBonusStatsForRarity,
 } from '@pocketrealm/game-engine';
 import { AppError } from '../../middleware/errorHandler';
@@ -20,7 +20,6 @@ import { spendWithTaxTx, taxInfoFromResult } from '../../services/guildTaxServic
 import { assertNotRecovering, getOwnedItem, trackAchievements } from '../../utils/routeHelpers.js';
 import { toInventoryItemDTO, fetchInventoryMeta, fetchBuffDTOs, buildInventoryStateUpdates } from '../../services/stateUpdateHelpers';
 import {
-  isItemType,
   parseItemRarity,
   normalizeBonusStats,
   getZoneCraftingLevel,
@@ -111,33 +110,14 @@ forgeRouter.post('/upgrade', asyncHandler(async (req, res) => {
     // --- Achievement stat tracking ---
     await trackAchievements(playerId, { totalForgeUpgrades: 1 });
 
-    const itemType = isItemType(item.template.itemType) ? item.template.itemType : null;
-    if (!itemType) {
-      throw new AppError(400, 'Item template has invalid type', 'INVALID_ITEM');
-    }
-    const templateBaseStats = item.template.baseStats as ItemStats | null | undefined;
-
     if (success) {
-      const upgradeSlot = (item.template.slot as EquipmentSlot | null) ?? undefined;
-      const eligibleStats = getEligibleBonusStats(itemType, templateBaseStats, upgradeSlot);
-      if (eligibleStats.length === 0) {
+      const gear = { ...item.template, baseStats: item.template.baseStats as ItemStats | null };
+      const existingBonusStats = normalizeBonusStats(item.bonusStats);
+      const addedBonusStats = rollBonusStats(gear, 1, existingBonusStats);
+      if (!addedBonusStats) {
         throw new AppError(400, 'No eligible bonus stats for this item', 'INVALID_ITEM');
       }
-
-      const newRoll = rollBonusStat(eligibleStats, templateBaseStats);
-      if (!newRoll) {
-        throw new AppError(500, 'Failed to roll upgrade bonus stat', 'FORGE_ROLL_FAILED');
-      }
-
-      const existingBonusStats = normalizeBonusStats(item.bonusStats);
-      const previousValue = existingBonusStats[newRoll.stat];
-      const previousNumeric = typeof previousValue === 'number' && Number.isFinite(previousValue)
-        ? previousValue
-        : 0;
-      const upgradedBonusStats: ItemStats = {
-        ...existingBonusStats,
-        [newRoll.stat]: previousNumeric + newRoll.value,
-      };
+      const upgradedBonusStats = addStats(existingBonusStats, addedBonusStats);
 
       await prisma.item.update({
         where: { id: item.id },
@@ -170,8 +150,7 @@ forgeRouter.post('/upgrade', asyncHandler(async (req, res) => {
               rarity: sacrificial.rarity,
             },
             previousBonusStats: item.bonusStats ?? null,
-            addedBonusStat: newRoll.stat,
-            addedBonusValue: newRoll.value,
+            addedBonusStats,
             bonusStats: upgradedBonusStats,
           },
         }),
@@ -201,8 +180,7 @@ forgeRouter.post('/upgrade', asyncHandler(async (req, res) => {
           adjustedChance,
           roll,
           sacrificialItemId: sacrificial.id,
-          addedBonusStat: newRoll.stat,
-          addedBonusValue: newRoll.value,
+          addedBonusStats,
           bonusStats: upgradedBonusStats,
           buffUsed: forgeLuckBonus > 0 ? 'forge_luck' : hasForgeProtection ? 'forge_protection' : null,
         },
@@ -332,12 +310,6 @@ forgeRouter.post('/reroll', asyncHandler(async (req, res) => {
       action: 'reroll',
     });
 
-    const itemType = isItemType(item.template.itemType) ? item.template.itemType : null;
-    if (!itemType) {
-      throw new AppError(400, 'Item template has invalid type', 'INVALID_ITEM');
-    }
-    const templateBaseStats = item.template.baseStats as ItemStats | null | undefined;
-
     const { turnSpend, taxResult } = await prisma.$transaction(async (tx) => {
       const { turnSpend: spent, taxResult: tax } = await spendWithTaxTx(tx, playerId, rerollCost);
       if (!await takeUnwornItems(tx, playerId, [sacrificial.id])) {
@@ -345,13 +317,8 @@ forgeRouter.post('/reroll', asyncHandler(async (req, res) => {
       }
       return { turnSpend: spent, taxResult: tax };
     });
-    const rerollSlot = (item.template.slot as EquipmentSlot | null) ?? undefined;
-    const rerolledBonusStats = rollBonusStatsForRarity({
-      itemType,
-      rarity,
-      baseStats: templateBaseStats,
-      slot: rerollSlot,
-    });
+    const gear = { ...item.template, baseStats: item.template.baseStats as ItemStats | null };
+    const rerolledBonusStats = rollBonusStatsForRarity(gear, rarity);
 
     await prisma.item.update({
       where: { id: item.id },

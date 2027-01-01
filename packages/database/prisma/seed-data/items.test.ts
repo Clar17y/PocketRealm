@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 
 import { calculateHitChance } from '../../../game-engine/src/combat/damageCalculator';
+import { FAMILY_REWARD_ITEMS } from '../../../shared/src/constants/achievementDefinitions';
 import { EXPEDITION_SHOP_ITEMS } from '../../../shared/src/constants/expeditionDefinitions';
 import { getAllItemTemplates } from './items';
 import { PVP_TARGETS, validateItemTemplates } from './validation';
@@ -52,7 +53,7 @@ describe('item seed combat data', () => {
       requiredLevel: 8,
       maxDurability: 110,
     });
-    expect(wolfsbaneBlade?.baseStats).toEqual({ attack: 13, accuracy: 4, critChance: 0.03 });
+    expect(wolfsbaneBlade?.baseStats).toEqual({ attack: 11, accuracy: 2, critChance: 0.02 });
 
     expect({
       itemType: alphaPeltChest?.itemType,
@@ -67,7 +68,7 @@ describe('item seed combat data', () => {
       requiredLevel: 8,
       maxDurability: 120,
     });
-    expect(alphaPeltChest?.baseStats).toEqual({ armor: 7, magicDefence: 1, health: 8, dodge: 3 });
+    expect(alphaPeltChest?.baseStats).toEqual({ armor: 8, magicDefence: 1, health: 5, dodge: 2 });
 
     expect({
       itemType: spiritStaff?.itemType,
@@ -97,7 +98,29 @@ describe('item seed combat data', () => {
       requiredLevel: 16,
       maxDurability: 140,
     });
-    expect(etherealRobes?.baseStats).toEqual({ magicDefence: 12, health: 13, dodge: 3, magicPower: 3 });
+    expect(etherealRobes?.baseStats).toEqual({ magicDefence: 12, health: 8, dodge: 3 });
+  });
+
+  it('gives every item a name of its own', () => {
+    const names = getAllItemTemplates().map((item) => item.name);
+
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
+  });
+
+  it('jewellery with power serves every fighting style', () => {
+    const jewellery = getAllItemTemplates().filter((item) => ['ring', 'neck', 'charm'].includes(item.slot ?? ''));
+
+    for (const { name, baseStats } of jewellery) {
+      expect(baseStats.rangedPower, name).toBe(baseStats.attack);
+      expect(baseStats.magicPower, name).toBe(baseStats.attack);
+    }
+  });
+
+  it('every fighting style can wear the rewards for whole families of mobs', () => {
+    const rewards = getAllItemTemplates().filter((item) => item.id.startsWith('achievement_'));
+
+    expect(rewards).toHaveLength(Object.keys(FAMILY_REWARD_ITEMS).length);
+    expect(rewards.filter((item) => item.weightClass)).toEqual([]);
   });
 
   it('defines Vex Aegis off-hand templates', () => {
@@ -126,7 +149,7 @@ describe('item seed combat data', () => {
       stackable: false,
       sellPrice: 0,
     });
-    expect(wayfarerAegis?.baseStats).toEqual({ accuracy: 10, armor: 4, health: 8 });
+    expect(wayfarerAegis?.baseStats).toEqual({ accuracy: 8, armor: 3, health: 5 });
 
     expect({
       itemType: spiritboundAegis?.itemType,
@@ -149,7 +172,7 @@ describe('item seed combat data', () => {
       stackable: false,
       sellPrice: 0,
     });
-    expect(spiritboundAegis?.baseStats).toEqual({ accuracy: 14, magicDefence: 8, armor: 5, health: 12 });
+    expect(spiritboundAegis?.baseStats).toEqual({ accuracy: 9, armor: 5, health: 6 });
   });
 
   it('max-dodge PvP loadouts remain evasive but counterable by high-accuracy builds', () => {

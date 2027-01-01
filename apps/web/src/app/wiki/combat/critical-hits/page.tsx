@@ -4,10 +4,7 @@ import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
 import { GameRule } from '@/components/wiki/GameRule';
-import {
-  COMBAT_CONSTANTS,
-  CRIT_STAT_CONSTANTS,
-} from '@pocketrealm/shared';
+import { BONUS_STAT_CONSTANTS, COMBAT_CONSTANTS } from '@pocketrealm/shared';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
 
@@ -25,7 +22,7 @@ const combatRelated = [
   { label: 'Mob Prefixes', href: '/wiki/combat/mob-prefixes' },
 ];
 
-const critRange = CRIT_STAT_CONSTANTS.FIXED_RANGE_BONUS_STATS;
+const critRange = BONUS_STAT_CONSTANTS.FIXED_RANGE;
 
 export default function CriticalHitsPage() {
   return (
@@ -40,7 +37,7 @@ export default function CriticalHitsPage() {
         <Op>clamp(</Op><Const>{COMBAT_CONSTANTS.CRIT_CHANCE}</Const> <Op>+</Op>{' '}
         <Var>equipmentCritChance</Var>
         <GameRule name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK">
-          {' '}<Op>+</Op> <Var>luckAttribute</Var> <Op>&times;</Op>{' '}
+          {' '}<Op>+</Op> <Var>luck</Var> <Op>&times;</Op>{' '}
           <Const><GameNumber name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK" percent /></Const>
         </GameRule>
         <Op>,</Op> <Const>0</Const><Op>,</Op>{' '}
@@ -51,7 +48,7 @@ export default function CriticalHitsPage() {
         {(COMBAT_CONSTANTS.CRIT_CHANCE * 100).toFixed(0)}% without any equipment.
         Equipment can add crit chance as a bonus stat.
         <GameRule name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK">
-          {' '}Each point of the Luck attribute adds{' '}
+          {' '}Each point of Luck, from the attribute or from equipment, adds{' '}
           <GameNumber name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK" percent />.
         </GameRule>
       </p>
@@ -114,7 +111,7 @@ export default function CriticalHitsPage() {
         </tbody>
       </table>
       <p>
-        Crit stats can appear on main-hand weapons, gloves, rings, and charms.
+        Crit stats can appear on main-hand weapons, gloves, necklaces, rings, and charms.
         Stacking crit from multiple slots is the primary way to build a
         crit-focused character.
       </p>
@@ -130,7 +127,7 @@ export default function CriticalHitsPage() {
           {
             name: 'CRIT_CHANCE_PER_LUCK',
             value: <GameNumber name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK" percent />,
-            description: 'Crit chance per point of the Luck attribute',
+            description: 'Crit chance per point of Luck',
           },
           {
             name: 'CRIT_MULTIPLIER',

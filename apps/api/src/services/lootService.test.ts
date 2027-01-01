@@ -69,6 +69,8 @@ function makeWeaponDropEntry(overrides: Record<string, unknown> = {}) {
       maxDurability: 100,
       baseStats: { attack: 5 },
       slot: 'main_hand',
+      weightClass: 'heavy',
+      requiredLevel: 5,
     },
     ...overrides,
   });
@@ -431,12 +433,10 @@ describe('rollAndGrantLootWithCapacity', () => {
 
       await rollAndGrantLootWithCapacity('p1', 'mob-1', 10, 1, 10);
 
-      expect(rollBonusStatsForRarity).toHaveBeenCalledWith({
-        itemType: 'weapon',
-        rarity: 'rare',
-        baseStats: { attack: 5 },
-        slot: 'main_hand',
-      });
+      expect(rollBonusStatsForRarity).toHaveBeenCalledWith(
+        expect.objectContaining({ slot: 'main_hand', weightClass: 'heavy', requiredLevel: 5, baseStats: { attack: 5 } }),
+        'rare',
+      );
     });
 
     it('sets bonusStats to undefined when rollBonusStatsForRarity returns null', async () => {

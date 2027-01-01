@@ -8,6 +8,8 @@ import type {
   GuildProjectDefinition,
   GuildSpecializationDefinition,
 } from '../types/guild.types';
+import type { BonusStat } from '../types/item.types';
+import type { EquipmentSlot } from '../types/player.types';
 import type { QuestTemplateDefinition } from '../types/quest.types';
 
 // =============================================================================
@@ -90,26 +92,56 @@ export const STARTER_LOADOUT = {
   firstFightMobNames: ['Field Mouse', 'Field Mouse', 'Forest Rat'],
 } as const;
 
-export const CRIT_STAT_CONSTANTS = {
-  FIXED_RANGE_BONUS_STATS: {
-    critChance: { min: 0.03, max: 0.05 },
-    critDamage: { min: 0.10, max: 0.20 },
+/** The bonus stats that gear gets with its rarity: in the forge, when it is crafted and as loot. */
+export const BONUS_STAT_CONSTANTS = {
+  /** What a slot offers. A piece gets none of them twice as long as there is another one. */
+  STATS_BY_SLOT: {
+    main_hand: ['power', 'critChance', 'critDamage', 'accuracy'],
+    off_hand: ['armor', 'magicDefence', 'health', 'accuracy'],
+    head: ['armor', 'magicDefence', 'health', 'dodge'],
+    chest: ['armor', 'magicDefence', 'health', 'dodge'],
+    legs: ['armor', 'magicDefence', 'health', 'dodge'],
+    boots: ['armor', 'magicDefence', 'health', 'dodge'],
+    gloves: ['power', 'critChance', 'critDamage', 'accuracy'],
+    belt: ['armor', 'magicDefence', 'health', 'inventorySlots'],
+    neck: ['luck', 'critChance', 'critDamage', 'health', 'accuracy'],
+    ring: ['luck', 'critChance', 'critDamage', 'health', 'accuracy'],
+    charm: ['luck', 'critChance', 'critDamage', 'health', 'accuracy'],
+    backpack: ['inventorySlots', 'luck'],
   },
-} as const;
 
-export const SLOT_STAT_POOLS: Record<string, { primary: string[]; utility: string[] }> = {
-  main_hand: { primary: ['attack', 'magicPower', 'rangedPower', 'critChance', 'critDamage'], utility: ['accuracy', 'luck'] },
-  off_hand: { primary: ['armor', 'magicDefence', 'dodge'], utility: ['health', 'luck'] },
-  head: { primary: ['armor', 'magicDefence', 'health'], utility: ['accuracy', 'luck'] },
-  chest: { primary: ['armor', 'magicDefence', 'health'], utility: ['luck'] },
-  legs: { primary: ['armor', 'magicDefence', 'health'], utility: ['dodge', 'luck'] },
-  boots: { primary: ['dodge', 'armor', 'magicDefence'], utility: ['luck'] },
-  gloves: { primary: ['critChance', 'accuracy', 'critDamage'], utility: ['attack', 'luck'] },
-  neck: { primary: ['health', 'luck'], utility: ['accuracy'] },
-  belt: { primary: ['armor', 'magicDefence', 'health'], utility: ['luck', 'inventorySlots'] },
-  ring: { primary: ['luck', 'accuracy', 'critChance', 'critDamage'], utility: ['dodge'] },
-  charm: { primary: ['luck', 'accuracy', 'dodge', 'critChance', 'critDamage'], utility: ['health'] },
-  backpack: { primary: ['inventorySlots'], utility: ['luck'] },
+  /** A bonus is as big as the level of the piece × this number, but at least 1 */
+  SIZE_PER_LEVEL: {
+    power: 0.06,
+    armor: 0.2,
+    magicDefence: 0.28,
+    health: 0.15,
+    accuracy: 0.1,
+    dodge: 0.05,
+    luck: 0.07,
+    inventorySlots: 0.07,
+  },
+
+  /** By how much that size varies, in both directions */
+  SIZE_SPREAD: 0.3,
+
+  /** The main stat of these slots grows with what the piece has, not with its level */
+  SHARE_OF_OWN: {
+    main_hand: { stat: 'power', min: 0.05, max: 0.1 },
+    backpack: { stat: 'inventorySlots', min: 0.1, max: 0.3 },
+  },
+
+  /** Crits are the same at every level */
+  FIXED_RANGE: {
+    critChance: { min: 0.02, max: 0.04 },
+    critDamage: { min: 0.15, max: 0.25 },
+  },
+} as const satisfies {
+  STATS_BY_SLOT: Record<EquipmentSlot, readonly BonusStat[]>;
+  SIZE_PER_LEVEL: Record<Exclude<BonusStat, 'critChance' | 'critDamage'>, number>;
+  SIZE_SPREAD: number;
+  SHARE_OF_OWN: Partial<Record<EquipmentSlot, { stat: BonusStat; min: number; max: number }>>;
+  FIXED_RANGE: Record<'critChance' | 'critDamage', { min: number; max: number }>;
 };
 
 // =============================================================================
@@ -172,6 +204,8 @@ export const CHARACTER_CONSTANTS = {
   ACCURACY_PER_DEXTERITY: 1,
   ACCURACY_PER_INTELLIGENCE: 1,
   EVASION_TO_SPEED_DIVISOR: 10,
+
+  /** For each point of Luck, from the attribute and from gear. */
   CRIT_CHANCE_PER_LUCK: 0,
 
   /** How much a point of the Luck attribute counts in crafting and gathering. Forging and hidden caches count it fully. */
@@ -365,15 +399,6 @@ export const CRAFTING_CONSTANTS = {
 
   /** Ceiling crit chance */
   MAX_CRIT_CHANCE: 0.5,
-
-  /** Minimum crit bonus as a percent of the base stat */
-  MIN_BONUS_PERCENT: 0.1,
-
-  /** Maximum crit bonus as a percent of the base stat */
-  MAX_BONUS_PERCENT: 0.3,
-
-  /** Minimum guaranteed crit bonus value */
-  MIN_BONUS_MAGNITUDE: 1,
 
   // Rare Craft (chance a crit produces rare instead of uncommon)
   RARE_CRAFT_BASE_CHANCE: 0.005,

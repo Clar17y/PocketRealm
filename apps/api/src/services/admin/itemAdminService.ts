@@ -1,11 +1,6 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import { rollBonusStatsForRarity } from '@pocketrealm/game-engine';
-import {
-  type EquipmentSlot,
-  type ItemRarity,
-  type ItemStats,
-  type ItemType,
-} from '@pocketrealm/shared';
+import type { ItemRarity, ItemStats } from '@pocketrealm/shared';
 import {
   buildInventoryStateUpdates,
   fetchInventoryMeta,
@@ -68,14 +63,10 @@ export async function grantAdminItem(
     };
   }
 
+  const gear = { ...template, baseStats: template.baseStats as ItemStats | null };
   const items = [];
   for (let index = 0; index < quantity; index += 1) {
-    const bonusStats = rollBonusStatsForRarity({
-      itemType: template.itemType as ItemType,
-      rarity,
-      baseStats: template.baseStats as ItemStats | null,
-      slot: template.slot as EquipmentSlot | null,
-    });
+    const bonusStats = rollBonusStatsForRarity(gear, rarity);
 
     const item = await prisma.item.create({
       data: {

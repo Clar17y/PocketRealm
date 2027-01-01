@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.87',
+    date: '2027-01-01',
+    title: 'Gear Worth Choosing',
+    summary:
+      '92 pieces of equipment have new values, so that shields, gloves, belts, jewellery, expedition sets and the rewards for defeating whole monster families are all worth wearing for somebody. Jewellery with power now helps melee, ranged and magic alike. Luck on equipment gives critical hits, just like the attribute, so most pieces carry less of it. Bonus stats from drops, crafting and the forge are fairer: every slot has its own list, their size follows the level of the piece, and none comes twice before you have all the others. The forge shows what a piece can get. Bonuses on equipment that you already own stay as they are.',
+  },
+  {
     version: '0.86',
     date: '2027-01-01',
     title: 'Raids for One Player',

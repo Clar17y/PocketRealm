@@ -5,8 +5,7 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 | `TURN_CONSTANTS` | Regen rate, bank cap, starting turns |
 | `COMBAT_CONSTANTS` | Hit chance, crit chance/multiplier, encounter turn cost |
 | `COMBAT_ACTION_CONSTANTS` | Action costs, cooldowns |
-| `CRIT_STAT_CONSTANTS` | Crit chance/damage ranges for equipment |
-| `SLOT_STAT_POOLS` | Equipment slot → stat pool mapping |
+| `BONUS_STAT_CONSTANTS` | Bonus stats of gear: what each slot offers and how big they are |
 | `SKILL_CONSTANTS` | XP base/exponent, max level, daily caps, efficiency decay |
 | `SKILL_POINT_CONSTANTS` | Talent point allocation |
 | `CHARACTER_CONSTANTS` | XP ratio, damage per stat, evasion-to-speed divisor |
@@ -83,7 +82,7 @@ Rattle and Blood don't have these rules yet. They ignore the numbers, so their w
 | `HP_CONSTANTS.HP_PER_VITALITY` | 5 | 3 | whole numbers from 0 to 20 | Max HP = 100 + level × `HP_PER_LEVEL` + Vitality × `HP_PER_VITALITY` + health on gear |
 | `HP_CONSTANTS.HP_PER_LEVEL` | 0 | 1 | whole numbers from 0 to 20 | See above |
 | `HP_CONSTANTS.REST_HEAL_SHARE` | 0 | 0.024 | 0 to 1 | Above 0, a turn of rest heals this share of max HP and a second of passive regen a fifth of it, both regardless of Vitality. A rest heals whole points, rounded down |
-| `CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK` | 0 | 0.015 | 0 to 0.05 | Crit chance = 5% + crit chance on gear + Luck attribute × this number, in every kind of fight |
+| `CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK` | 0 | 0.015 | 0 to 0.05 | Crit chance = 5% + crit chance on gear + (Luck attribute + Luck on gear) × this number, in every kind of fight |
 | `CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK` | 0 | 1 | 0 to 1 | Luck in crafting and gathering = Luck on gear + Luck attribute × this number. The forge and hidden caches count the attribute fully either way |
 | `COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE` | 1 | 0.5 | 0 to 1 | Below 1, an attack of a raid monster that always hits rolls to hit as well. If the player would have dodged it, this share of the final damage is left, rounded down and at least 1, and its effects still apply. At 1 there is no extra roll |
 | `WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS` | 0 | 1 | 0 or 1 | At 1, the attacks of a world boss roll to hit on the `pve_boss` curve. Those that always hit glance off as above |

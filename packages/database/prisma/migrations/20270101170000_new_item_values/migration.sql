@@ -1,0 +1,138 @@
+-- New values for 92 pieces of gear, so that every kind of gear is worth wearing for somebody. The seed has the same values.
+-- Rows change in the permanent world and in every season, but only if they still have the old values.
+
+-- Two crowns had the same name. The reward for the goblin family gets one of its own.
+UPDATE "item_templates" SET "name" = 'Goblin Hoarder''s Crown' WHERE "name" = 'Goblin King''s Crown' AND "tier" = 5;
+
+UPDATE "item_templates" AS "item"
+SET "base_stats" = "new"."base_stats"::jsonb, "required_level" = "new"."required_level"
+FROM (VALUES
+  ('Crawler Fang Blade', 3, '{"attack":16,"critChance":0.02}', '{"attack":17,"critChance":0.03}', 16),
+  ('Hydra Fang Sabre', 4, '{"attack":24,"critChance":0.03}', '{"attack":26,"critChance":0.03}', 25),
+  ('Wraith Bow', 4, '{"rangedPower":30,"magicPower":4}', '{"rangedPower":31,"critChance":0.02}', 25),
+  ('Witch''s Sceptre', 4, '{"magicPower":30}', '{"magicPower":31,"critChance":0.03}', 25),
+  ('Lich Staff', 5, '{"magicPower":32}', '{"magicPower":34,"critChance":0.03}', 30),
+  ('Dark Iron Helm', 4, '{"armor":16,"magicDefence":5}', '{"armor":16,"magicDefence":5,"health":2}', 20),
+  ('Dark Iron Platemail', 4, '{"armor":20,"magicDefence":6}', '{"armor":20,"magicDefence":6,"health":2}', 20),
+  ('Dark Iron Greaves', 4, '{"armor":18,"magicDefence":5}', '{"armor":18,"magicDefence":5,"health":2}', 20),
+  ('Dark Iron Boots', 4, '{"armor":12,"magicDefence":4}', '{"armor":12,"magicDefence":4,"health":1}', 20),
+  ('Dark Iron Gauntlets', 4, '{"armor":10,"magicDefence":3}', '{"armor":10,"magicDefence":3,"health":1}', 20),
+  ('Dark Iron Belt', 4, '{"armor":10,"magicDefence":3}', '{"armor":10,"magicDefence":3,"health":1}', 20),
+  ('Mithril Helm', 5, '{"armor":21,"magicDefence":6}', '{"armor":21,"magicDefence":6,"health":7}', 30),
+  ('Mithril Warplate', 5, '{"armor":26,"magicDefence":8}', '{"armor":26,"magicDefence":8,"health":9}', 30),
+  ('Mithril Greaves', 5, '{"armor":23,"magicDefence":7}', '{"armor":23,"magicDefence":7,"health":8}', 30),
+  ('Mithril Boots', 5, '{"armor":16,"magicDefence":5}', '{"armor":16,"magicDefence":5,"health":5}', 30),
+  ('Mithril Gauntlets', 5, '{"armor":13,"magicDefence":4}', '{"armor":13,"magicDefence":4,"health":5}', 30),
+  ('Mithril Belt', 5, '{"armor":13,"magicDefence":4}', '{"armor":13,"magicDefence":4,"health":5}', 30),
+  ('Copper Ring', 1, '{"luck":2,"critChance":0.01}', '{"luck":1}', 1),
+  ('Copper Pendant', 1, '{"health":3,"luck":1}', '{"health":2,"luck":1}', 1),
+  ('Copper Charm', 1, '{"luck":2,"dodge":1}', '{"luck":1,"dodge":1}', 1),
+  ('Iron Band', 2, '{"luck":3,"accuracy":2,"critChance":0.01}', '{"luck":1,"accuracy":2}', 5),
+  ('Iron Chain', 2, '{"health":5,"luck":2}', '{"health":4,"luck":1}', 5),
+  ('Iron Talisman', 2, '{"luck":3,"dodge":2}', '{"luck":1,"dodge":2}', 5),
+  ('Dark Iron Ring', 3, '{"luck":4,"accuracy":3,"critChance":0.02}', '{"luck":2,"accuracy":3}', 12),
+  ('Dark Iron Amulet', 3, '{"health":8,"luck":3,"accuracy":1}', '{"health":7,"luck":1,"accuracy":1}', 12),
+  ('Dark Iron Charm', 3, '{"luck":4,"dodge":3,"critChance":0.01}', '{"luck":1,"dodge":3}', 12),
+  ('Mithril Ring', 4, '{"luck":5,"accuracy":4,"critChance":0.03,"critDamage":0.05}', '{"luck":2,"accuracy":4,"critDamage":0.05}', 20),
+  ('Mithril Necklace', 4, '{"health":12,"luck":4,"accuracy":2}', '{"health":9,"luck":2,"accuracy":2}', 20),
+  ('Mithril Talisman', 4, '{"luck":5,"dodge":4,"critChance":0.02,"critDamage":0.05}', '{"luck":1,"dodge":4,"critDamage":0.05}', 20),
+  ('Ancient Ring', 5, '{"luck":7,"accuracy":5,"critChance":0.04,"critDamage":0.1}', '{"luck":3,"accuracy":5,"critDamage":0.1}', 28),
+  ('Ancient Amulet', 5, '{"health":16,"luck":5,"accuracy":3}', '{"health":12,"luck":2,"accuracy":3}', 28),
+  ('Ancient Charm', 5, '{"luck":7,"dodge":5,"critChance":0.03,"critDamage":0.1}', '{"luck":2,"dodge":5,"critDamage":0.1}', 28),
+  ('Rat Hide Gloves', 1, '{"attack":2,"dodge":1}', '{"health":3,"dodge":1}', 1),
+  ('Spider Silk Belt', 1, '{"health":3,"dodge":2}', '{"health":5,"dodge":1}', 1),
+  ('Boar Hide Boots', 1, '{"armor":2,"health":2}', '{"armor":3,"health":4}', 1),
+  ('Wolf Fang Necklace', 2, '{"attack":3,"critChance":0.01}', '{"attack":2,"rangedPower":2,"magicPower":2,"critChance":0.03}', 5),
+  ('Bandit''s Lucky Ring', 2, '{"luck":3,"dodge":2}', '{"luck":4,"dodge":1}', 5),
+  ('Bat Wing Boots', 2, '{"magicDefence":2,"dodge":4}', '{"magicDefence":3,"dodge":3}', 5),
+  ('Goblin Trinket Charm', 2, '{"luck":2,"health":3}', '{"luck":4,"health":8}', 5),
+  ('Wayfarer Aegis', 2, '{"accuracy":10,"armor":4,"health":8}', '{"accuracy":8,"armor":3,"health":5}', 8),
+  ('Sprite Dust Ring', 3, '{"magicPower":4,"luck":2}', '{"dodge":2,"luck":1}', 12),
+  ('Fae Crown', 3, '{"magicDefence":5,"dodge":3}', '{"magicDefence":4,"dodge":3,"health":3}', 12),
+  ('Heartwood Shield', 3, '{"armor":6,"health":4}', '{"accuracy":5,"armor":8,"health":6}', 12),
+  ('Crystal Core Belt', 3, '{"armor":5,"magicDefence":3,"health":7}', '{"armor":5,"accuracy":3,"health":7}', 12),
+  ('Chitin Gauntlets', 3, '{"attack":4,"armor":3,"magicDefence":1,"health":1}', '{"rangedPower":4,"armor":5,"health":2}', 12),
+  ('Warg Rider Belt', 3, '{"attack":3,"magicDefence":1,"dodge":2,"health":3}', '{"rangedPower":2,"dodge":1,"health":5}', 12),
+  ('Warlord''s Signet', 3, '{"attack":3,"critDamage":0.1}', '{"attack":3,"rangedPower":3,"magicPower":3,"critDamage":0.1}', 12),
+  ('Windcaller''s Charm', 3, '{"dodge":6}', '{"dodge":4,"luck":1}', 12),
+  ('Death Knight''s Ring', 4, '{"attack":5,"critChance":0.02}', '{"attack":4,"rangedPower":4,"magicPower":4,"critChance":0.02}', 20),
+  ('Hydra Scale Shield', 4, '{"armor":8,"health":6}', '{"accuracy":4,"armor":12,"health":8}', 20),
+  ('Spiritbound Aegis', 4, '{"accuracy":14,"magicDefence":8,"armor":5,"health":12}', '{"accuracy":9,"armor":5,"health":6}', 16),
+  ('Coven Amulet', 4, '{"magicPower":6,"critChance":0.02}', '{"attack":6,"rangedPower":6,"magicPower":6,"critChance":0.02}', 20),
+  ('Storm Crystal Charm', 4, '{"magicPower":5,"critDamage":0.15}', '{"attack":6,"rangedPower":6,"magicPower":6,"critDamage":0.15}', 20),
+  ('Diamond Golem Belt', 4, '{"armor":8,"magicDefence":9}', '{"armor":10,"magicDefence":5,"health":5}', 20),
+  ('Goblin King''s Crown', 4, '{"luck":5,"attack":4,"magicDefence":2,"health":4}', '{"rangedPower":5,"luck":4,"health":6}', 20),
+  ('Wolfsbane Blade', 2, '{"attack":13,"accuracy":4,"critChance":0.03}', '{"attack":11,"accuracy":2,"critChance":0.02}', 8),
+  ('Alpha Pelt Chest', 2, '{"armor":7,"magicDefence":1,"health":8,"dodge":3}', '{"armor":8,"magicDefence":1,"health":5,"dodge":2}', 8),
+  ('Ethereal Robes', 4, '{"magicDefence":12,"health":13,"dodge":3,"magicPower":3}', '{"magicDefence":12,"health":8,"dodge":3}', 16),
+  ('Vanguard Helm', 4, '{"armor":18,"magicDefence":6,"health":6}', '{"armor":18,"magicDefence":6,"health":8}', 20),
+  ('Vanguard Cuirass', 4, '{"armor":23,"magicDefence":7,"health":8}', '{"armor":23,"magicDefence":7,"health":11}', 20),
+  ('Vanguard Gauntlets', 4, '{"armor":12,"magicDefence":4,"health":4}', '{"armor":12,"magicDefence":4,"health":5}', 20),
+  ('Vanguard Greaves', 4, '{"armor":21,"magicDefence":6,"health":7}', '{"armor":21,"magicDefence":6,"health":9}', 20),
+  ('Vanguard Sabatons', 4, '{"armor":14,"magicDefence":4,"health":5}', '{"armor":14,"magicDefence":4,"health":6}', 20),
+  ('Sharpshooter Hood', 4, '{"armor":14,"magicDefence":3,"dodge":4,"accuracy":2,"critChance":0.03}', '{"armor":12,"magicDefence":3,"dodge":3,"accuracy":2,"critChance":0.04}', 20),
+  ('Sharpshooter Vest', 4, '{"armor":18,"magicDefence":4,"dodge":5,"accuracy":3,"critChance":0.04}', '{"armor":15,"magicDefence":4,"dodge":4,"accuracy":2,"critChance":0.04}', 20),
+  ('Sharpshooter Bracers', 4, '{"armor":9,"magicDefence":2,"dodge":3,"accuracy":2,"critChance":0.02}', '{"armor":8,"magicDefence":2,"dodge":2,"accuracy":2,"critChance":0.03}', 20),
+  ('Sharpshooter Leggings', 4, '{"armor":16,"magicDefence":4,"dodge":5,"accuracy":3,"critChance":0.04}', '{"armor":14,"magicDefence":3,"dodge":4,"accuracy":2,"critChance":0.04}', 20),
+  ('Sharpshooter Treads', 4, '{"armor":11,"magicDefence":2,"dodge":3,"accuracy":2,"critChance":0.02}', '{"armor":9,"magicDefence":2,"dodge":2,"accuracy":2,"critChance":0.03}', 20),
+  ('Arcanist Circlet', 4, '{"armor":6,"magicDefence":13,"dodge":2,"magicPower":4}', '{"armor":5,"magicDefence":11,"dodge":2,"magicPower":2}', 20),
+  ('Arcanist Robes', 4, '{"armor":7,"magicDefence":16,"dodge":3,"magicPower":5}', '{"armor":6,"magicDefence":14,"dodge":3,"magicPower":2}', 20),
+  ('Arcanist Wraps', 4, '{"armor":4,"magicDefence":8,"dodge":2,"magicPower":3}', '{"armor":4,"magicDefence":8,"dodge":2,"magicPower":1}', 20),
+  ('Arcanist Trousers', 4, '{"armor":6,"magicDefence":14,"dodge":3,"magicPower":5}', '{"armor":6,"magicDefence":12,"dodge":3,"magicPower":2}', 20),
+  ('Arcanist Slippers', 4, '{"armor":4,"magicDefence":10,"dodge":2,"magicPower":3}', '{"armor":4,"magicDefence":9,"dodge":2,"magicPower":2}', 20),
+  ('Ratcatcher''s Gloves', 5, '{"attack":5,"dodge":3,"health":1}', '{"critChance":0.08,"health":6}', 10),
+  ('Venomweave Boots', 5, '{"dodge":3,"health":1}', '{"dodge":2,"health":7}', 10),
+  ('Tuskhide Pauldrons', 5, '{"health":15,"armor":8,"magicDefence":8}', '{"health":22}', 10),
+  ('Wolf Pelt Cloak', 5, '{"dodge":5,"health":2}', '{"dodge":3,"health":12}', 15),
+  ('Bandit Lord''s Blade', 5, '{"attack":12,"critChance":0.05}', '{"attack":17,"critChance":0.05}', 15),
+  ('Ironbark Shield', 5, '{"armor":15,"health":5}', '{"armor":10,"health":10}', 15),
+  ('Spectral Lantern', 5, '{"magicPower":12,"magicDefence":5}', '{"attack":6,"rangedPower":6,"magicPower":6,"magicDefence":4}', 20),
+  ('Pixie Dust Ring', 5, '{"luck":10,"dodge":5}', '{"luck":6}', 20),
+  ('Echolocation Helm', 5, '{"dodge":4,"accuracy":8,"health":2}', '{"dodge":3,"accuracy":8}', 15),
+  ('Goblin Hoarder''s Crown', 5, '{"luck":12,"attack":5,"health":2}', '{"luck":7,"health":8}', 15),
+  ('Crystal Core Charm', 5, '{"magicDefence":15,"armor":5}', '{"health":16,"magicDefence":4}', 20),
+  ('Chitin Legguards', 5, '{"armor":12,"magicDefence":7,"health":8}', '{"armor":8,"health":12,"dodge":2}', 20),
+  ('Featherstep Boots', 5, '{"dodge":3,"accuracy":4,"health":1}', '{"dodge":3,"accuracy":5,"health":4}', 20),
+  ('Death Knight''s Gauntlets', 5, '{"attack":12,"critDamage":0.1,"magicDefence":4}', '{"attack":6,"rangedPower":6,"magicPower":6,"critDamage":0.15}', 25),
+  ('Mire Walker''s Belt', 5, '{"health":12,"armor":5}', '{"health":16,"armor":4}', 25),
+  ('Hexweave Cowl', 5, '{"magicPower":12,"magicDefence":5,"health":2}', '{"attack":8,"rangedPower":8,"magicPower":8,"magicDefence":4,"health":2}', 25),
+  ('Primordial Shard Necklace', 5, '{"magicPower":8,"magicDefence":8}', '{"health":16,"magicDefence":8}', 25),
+  ('Naga Queen''s Ring', 5, '{"magicDefence":12,"dodge":5}', '{"dodge":4,"health":6}', 30),
+  ('Fleshknit Vest', 5, '{"health":22}', '{"health":30,"dodge":3}', 30)
+) AS "new" ("name", "tier", "old_stats", "base_stats", "required_level")
+WHERE "item"."name" = "new"."name" AND "item"."tier" = "new"."tier" AND "item"."base_stats" = "new"."old_stats"::jsonb;
+
+-- Every fighting style can wear the rewards for whole families of mobs.
+UPDATE "item_templates" SET "weight_class" = NULL
+WHERE "tier" = 5 AND "name" IN (
+  'Ratcatcher''s Gloves', 'Venomweave Boots', 'Tuskhide Pauldrons', 'Wolf Pelt Cloak', 'Ironbark Shield', 'Echolocation Helm',
+  'Goblin Hoarder''s Crown', 'Chitin Legguards', 'Featherstep Boots', 'Death Knight''s Gauntlets', 'Hexweave Cowl', 'Fleshknit Vest'
+);
+
+-- These texts named stats that the pieces no longer have.
+UPDATE "item_templates" AS "item"
+SET "flavor_text" = "new"."flavor_text"
+FROM (VALUES
+  ('Dark Iron Charm', 'A dark iron disc that absorbs light and radiates a chill that prickles the skin. The luck and dodge bonuses are notable for a charm, and the metal seems to pulse faintly in combat. Vesper says the pulse is thermic reaction. The timing suggests otherwise.'),
+  ('Ancient Charm', 'A disc of ancient ore, smooth and warm and humming with a resonance that makes other jewellery vibrate sympathetically. The dodge bonus is the highest of any charm, with luck and critical damage to match. Vesper held one for thirty seconds and set it down carefully, saying only, "It is paying attention." She did not say to what.'),
+  ('Wolf Fang Necklace', 'A Deep Forest wolf fang set in iron and hung on a leather cord. It rests against the collarbone like a promise, and the faint power and crit bonuses come from wearing the kind of trophy that makes you feel dangerous. Which, at this point, you are.'),
+  ('Goblin Trinket Charm', 'A crude charm assembled from bits of shiny metal, coloured glass, and string, taken from a goblin who valued it more than anything. The luck and health bonuses are better than they have any right to be. The charm itself is ugly. It works anyway.'),
+  ('Sprite Dust Ring', 'A ring coated in sprite dust that has bonded permanently to the metal, giving it a faint golden glow. The dodge and luck bonuses are notable for a ring, and the dust never rubs off no matter how vigorously you try. Vesper says it is chemically married to the band.'),
+  ('Chitin Gauntlets', 'Gauntlets plated with crawler chitin, layered for impact resistance and cut to leave the fingers free for a bowstring. The ranged power and armour bonuses reflect the dual nature of chitin: hard enough to protect, smooth enough to loose an arrow cleanly. Kessa considers these proof that insects have better armour than most smiths.'),
+  ('Warg Rider Belt', 'A belt of warg leather, wide and thick and carrying the permanent musk of the Whispering Plains. The ranged power, dodge, and health bonuses come from wearing something that belonged to an animal that feared nothing. The smell comes free.'),
+  ('Warlord''s Signet', 'A ring bearing the signet of a Whispering Plains warlord whose name Aldric Voss cannot find in any record. The power and crit damage bonuses are significant, and the ring grows warm in combat as though it remembers what it was forged for.'),
+  ('Windcaller''s Charm', 'A charm carved from harpy bone and strung with harpy feather, light enough to float if released. Only ancient ore makes a charm with more dodge, and this one sways toward incoming threats a fraction of a second before they arrive.'),
+  ('Death Knight''s Ring', 'A ring of dark iron and bone, cold and heavy and pulsing faintly with a light that has no source. The power and crit bonuses are formidable. The ring was taken from a death knight in the Haunted Marsh, and it carries a chill that suggests the original owner has opinions about the transfer.'),
+  ('Coven Amulet', 'An amulet of dark glass and witch-bone, strung on cord that hums at frequencies Vesper finds "musically interesting." The power and crit bonuses are substantial, and the amulet grows warm in a fight in a way that feels collaborative rather than reactive.'),
+  ('Storm Crystal Charm', 'A shard of Crystal Caverns storm crystal, set in dark iron and crackling with static that makes your hair stand on end. The power and crit damage bonuses are exceptional, and the crystal discharges visibly during critical hits. Vesper considers it beautiful. Kessa considers it a hazard.'),
+  ('Goblin King''s Crown', 'A crown of hammered gold and crude gemstones, taken from the Goblin King of the Crystal Caverns and worn tilted because it was made for a head shaped differently than yours. The luck, ranged power, and health bonuses are impressive. The crown is ugly in a way that commands respect.'),
+  ('Goblin Hoarder''s Crown', 'A crown assembled from the best of every goblin hoard in the Pocketrealm: coins, buttons, rings, and at least one spoon, all hammered onto a single band. The luck and health bonuses are the reward for relieving every goblin variant of its treasures. Bram Holloway has recognised three of the rings and is too polite to ask for them back.'),
+  ('Spectral Lantern', 'A lantern that burns with spectral fire, carried as a charm. The power and magic defence bonuses come from the flame itself, which Vesper says is not fire at all but a sustained magical reaction. It never goes out, never needs fuel, and casts shadows that point the wrong way.'),
+  ('Pixie Dust Ring', 'A ring permanently coated in pixie dust from every pixie, sprite, and fae creature in the Pocketrealm. The luck bonus is extraordinary, and the ring leaves a faint trail of golden motes wherever your hand passes. Cleaning it is not possible. Vesper has tried.'),
+  ('Crystal Core Charm', 'A charm containing a crystalline core from the deepest golem in the Crystal Caverns, pulsing with a slow, geological heartbeat. The health and magic defence bonuses are the reward for shattering every golem variant, and the core hums when danger approaches from underground.'),
+  ('Death Knight''s Gauntlets', 'Gauntlets of dark iron and bone from the Haunted Marsh, cold enough to numb bare hands on contact. The power and crit damage bonuses are the reward for defeating every undead variant in the Pocketrealm. The gauntlets grow colder in combat, which Vesper says is impossible and your hands say is happening.'),
+  ('Hexweave Cowl', 'A cowl woven from witch cloth collected from every coven in the Haunted Marsh, humming with layered hexwork that Vesper spent a week untangling into something safe. The power and magic defence bonuses are formidable. The cowl whispers occasionally. Vesper says that is the weave, not the witches. Probably.'),
+  ('Primordial Shard Necklace', 'A necklace strung with shards from every elemental type in the Pocketrealm, each one a different colour and temperature. The health and magic defence bonuses are balanced perfectly, and the shards orbit each other in combat, which Vesper finds "scientifically interesting" and everyone else finds alarming.'),
+  ('Naga Queen''s Ring', 'A ring of naga pearl and ancient ore, given as tribute by a queen who no longer rules. The dodge and health bonuses are extraordinary, and the ring adjusts its size to fit any finger perfectly. Aldric Voss theorises the ring was a diplomatic tool. The diplomacy it represents is not the gentle kind.')
+) AS "new" ("name", "flavor_text")
+WHERE "item"."name" = "new"."name";
