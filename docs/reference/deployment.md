@@ -13,7 +13,7 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 ### Backend (Render)
 - Web Service, Node 20 environment
 - Build: `npm install --include=dev && npm run build:api && npx -w packages/database prisma migrate deploy`. The last part applies new migrations.
-- Start: `npm run start:api`
+- Start: `npm run start:api`. The script sets `--max-semi-space-size` (in `apps/api/package.json`), because on a server with 512 MB Node allows only 1 MB per semi-space and has to clear its short-lived data all the time. With 16 MB, this data takes up to 48 MB in each thread.
 - Health check path: `/health/live` (see [Health Check Endpoints](#health-check-endpoints))
 - Background timers: none fixed-cadence. Boss and expedition rounds resolve via an in-process `setTimeout` registry keyed by `nextRoundAt`, rehydrated from DB on boot. Run exactly one API worker while `ROUND_TIMER_WORKER_MODE=single`. Other maintenance work is activity-triggered or lazy-on-touch. See `docs/superpowers/specs/2026-04-11-event-driven-scheduling-design.md`.
 - Rate limits count visitors by the second address from the end of `X-Forwarded-For` (`trust proxy` in `apps/api/src/app.ts`), because Render puts two proxies in front of a paid service. Its free plan has three.
@@ -254,7 +254,7 @@ They run in worker threads: one on a server with up to two processors, at most f
 
 - Each thread runs up to 16 at once, because they mostly wait for the database. But never two for the same player, because they could overwrite each other's HP, zone or loot.
 - If all places are taken or the player's previous one still runs, a request waits up to two seconds. Then the API answers "busy". If 64 requests already wait, it does so at once.
-- Each thread needs 50 to 60 MB of memory and its own database connections, up to `connection_limit`.
+- Each thread has its own database connections, up to `connection_limit`. In a load test it took about 85 to 95 MB of memory.
 - `ACTIVITY_WORKER_MODE=off` runs them on the main thread. That saves the memory, but then nothing limits how many run at once. Only the explorations of one player still wait for each other.
 
 ---
