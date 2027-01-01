@@ -23,6 +23,13 @@ scripts in `scripts/monster-art` write its orders and turn its drawings into the
 
 ## Drawing
 
+```
+codex exec --ignore-user-config --skip-git-repo-check --sandbox read-only -C EMPTY_FOLDER -m gpt-6-luna -c model_reasoning_effort="low" -c "developer_instructions=In this run call the image generation tool exactly once. As its prompt use the text of the user word for word, without the first sentence about imagegen and stopping, and change or add nothing. Pass BOTH attached pictures to the tool as references: set referenced_image_paths to the two local file paths shown with the attached images, in the same order. Then stop. No second try. Do not inspect, judge, edit, copy or repeat the picture, and run no other command." -i FIRST.png -i SECOND.png --json < ORDER.txt
+```
+
+It prints a `thread_id`, and the picture is then in `~/.codex/generated_images/<thread_id>/`. Without `OPENAI_API_KEY` and
+`CODEX_API_KEY` in the environment Codex uses the plan it is signed in with. 353 sheets cost two percent of a week.
+
 Codex only draws in the right style if it gets real pictures as references: without them its pixels are half as large.
 The first reference is the creature itself, cut out of its first sheet, so that all affixes keep one face and one set of
 colours. The second one is a finished picture that shows the style.
