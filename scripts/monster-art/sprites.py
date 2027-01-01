@@ -14,7 +14,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from texts import DONE, LEADERS, MONSTERS, SHEETS, key_of, size_of
+from people import PEOPLE
+from texts import DONE, LEADERS, MONSTERS, key_of, sheets_of, size_of
 
 SIDE = 64       # art pixels of a sprite
 GROUND = 3      # free art pixels below the feet
@@ -26,6 +27,8 @@ GROWTH = {'weak': 0.78, 'tough': 1.08, 'gigantic': 1.5, 'ferocious': 1.05, 'sham
 NAMES = {key_of(name): name for name in [*DONE, *(name for name, *_ in MONSTERS)]}
 # The game shows the ordinary monster in the middle of its attack, but these stand there proud or look better that way
 STANDING = [*LEADERS, 'Goblin Archer']
+# Where the second of two drawings is the better one
+BETTER: dict[str, list[str]] = {}
 
 
 # ---------------------------------------------------------------- pictures in general
@@ -370,26 +373,34 @@ def doubts(art):
 
 def cut(job):
     monster, sheets, out = job
+    name, file = NAMES[monster], f'monster_{monster}-pixelated-128.webp'
+    full = size_of(name) + 6    # Codex draws finer than it was asked to, so there is enough detail for a little more
     notes, body = [], 0
-    for sheet, affixes in SHEETS.items():
+    for sheet, affixes in sheets_of(name).items():
         path = sheets / f'{monster}-{sheet}.webp'
         if not path.exists():
             continue
-        for affix, fig in zip(affixes, figures(path)):
+        figs = figures(path)
+        # Riders and shields make a body larger, so human-like variants keep the sizes that they have beside each other
+        sides = [max(fig.shape[:2]) for affix, fig in zip(affixes, figs) if fig is not None and affix not in ('weak', 'gigantic')]
+        together = full / np.median(sides) if name in PEOPLE and sheet != 'a' and sides else 0
+        for affix, fig in zip(affixes, figs):
             if fig is None:
                 notes.append(f'{monster} {affix}: no figure')
                 continue
-            # Codex draws finer than it was asked to, so there is enough detail for a little more
-            wish = body * GROWTH.get(affix, 1) / body_of(fig) if body else (size_of(NAMES[monster]) + 6) / max(fig.shape[:2])
+            affix, _, second = affix.partition('-')
+            wish = together or (body * GROWTH.get(affix, 1) / body_of(fig) if body else full / max(fig.shape[:2]))
             scale = min(wish, (SIDE - GROUND) / fig.shape[0], SIDE / fig.shape[1])
             body = body or body_of(fig) * scale
             art = place(trim(without_strays(paint(fig, scale, ghost=affix == 'spectral'))), GROUND)
-            notes += [f'{monster} {affix}: {doubt}' for doubt in doubts(art)]
-            name = f'monster_{monster}-pixelated-128.webp'
-            save(art, out / affix / name)
+            notes += [f'{monster} {affix}{second}: {doubt}' for doubt in doubts(art)]
+            if bool(second) != (affix in BETTER.get(name, [])):
+                save(art, out / f'{affix}-spare' / file)
+                continue
+            save(art, out / affix / file)
             # A long lunge to the left would make some figures too small
-            if affix == 'normal' or (affix == 'attack' and NAMES[monster] not in STANDING and scale > 0.94 * wish):
-                save(art, out / name)
+            if affix == 'normal' or (affix == 'attack' and name not in STANDING and scale > 0.94 * wish):
+                save(art, out / file)
     return notes
 
 
