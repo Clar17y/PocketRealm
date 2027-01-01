@@ -1,5 +1,5 @@
 import { Prisma, prisma } from '@pocketrealm/database';
-import type { EquipmentSlot, GameNumbers, SkillType } from '@pocketrealm/shared';
+import type { EquipmentSlot, GameNumbers, SkillType, WornGear } from '@pocketrealm/shared';
 import { ALL_EQUIPMENT_SLOTS, ALL_SKILLS, getRequiredAttribute } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { normalizePlayerAttributes } from './attributesService';
@@ -59,6 +59,15 @@ export async function getEquippedItemInSlot(playerId: string, slot: EquipmentSlo
     include: { item: { include: { template: true } } },
   });
   return row?.item ?? null;
+}
+
+/** What a player wears, so that the website can draw it. */
+export async function getWornGear(playerId: string): Promise<WornGear> {
+  const equipped = await prisma.playerEquipment.findMany({
+    where: { playerId, itemId: { not: null } },
+    select: { slot: true, item: { select: { template: { select: { name: true } } } } },
+  });
+  return Object.fromEntries(equipped.map(({ slot, item }) => [slot, item?.template.name]));
 }
 
 /** Broken gear gives nothing. */

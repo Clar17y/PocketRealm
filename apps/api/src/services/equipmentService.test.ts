@@ -14,6 +14,7 @@ import { mockPrisma } from '../__test__/setup';
 import {
   isSkillType,
   getEquipmentStats,
+  getWornGear,
   getWornSetIds,
   equipItem,
   unequipSlot,
@@ -134,6 +135,20 @@ describe('getEquipmentStats', () => {
     expect(stats.health).toBe(5);
     expect(stats.attack).toBe(0);
     expect(stats.armor).toBe(0);
+  });
+});
+
+describe('getWornGear', () => {
+  it('names the worn item of each slot', async () => {
+    mockPrisma.playerEquipment.findMany.mockResolvedValue([
+      { slot: 'head', item: { template: { name: 'Iron Helmet' } } },
+      { slot: 'main_hand', item: { template: { name: 'Oak Staff' } } },
+    ]);
+
+    expect(await getWornGear('p1')).toEqual({ head: 'Iron Helmet', main_hand: 'Oak Staff' });
+    expect(mockPrisma.playerEquipment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { playerId: 'p1', itemId: { not: null } } }),
+    );
   });
 });
 

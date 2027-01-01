@@ -23,6 +23,7 @@ import { ChangelogModal } from '@/components/common/ChangelogModal';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { LootPicker } from '@/components/common/LootPicker';
 import { LootReveal } from '@/components/common/LootReveal';
+import { HeroGearProvider } from '@/components/combat/HeroFigure';
 import { OnboardingUiProvider } from '@/components/common/OnboardingUiContext';
 import { XpRateTutorial } from '@/components/common/XpRateTutorial';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
@@ -339,6 +340,7 @@ export default function GamePage() {
       <ConnectionBanner />
       <ErrorBoundary>
         <OnboardingUiProvider featureTutorialsEnabled={featureTutorialsEnabled}>
+        <HeroGearProvider equipment={equipment}>
           {canShowChangelog && <ChangelogModal onDismiss={dismissChangelog} />}
           {confirmAbandonLoot && (
             <ConfirmModal
@@ -614,6 +616,7 @@ export default function GamePage() {
       <ForgeResultToast />
       <RateLimitToast />
       <ErrorToast />
+        </HeroGearProvider>
         </OnboardingUiProvider>
       </ErrorBoundary>
     </>

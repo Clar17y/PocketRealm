@@ -227,6 +227,7 @@ export function resolvePlayerOffensive(
             cascadeHit = landHit(candidateMob, getDefence(candidateMob));
             applyHitEffect(candidateMob, cascadeHit.totalDamage);
             cascadeAttempts.push({
+              targetMobId: candidateMob.id,
               targetMobName: mobDisplayName(candidateMob),
               hitChance: cascadeResult.hitChance,
               hitRollValue: cascadeResult.hitRollValue,
@@ -238,6 +239,7 @@ export function resolvePlayerOffensive(
             break;
           } else {
             cascadeAttempts.push({
+              targetMobId: candidateMob.id,
               targetMobName: mobDisplayName(candidateMob),
               hitChance: cascadeResult.hitChance,
               hitRollValue: cascadeResult.hitRollValue,

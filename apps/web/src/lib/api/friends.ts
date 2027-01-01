@@ -1,5 +1,5 @@
 import { fetchApi } from './core';
-import type { FriendListEntry, FriendRequest, FriendProfile, BlockedPlayer, FriendMailEntry, StateUpdates } from '@pocketrealm/shared';
+import type { FriendListEntry, FriendRequest, FriendProfile, BlockedPlayer, FriendMailEntry, StateUpdates, WornGear } from '@pocketrealm/shared';
 import type { CombatOutcomeResponse, CombatLogEntryResponse } from './combat';
 
 // ---------------------------------------------------------------------------
@@ -11,6 +11,7 @@ export interface SparResponse {
   isDraw: boolean;
   attackerName: string;
   defenderName: string;
+  defenderGear?: WornGear;
   attackerHpRemaining: number;
   defenderHpRemaining: number;
   combat: {

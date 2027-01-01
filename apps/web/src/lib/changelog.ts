@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.82',
+    date: '2027-01-01',
+    title: 'The Fight Stage',
+    summary:
+      'Fights now happen on a large stage in front of the place where you meet your enemies. Your character stands there in the armour you wear, with your own weapon and shield, and opponents in the Arena and in sparring show what they wear. Every hit, miss, block and heal appears right at the figure it belongs to, in camps, ambushes, the Arena, sparring and training. Sparring with friends works again, and the Training Grounds always list their opponents.',
+  },
+  {
     version: '0.81',
     date: '2027-01-01',
     title: 'Cleaner Pictures',

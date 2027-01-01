@@ -1,9 +1,11 @@
 import { prisma } from '@pocketrealm/database';
 import { runTemplateCombat } from '@pocketrealm/game-engine';
+import type { WornGear } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
 import { isBlocked } from './blockService';
 import { mapTemplateCombatLog } from './combatLogMapper';
+import { getWornGear } from './equipmentService';
 import { getFriend } from './friendService';
 import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
@@ -65,6 +67,7 @@ export interface SparResult {
   isDraw: boolean;
   attackerName: string;
   defenderName: string;
+  defenderGear: WornGear;
   attackerHpRemaining: number;
   defenderHpRemaining: number;
   combat: {
@@ -94,9 +97,10 @@ export async function runSpar(
   });
 
   // Build combatants: attacker uses current resources, defender uses max (ghost)
-  const [attackerCombatant, defenderCombatant] = await Promise.all([
+  const [attackerCombatant, defenderCombatant, defenderGear] = await Promise.all([
     buildPvpCombatant(attackerId, attackerName, true),
     buildPvpCombatant(defenderId, defender.username, false),
+    getWornGear(defenderId),
   ]);
 
   // Capture attacker start resources before combat resolves
@@ -121,6 +125,7 @@ export async function runSpar(
     isDraw,
     attackerName,
     defenderName: defender.username,
+    defenderGear,
     attackerHpRemaining: result.combatantAHpRemaining,
     defenderHpRemaining: result.combatantBHpRemaining,
     combat: {

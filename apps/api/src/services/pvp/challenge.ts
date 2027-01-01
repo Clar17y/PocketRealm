@@ -11,6 +11,7 @@ import {
 import { AppError } from '../../middleware/errorHandler';
 import { lockPlayers } from '../../utils/rowLocks';
 import { normalizePlayerAttributes } from '../attributesService';
+import { getWornGear } from '../equipmentService';
 import { getGameNumbers } from '../gameNumbersService';
 import { getHpState } from '../hpService';
 import { setAllResources } from '../resourceService';
@@ -117,11 +118,12 @@ export async function challenge(
   const numbers = await getGameNumbers();
   const turnCost = numbers[isRevenge ? 'PVP_CONSTANTS.REVENGE_TURN_COST' : 'PVP_CONSTANTS.CHALLENGE_TURN_COST'];
 
-  const [attackerCombatant, defenderCombatant, attackStyle, defenderStyle] = await Promise.all([
+  const [attackerCombatant, defenderCombatant, attackStyle, defenderStyle, defenderGear] = await Promise.all([
     buildPvpCombatant(attackerId, attackerUsername, true),
     buildPvpCombatant(targetId, target.username, false),
     getAttackStyle(attackerId),
     getAttackStyle(targetId),
+    getWornGear(targetId),
   ]);
 
   const attackerMaxHp = attackerCombatant.stats.maxHp;
@@ -270,6 +272,7 @@ export async function challenge(
     defenderRatingChange: match.defenderRatingChange,
     attackerStyle: attackStyle,
     defenderStyle,
+    defenderGear,
     combat: { ...combatResult, log: mapTemplateCombatLog(combatResult.log) },
     attackerStartHp: attackerCombatant.stats.hp,
     attackerStartStamina: attackerCombatant.stamina,

@@ -195,6 +195,8 @@ export interface ExpeditionMemberData {
 // --- Round Log (detailed action-level breakdown) ---
 
 export interface SplashCascadeAttempt {
+  /** Missing in the logs of fights before January 2027. */
+  targetMobId?: string;
   targetMobName: string;
   hitChance: number;
   hitRollValue: number;

@@ -47,7 +47,7 @@ export function ZoneBackground({ imageSrc }: ZoneBackgroundProps) {
 
   return (
     <div
-      className="fixed inset-0 pointer-events-none"
+      className="page-picture fixed inset-0 pointer-events-none"
       style={{ zIndex: 1 }}
       aria-hidden="true"
     >
