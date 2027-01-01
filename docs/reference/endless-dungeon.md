@@ -169,6 +169,8 @@ All under `/api/v1/dungeon`. Everything but `GET /` needs a season that is still
   monster in `mobStates`, the fallen ones too.
 - `mobs` and `initialMobs` have the form of `initialMobs` in `auto-resolve`.
 - `nextAction` is what the template does next. `intendedActionId` differs from `actionId` if the player is too tired for it.
+- `potions` counts those in the backpack by kind, as in `{ "hp": 2 }`.
+- Each entry of `loot` and `found` has the `name` and the `itemType` of its template.
 
 | Status | Code | When |
 | --- | --- | --- |

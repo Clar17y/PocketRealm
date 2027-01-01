@@ -4,11 +4,10 @@ import { getDungeonLootDifficulty, getDungeonLootRarity, rollDungeonLootCount } 
 import { pickWeighted } from '../../utils/pickWeighted';
 import { getChestDropEntriesTx } from '../chestService';
 import { grantDropsTx, rollDrop, type DropGrantResult } from '../dropRollingService';
-import { enrichLootWithNames } from '../lootService';
 import { storePendingLoot } from '../pendingLootService';
 
 /** Loot as a run keeps it until it ends */
-export type DungeonLoot = Omit<DungeonLootItem, 'name'>[];
+export type DungeonLoot = Pick<DungeonLootItem, 'itemTemplateId' | 'quantity'>[];
 
 export function addDungeonLoot(loot: DungeonLoot, more: DungeonLoot): DungeonLoot {
   const quantities = new Map(loot.map(({ itemTemplateId, quantity }) => [itemTemplateId, quantity]));
@@ -41,13 +40,16 @@ export async function rollDungeonFinds({ floor, level, roles, bonuses, byHand, s
   return addDungeonLoot([], finds.filter((find) => find !== null));
 }
 
-export async function nameDungeonLoot(loot: DungeonLoot): Promise<DungeonLootItem[]> {
-  const named = await enrichLootWithNames(loot);
-  return named.map(({ itemTemplateId, itemName, quantity }) => ({
-    itemTemplateId,
-    name: itemName ?? itemTemplateId,
-    quantity,
-  }));
+export async function describeDungeonLoot(loot: DungeonLoot): Promise<DungeonLootItem[]> {
+  const templates = await prisma.itemTemplate.findMany({
+    where: { id: { in: loot.map(({ itemTemplateId }) => itemTemplateId) } },
+    select: { id: true, name: true, itemType: true },
+  });
+  const templateById = new Map(templates.map(({ id, ...itemTemplate }) => [id, itemTemplate]));
+  return loot.flatMap(({ itemTemplateId, quantity }) => {
+    const itemTemplate = templateById.get(itemTemplateId);
+    return itemTemplate ? [{ itemTemplateId, ...itemTemplate, quantity }] : [];
+  });
 }
 
 /** Puts loot into the backpack. What has no room there is in the overflow. */
@@ -76,7 +78,7 @@ export async function describeDungeonPayout(
   overflow: DropGrantResult['overflow'],
 ): Promise<DungeonPayout> {
   return {
-    loot: await nameDungeonLoot(loot),
+    loot: await describeDungeonLoot(loot),
     pendingLootSessionId: overflow.length > 0 ? await storePendingLoot(playerId, overflow) : null,
   };
 }

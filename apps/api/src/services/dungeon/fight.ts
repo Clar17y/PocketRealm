@@ -34,9 +34,9 @@ import type { GrantXpResult } from '../xpService';
 import { getDungeonFloor, loadDungeonMobs } from './floors';
 import {
   addDungeonLoot,
+  describeDungeonLoot,
   describeDungeonPayout,
   grantDungeonLootTx,
-  nameDungeonLoot,
   rollDungeonFinds,
   type DungeonLoot,
 } from './loot';
@@ -196,7 +196,7 @@ async function settleRounds(
     initialMobs,
     rounds,
     byHand,
-    found: await nameDungeonLoot(found),
+    found: await describeDungeonLoot(found),
     payout: granted && await describeDungeonPayout(playerId, kept, granted.overflow),
     xpGrants: cleared
       ? await splitAndGrantXp(

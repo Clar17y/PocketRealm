@@ -110,6 +110,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
   const giveLoot = (quantity: number) => prisma.dungeonRun.update({
     where: { playerId }, data: { loot: [{ itemTemplateId, quantity }] },
   });
+  const claws = (quantity: number) => [{ itemTemplateId, name: 'Mole Claw', itemType: 'material', quantity }];
 
   describe('floors', () => {
     it('are the same for everybody, even for two who get there at the same moment', async () => {
@@ -174,8 +175,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       // 3 monsters × 0.4, times 1.5 for the template: one find, and four out of five times a second one
       const { found } = await finishDungeonFight(player());
 
-      expect(found).toEqual([{ itemTemplateId, name: 'Mole Claw', quantity: expect.any(Number) }]);
-      expect([4, 8]).toContain(found[0]!.quantity);
+      expect([claws(4), claws(8)]).toContainEqual(found);
     });
 
     it('pays out everything to a player who leaves', async () => {
@@ -185,7 +185,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
 
       const { payout, items } = await leaveDungeon(playerId);
 
-      expect(payout).toEqual({ loot: [{ itemTemplateId, name: 'Mole Claw', quantity: 9 }], pendingLootSessionId: null });
+      expect(payout).toEqual({ loot: claws(9), pendingLootSessionId: null });
       expect(items.newItemIds).toHaveLength(1);
       expect(await countClaws()).toBe(9);
       await expect(leaveDungeon(playerId)).rejects.toMatchObject({ statusCode: 404, code: 'NO_DUNGEON_RUN' });
@@ -212,7 +212,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       const result = await finishDungeonFight(player());
 
       expect(result).toMatchObject({ outcome: 'defeated', run: null, found: [], xpGrants: [] });
-      expect(result.payout?.loot).toEqual([{ itemTemplateId, name: 'Mole Claw', quantity: 5 }]);
+      expect(result.payout?.loot).toEqual(claws(5));
       expect(await countClaws()).toBe(5);
       expect(await prisma.player.findUniqueOrThrow({ where: { id: playerId } })).toMatchObject({ isRecovering: false });
       expect(await getDungeonOverview(playerId, seasonId)).toMatchObject({ run: null, ownRank: null });
@@ -276,6 +276,24 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
 
       const log = await prisma.activityLog.findFirstOrThrow({ where: { playerId, activityType: 'combat' } });
       expect(log.result).toMatchObject({ mode: 'manual', roundsResolved: 3 + rest.rounds.length });
+    });
+
+    it('takes a potion from the backpack in the round that uses it', async () => {
+      const potion = await prisma.itemTemplate.create({
+        data: {
+          name: 'Potion', seasonId, itemType: 'consumable', stackable: true, consumableEffect: { type: 'heal_flat', value: 20 },
+        },
+      });
+      await prisma.item.create({ data: { ownerId: playerId, templateId: potion.id, quantity: 2 } });
+      await prisma.dungeonRun.update({ where: { playerId }, data: { hp: 50 } });
+
+      const { run } = await startDungeonFight(player());
+      const result = await playDungeonRound(player(), { action: 'use_hp_potion' });
+
+      expect(run.fight?.potions).toEqual({ hp: 2 });
+      expect(result.run?.fight?.potions).toEqual({ hp: 1 });
+      expect(result.run?.player.hp).toBeGreaterThan(50);
+      expect(await prisma.item.findFirstOrThrow({ where: { ownerId: playerId } })).toMatchObject({ quantity: 1 });
     });
 
     it('refuses a move that the player has not learned', async () => {

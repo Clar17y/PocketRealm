@@ -1,4 +1,5 @@
 import type { DungeonBonusId } from '../constants/gameConstants';
+import type { CombatPotion } from './combat.types';
 import type { NextTemplateAction } from './combatAction.types';
 import type {
   EncounterMobRole,
@@ -60,6 +61,7 @@ export type DungeonRunState = 'ready' | 'fighting' | 'choosing';
 export interface DungeonLootItem {
   itemTemplateId: string;
   name: string;
+  itemType: string;
   quantity: number;
 }
 
@@ -76,6 +78,8 @@ export interface DungeonFightView {
   /** The player has picked a move or a target, so the floor pays like a room fought by hand. */
   byHand: boolean;
   nextAction: NextTemplateAction;
+  /** Those in the player's backpack, by kind. Kinds that they have none of are missing. */
+  potions: Partial<Record<CombatPotion['potionType'], number>>;
 }
 
 export interface DungeonRunView {

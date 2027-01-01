@@ -1,6 +1,7 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import type {
   DungeonBonusId,
+  DungeonFightView,
   DungeonFloorView,
   DungeonRunState,
   DungeonRunView,
@@ -24,7 +25,7 @@ import { getHpState } from '../hpService';
 import { buildPotionPool } from '../potionService';
 import { getResourceState } from '../resourceService';
 import { getDungeonFloor, loadDungeonMobs } from './floors';
-import { nameDungeonLoot, type DungeonLoot } from './loot';
+import { describeDungeonLoot, type DungeonLoot } from './loot';
 
 /** Every server keeps a fight in a form of its own. So a fight goes on where it began. */
 const THIS_SERVER = 'typescript';
@@ -142,7 +143,7 @@ export async function viewDungeonRun(run: DungeonRun): Promise<DungeonRunView> {
     fight?.maximums ?? getDungeonMaximums(run.playerId),
     viewFloor(run, depth + 1),
     run.state === 'choosing' ? getDungeonFloor(run.week, depth) : null,
-    nameDungeonLoot(run.loot),
+    describeDungeonLoot(run.loot),
   ]);
   const { maxStamina, maxMana } = maximums;
   const maxHp = getDungeonMaxHp(maximums.maxHp, run.bonuses);
@@ -168,8 +169,15 @@ export async function viewDungeonRun(run: DungeonRun): Promise<DungeonRunView> {
       rounds: fight.rounds,
       byHand: fight.byHand,
       nextAction: getNextTemplateAction(fight.participant),
+      potions: countPotions(fight.participant),
     },
   };
+}
+
+function countPotions({ availablePotions }: RaidParticipant): DungeonFightView['potions'] {
+  const counts: DungeonFightView['potions'] = {};
+  for (const { potionType } of availablePotions) counts[potionType] = (counts[potionType] ?? 0) + 1;
+  return counts;
 }
 
 async function viewFloor({ week, level }: DungeonRun, floor: number): Promise<DungeonFloorView> {
