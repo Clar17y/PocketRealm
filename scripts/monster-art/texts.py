@@ -129,6 +129,37 @@ KINDS = {
     },
 }
 
+# Bodies without arms, legs or ears, which the texts above mention
+KINDS['harpy'] = KINDS['humanoid'] | {
+    'attack': 'diving to the left with spread wings and talons stretched forward',
+    'weak': 'clearly smaller and thin, with ruffled feathers, bald spots and drooping wings, in faded colours',
+    'frail': 'wounded: one wing splinted and bandaged, a bandage around the head, standing on one leg',
+    'tough': 'stocky and broad, with riveted iron plates on head, chest and the front edges of the wings, scars, and iron bands around the legs',
+    'gigantic': 'a giant of its kind: a huge heavy feathered body with mighty wings that fill the whole quarter, enormous talons and a small head',
+    'swift': 'slim, shooting to the left with the wings folded back like a falcon, a bright blue streak along the wings',
+    'ferocious': 'screeching with bared teeth, glowing red eyes, red war paint in stripes on face and body, wings and talons raised',
+    'venomous': 'poisoned and poisonous: violet blotches on face and feathers, bright green boils, bright green venom dripping from mouth and talons',
+    'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan signs painted on the body, and a cyan flame held in one raised talon',
+}
+KINDS['legless'] = KINDS['humanoid'] | {
+    'frail': 'wounded: bandages around head and chest, one arm in a sling, leaning on a wooden crutch',
+    'tough': 'stocky and broad, with heavy riveted iron plates on shoulders, arms and chest, scars, and a sturdier weapon with iron bands',
+    'gigantic': 'a giant of its kind: a huge, massive body with thick arms, a small head, and an oversized weapon held in both hands',
+    'swift': 'lean, rushing to the left, stretched far forward, a long light blue scarf streaming behind it, a light blade in each hand',
+    'spectral': f'a ghost: {GHOST}, its lower end dissolves into a few thick curling wisps',
+}
+KINDS['swamp beast'] = KINDS['beast'] | {
+    'weak': 'clearly smaller, starved, with visible ribs, a hanging head, faded colours and sad eyes',
+    'frail': 'wounded: bandages around the body and around one front leg, which it holds up',
+}
+KINDS['tentacles'] = KINDS['bug'] | {
+    'swift': 'stretched long, shooting to the left like a squid, tentacles trailing together, with a bright blue streak',
+    'ferocious': 'mouth wide open, glowing red eyes, all tentacles raised, red war paint in stripes on the tentacles',
+    'venomous': 'poisonous: dark blotches, bright green boils on the body, bright green venom dripping from mouth and tentacles',
+    'ancient': 'very old and mighty: long white bristles like a beard, golden rings around the tentacles, moss and small red mushrooms growing on the body',
+    'spectral': f'a ghost: {GHOST}, the tips of the tentacles dissolve into thick curling wisps',
+}
+
 # name, kind, what the normal figure looks like, texts of its own for single affixes
 MONSTERS = [
     # Wolves
@@ -194,26 +225,11 @@ MONSTERS = [
     ('Bandit Lieutenant', 'humanoid', 'a human officer of the bandits with short dark hair, reinforced dark leather armour with one steel shoulder plate, a longsword, a round shield painted red and a map case at the belt', {}),
     ('Bandit Warlord', 'humanoid', 'the warlord of the bandits in full plate armour repaired with plates of different colours, a closed helmet with two horns, a torn dark red cape and a two-handed war hammer', {}),
     # Harpies
-    ('Harpy', 'humanoid', 'a harpy: wild brown hair, golden eyes, large brown feathered wings instead of arms, the whole body covered in brown feathers with a leather harness full of trinkets, strong yellow bird legs with talons, screeching', {
-        'attack': 'diving to the left with spread wings and talons stretched forward', 'weak': 'clearly smaller and thin, with ruffled feathers, bald spots and drooping wings, in faded colours',
-        'frail': 'wounded: one wing splinted and bandaged, a bandage around the head, standing on one leg',
-        'gigantic': 'a giant of its kind: a huge heavy feathered body with mighty wings that fill the whole quarter, enormous talons and a small head',
-        'swift': 'slim, shooting to the left with the wings folded back like a falcon, a bright blue streak along the wings'}),
-    ('Harpy Scout', 'humanoid', 'a small lean harpy with narrow pointed wings instead of arms, the whole body covered in mottled grey-brown feathers, a short feather crest instead of hair, sharp eyes and thin bird legs with talons', {
-        'attack': 'diving to the left with the wings folded back and talons stretched forward', 'weak': 'clearly smaller and thin, with ruffled feathers, bald spots and drooping wings, in faded colours',
-        'frail': 'wounded: one wing splinted and bandaged, a bandage around the head, standing on one leg',
-        'gigantic': 'a giant of its kind: a huge heavy feathered body with mighty wings that fill the whole quarter, enormous talons and a small head',
-        'swift': 'slim as an arrow, shooting to the left with the wings folded back like a falcon, a bright blue streak along the wings'}),
-    ('Harpy Windcaller', 'humanoid', 'a large harpy with pale blue and grey wings instead of arms, a wavy pattern on the feathers, the whole body covered in long feathers like a gown, blue face paint, and small white whirlwinds around her talons', {
-        'attack': 'beating both wings to the left and sending a white whirlwind forward', 'weak': 'clearly smaller and thin, with ruffled feathers, bald spots and drooping wings, in faded colours',
-        'frail': 'wounded: one wing splinted and bandaged, a bandage around the head, standing on one leg',
-        'gigantic': 'a giant of its kind: a huge heavy feathered body with mighty wings that fill the whole quarter, enormous talons and a small head',
-        'swift': 'slim, shooting to the left with the wings folded back like a falcon, a bright blue streak along the wings'}),
-    ('Harpy Matriarch', 'humanoid', 'the queen of the harpies, very large, with deep grey wings with silver streaks instead of arms, half open like a cloak, the whole body covered in feathers, a golden collar, a crown of tall feathers, cold yellow eyes and huge talons', {
-        'attack': 'diving to the left with spread wings and talons stretched forward', 'weak': 'clearly smaller and thin, with ruffled feathers, bald spots and drooping wings, in faded colours',
-        'frail': 'wounded: one wing splinted and bandaged, a bandage around the head, standing on one leg',
-        'gigantic': 'a giant of its kind: a huge heavy feathered body with mighty wings that fill the whole quarter, enormous talons and a small head',
-        'swift': 'slim, shooting to the left with the wings folded back like a falcon, a bright blue streak along the wings'}),
+    ('Harpy', 'harpy', 'a harpy: wild brown hair, golden eyes, large brown feathered wings instead of arms, the whole body covered in brown feathers with a leather harness full of trinkets, strong yellow bird legs with talons, screeching', {}),
+    ('Harpy Scout', 'harpy', 'a small lean harpy with narrow pointed wings instead of arms, the whole body covered in mottled grey-brown feathers, a short feather crest instead of hair, sharp eyes and thin bird legs with talons', {}),
+    ('Harpy Windcaller', 'harpy', 'a large harpy with pale blue and grey wings instead of arms, a wavy pattern on the feathers, the whole body covered in long feathers like a gown, blue face paint, and small white whirlwinds around her talons', {
+        'attack': 'beating both wings to the left and sending a white whirlwind forward'}),
+    ('Harpy Matriarch', 'harpy', 'the queen of the harpies, very large, with deep grey wings with silver streaks instead of arms, half open like a cloak, the whole body covered in feathers, a golden collar, a crown of tall feathers, cold yellow eyes and huge talons', {}),
     # Crawlers
     ('Cave Lurker', 'bug', 'a flat creature with many legs like a giant centipede and cricket, its grey-brown shell looks like the stone of the cave, with very long feelers and pale eyes, creeping low', {}),
     ('Rock Crawler', 'bug', 'an armoured creature as big as a dog, like a mixture of woodlouse and crab, with overlapping dark slate-grey plates like stone, strong jaws and hooked claws', {}),
@@ -223,7 +239,10 @@ MONSTERS = [
     # Elementals
     ('Crystal Wisp', 'spirit', 'a floating ball of cold blue-white light with a small pointed crystal as its core, two bright slanted eyes, and a few short solid light threads below', {}),
     ('Shard Elemental', 'golem', 'a floating being of separate violet and light blue crystal shards that form a body with two heavy arms around a bright white core', {
-        'frail': 'damaged: many shards broken and missing, the rest tied together with strips of white bandage, hanging low'}),
+        'frail': 'damaged: many shards broken and missing, the rest tied together with strips of white bandage, hanging low',
+        'tough': 'twice as thick, with riveted iron bands around arms and chest and plates like shields on the forearms',
+        'swift': 'slim, shooting to the left, with glowing bright blue lines along the arms',
+        'spectral': f'a ghost: {GHOST}, the lowest shards dissolve into a few thick curling wisps'}),
     ('Storm Crystal', 'golem', 'a jagged formation of dark blue and violet crystal spikes that walks on two legs, with an angular body and yellow-white lightning between the spikes', {}),
     ('Crystal Titan', 'golem', 'a towering titan of interlocking crystal plates in turquoise, blue and violet, shoulders like the towers of a cathedral, and a bright white core in its chest', {}),
     # Fae
@@ -247,6 +266,7 @@ MONSTERS = [
     ('Golem Overlord', 'golem', 'the largest of all golems: a walking fortress of black ore and violet crystal, with spires like a crown on head and back, and a white-hot core in its cracked chest', {}),
     # Treants
     ('Twig Blight', 'plant', 'a knee-high tangle of dead branches, dry leaves and pale roots that stands on thin root legs like a crouching animal, without a face', {
+        'gigantic': 'a giant of its kind: a tangle as broad as a tower that fills the whole quarter, on huge root legs',
         'ferocious': 'reared up like a spider with all sharp twigs pointing to the left, glowing red cracks in the wood, red sap in stripes like war paint'}),
     ('Bark Golem', 'plant', 'a stocky figure of thick ridged oak bark in warm brown, with heavy fists and two knots of glowing amber resin as eyes', {}),
     ('Dark Treant', 'plant', 'a walking dead tree with bark black as charcoal and grey edges, bare branches like claws, and a long split in its trunk that glows orange-red inside', {}),
@@ -260,17 +280,17 @@ MONSTERS = [
     ('Dryad', 'humanoid', 'a dryad: a tall slender figure of living wood with a face of pale bark, amber eyes, long hair of green leaves, a long dress of leaves and woven vines, and a vine whip in her hand', {}),
     ('Ancient Spirit', 'spirit', 'a towering spirit of golden light in the shape of a human, with antlers of light, bright empty eyes and a long robe that ends in broad golden ribbons', {}),
     # Swamp beasts
-    ('Bog Toad', 'beast', 'a toad as big as a dog with warty, mottled grey-green skin, bulging amber eyes, mud on its back and a wide open mouth with a long pink tongue', {}),
-    ('Marsh Crawler', 'beast', 'a low, broad swamp lizard with overlapping dark mud-brown and green plates, a flat blunt head with the eyes on top, short strong legs and a thick tail', {}),
-    ('Swamp Hydra', 'beast', 'a hydra with three snake heads on thick necks, dark green and black scales, a pale yellow belly, and a heavy body on four short legs, every head looks in another direction', {}),
-    ('Ancient Crocodile', 'beast', 'a gigantic old crocodile with a dark green-brown hide crusted with mud, algae and stones, jaws wide open with broken teeth and small yellow eyes', {}),
+    ('Bog Toad', 'swamp beast', 'a toad as big as a dog with warty, mottled grey-green skin, bulging amber eyes, mud on its back and a wide open mouth with a long pink tongue', {}),
+    ('Marsh Crawler', 'swamp beast', 'a low, broad swamp lizard with overlapping dark mud-brown and green plates, a flat blunt head with the eyes on top, short strong legs and a thick tail', {}),
+    ('Swamp Hydra', 'swamp beast', 'a hydra with three snake heads on thick necks, dark green and black scales, a pale yellow belly, and a heavy body on four short legs, every head looks in another direction', {}),
+    ('Ancient Crocodile', 'swamp beast', 'a gigantic old crocodile with a dark green-brown hide crusted with mud, algae and stones, jaws wide open with broken teeth and small yellow eyes', {}),
     # Undead
     ('Zombie', 'humanoid', 'a waterlogged zombie with swollen grey-green skin, torn brown rags, water plants hanging from its shoulders, dull white eyes and both arms stretched out', {}),
-    ('Wraith', 'humanoid', 'a floating wraith: a ragged black and dark grey hooded robe without legs, two cold white eyes in the dark hood, and long thin pale hands', {}),
+    ('Wraith', 'legless', 'a floating wraith: a ragged black and dark grey hooded robe without legs, two cold white eyes in the dark hood, and long thin pale hands', {}),
     ('Death Knight', 'humanoid', 'a death knight in full plate armour, blackened and corroded, with a closed visor behind which a cold green light glows, a torn dark cape and a greatsword with a glowing green edge', {}),
     ('Drowned Sailor', 'humanoid', 'a drowned sailor with blue-grey swollen skin in a torn navy blue jacket with a rope belt, seaweed and barnacles on him, and a rusty cutlass', {}),
     ('Skeletal Knight', 'humanoid', 'a clean white skeleton in complete dark steel armour with an open helmet and a faded red plume, a tall shield with a simple crest and a straight sword, standing like a soldier', {}),
-    ('Spectral Captain', 'humanoid', 'the ghost of a sea captain in glowing teal: a long uniform coat with a high collar, a three-cornered hat, a drawn sabre, legs that fade into mist', {
+    ('Spectral Captain', 'legless', 'the ghost of a sea captain in glowing teal: a long uniform coat with a high collar, a three-cornered hat, a drawn sabre, legs that fade into mist', {
         'spectral': f'almost faded away: {GHOST}, only hat, coat, sabre and eyes are still clear, everything below is thick curling wisps'}),
     ('Lich', 'humanoid', 'a lich: a skeleton mage in an ancient violet robe with golden edges, a tall golden crown, green flames in the eye sockets, a staff with a green crystal and a floating open book', {}),
     # Witches
@@ -281,10 +301,10 @@ MONSTERS = [
     # Serpents
     ('Marsh Viper', 'serpent', 'a short thick viper with a triangular head and mottled brown and green scales, coiled, head raised, showing its fangs', {}),
     ('Sea Snake', 'serpent', 'a sleek sea snake with bands of dark grey and blue-green, a narrow head, a tail like a flat fin, raised in the shape of an S', {}),
-    ('Naga Warrior', 'humanoid', 'a naga warrior: a human upper body in bronze scale armour with cold yellow snake eyes, a strong shining green snake tail instead of legs, with a trident and a small round shield', {
+    ('Naga Warrior', 'legless', 'a naga warrior: a human upper body in bronze scale armour with cold yellow snake eyes, a strong shining green snake tail instead of legs, with a trident and a small round shield', {
         'swift': 'lean, shooting to the left on its stretched snake tail, a long light blue scarf streaming behind it, a light blade in each hand',
         'spectral': f'a ghost: {GHOST}, the snake tail dissolves into thick curling wisps'}),
-    ('Naga Queen', 'humanoid', 'the queen of the naga: sapphire blue scales with golden edges all over the body like armour, a golden crown and a wide golden collar, a very long coiled snake tail instead of legs, and a golden sceptre with a white pearl', {
+    ('Naga Queen', 'legless', 'the queen of the naga: sapphire blue scales with golden edges all over the body like armour, a golden crown and a wide golden collar, a very long coiled snake tail instead of legs, and a golden sceptre with a white pearl', {
         'swift': 'lean, shooting to the left on her stretched snake tail, a long light blue scarf streaming behind her, a light golden blade in each hand',
         'spectral': f'a ghost: {GHOST}, the snake tail dissolves into thick curling wisps'}),
     # Abominations
@@ -294,15 +314,14 @@ MONSTERS = [
         'swift': 'the slime shoots to the left like an arrow, flat and long, with a bright blue streak on top', 'ferocious': 'the slime has formed a wide open mouth with big teeth of bone, red streaks run through it, the skull has red glowing eyes',
         'venomous': 'violet slime with many bright green bubbles', 'shaman': 'the slime wears a horned skull with feathers on top, glowing cyan signs swim inside, two small cyan flames float beside it',
         'ancient': 'dark green old slime with moss, small red mushrooms, a golden crown and golden coins inside', 'spectral': f'a ghost slime: {GHOST}, the skull inside is white, thick curling wisps on the right side'}),
-    ('Tentacle Horror', 'bug', 'a knot of dark blue tentacles with pale tips and light blue undersides around one large glowing orange eye', {
+    ('Tentacle Horror', 'tentacles', 'a knot of dark blue tentacles with pale tips and light blue undersides around one large glowing orange eye', {
         'attack': 'all tentacles strike to the left at once', 'weak': 'clearly smaller, with few thin limp tentacles, half closed eye, in faded colours', 'frail': 'wounded: several tentacles cut short and bandaged, a bandage across the eye',
         'tough': 'with riveted iron rings around all tentacles and an iron plate around the eye', 'gigantic': 'a giant of its kind: tentacles as thick as tree trunks fill the whole quarter, with a small eye',
-        'swift': 'stretched long, shooting to the left like a squid, tentacles trailing together, with a bright blue streak', 'ferocious': 'all tentacles raised, a wide mouth full of teeth below the red glowing eye, red war paint in stripes on the tentacles'}),
+        'ferocious': 'all tentacles raised, a wide mouth full of teeth below the red glowing eye, red war paint in stripes on the tentacles'}),
     ('Flesh Golem', 'golem', 'a hunched giant sewn together from parts that do not match, with coarse black stitches, patches of pale, pinkish and grey-green skin, iron bolts in the neck, and one arm much larger than the other, in torn trousers; no blood', {}),
-    ('Eldritch Abomination', 'bug', 'a round violet body with many yellow eyes of different sizes, a huge mouth with pale teeth, and curled violet tentacles with pale undersides', {
+    ('Eldritch Abomination', 'tentacles', 'a round violet body with many yellow eyes of different sizes, a huge mouth with pale teeth, and curled violet tentacles with pale undersides', {
         'attack': 'lunging to the left with the mouth wide open', 'weak': 'clearly smaller and shrivelled, with half closed eyes, limp thin tentacles and faded colours', 'frail': 'wounded: bandages across some of the eyes and around several tentacles',
-        'tough': 'with riveted iron plates over the top of the body and iron rings around the tentacles', 'gigantic': 'a giant of its kind: a bloated body that fills the whole quarter, with dozens of small eyes and short thick tentacles',
-        'swift': 'stretched long, shooting to the left like a squid, tentacles trailing together, with a bright blue streak'}),
+        'tough': 'with riveted iron plates over the top of the body and iron rings around the tentacles', 'gigantic': 'a giant of its kind: a bloated body that fills the whole quarter, with dozens of small eyes and short thick tentacles'}),
 ]
 
 # Drawn on 2027-01-01 as samples, in the same way
@@ -318,7 +337,8 @@ RELATIVES = {'goblin': ('goblin-4a:0', 'an ordinary goblin, a relative with the 
              'wolf': ('young_wolf-4a:0', 'a young wolf, a relative')}
 WOLVES = ['Forest Wolf', 'Alpha Wolf', 'Coyote', 'Plains Wolf', 'Warg', 'Pack Alpha']
 # Style pictures, the better match first: MAN is raw2/bandit_grunt:0, WOLF is raw/dire-wolf-1:2, SPORE is raw2/fungal_spore:1
-STYLES = {'humanoid': ('MAN', 'WOLF'), 'golem': ('MAN', 'SPORE'), 'plant': ('SPORE', 'MAN'), 'spirit': ('SPORE', 'MAN')}
+STYLES = {'humanoid': ('MAN', 'WOLF'), 'harpy': ('MAN', 'WOLF'), 'legless': ('MAN', 'WOLF'),
+          'golem': ('MAN', 'SPORE'), 'plant': ('SPORE', 'MAN'), 'spirit': ('SPORE', 'MAN')}
 
 # Larger side of the ordinary figure in art pixels: common monsters are smaller than elites and leaders
 ELITES = ['Venomous Spider', 'Giant Rat', 'Tusked Boar', 'Giant Cave Spider', 'Bandit Enforcer', 'Vampire Bat', 'Goblin Warrior', 'Dire Wolf',
