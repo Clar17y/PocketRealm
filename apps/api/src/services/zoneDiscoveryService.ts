@@ -148,31 +148,43 @@ export async function ensureStarterEncounterAndNodes(
   });
   if (existingSite) return;
 
+  // A single Field Mouse, so that this site stays safe even if other starter mobs are retuned later.
+  await createStarterSite(db, playerId, wildZoneId, ['Field Mouse']);
+}
+
+/**
+ * Creates a small site of the zone's most common family, with these mobs in one room.
+ * Does nothing in a zone that lacks one of them.
+ */
+export async function createStarterSite(
+  db: Prisma.TransactionClient | typeof prisma,
+  playerId: string,
+  zoneId: string,
+  mobNames: readonly string[],
+): Promise<void> {
   const zoneMobFamily = await db.zoneMobFamily.findFirst({
-    where: { zoneId: wildZoneId },
+    where: { zoneId },
     orderBy: { discoveryWeight: 'desc' },
     select: { mobFamilyId: true, mobFamily: { select: { name: true, siteNounSmall: true } } },
   });
   if (!zoneMobFamily) return;
 
-  // Use a single Field Mouse specifically for tutorial seeding so the first
-  // guaranteed encounter site stays safe even if other starter mobs are retuned later.
-  const fieldMouse = await db.mobTemplate.findFirst({
-    where: { zoneId: wildZoneId, name: 'Field Mouse' },
-    select: { id: true },
-  });
-  if (!fieldMouse) return;
-
-  const mobs: EncounterSiteMob[] = [
-    { slot: 0, mobTemplateId: fieldMouse.id, role: 'trash', prefix: null, status: 'alive', room: 1 },
-  ];
+  const mobs: EncounterSiteMob[] = [];
+  for (const [slot, name] of mobNames.entries()) {
+    const template = await db.mobTemplate.findFirst({
+      where: { zoneId, name },
+      select: { id: true },
+    });
+    if (!template) return;
+    mobs.push({ slot, mobTemplateId: template.id, role: 'trash', prefix: null, status: 'alive', room: 1 });
+  }
 
   const siteName = `Small ${zoneMobFamily.mobFamily.name} ${zoneMobFamily.mobFamily.siteNounSmall}`;
 
   await db.encounterSite.create({
     data: {
       playerId,
-      zoneId: wildZoneId,
+      zoneId,
       mobFamilyId: zoneMobFamily.mobFamilyId,
       name: siteName,
       size: 'small',

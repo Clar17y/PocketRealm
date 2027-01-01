@@ -44,7 +44,6 @@ vi.mock('@/lib/rarity', () => ({
 
 function createOptions() {
   return {
-    tutorialStep: 0,
     activeZoneIdRef: { current: 'zone-forest' },
     playerCreatedAtRef: { current: null },
     hasLoadedOnceRef: { current: false },

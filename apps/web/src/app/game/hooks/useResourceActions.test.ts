@@ -66,7 +66,6 @@ function buildHook({
     manaState,
     turns,
     quickRestHealPercent: 100,
-    tutorialStep: 0,
     runAction: async (_name, fn) => { await fn(); },
     pushLog,
     setTurns,
@@ -74,7 +73,6 @@ function buildHook({
     setCharacterProgression: vi.fn(),
     setHpState: vi.fn(),
     stateSetters: stateSetters as never,
-    advanceTutorial: vi.fn(),
   }));
 
   return {
