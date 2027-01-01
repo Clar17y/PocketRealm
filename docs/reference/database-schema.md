@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1811 lines, 98 models, 121 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1811 lines, 98 models, 122 migration directories).
 
 To refresh these counts:
 

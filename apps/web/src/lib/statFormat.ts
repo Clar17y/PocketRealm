@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Backpack, Crosshair, Heart, Shield, Sparkles, Sword, Target, Zap } from 'lucide-react';
+import { Backpack, Crosshair, Heart, Shield, Sparkles, Sword, Swords, Target, Zap } from 'lucide-react';
 import { formatNumber } from './format';
 
 export interface StatDisplayMeta {
@@ -12,6 +12,7 @@ export interface StatDisplayMeta {
 }
 
 const META: Record<string, StatDisplayMeta> = {
+  power:       { icon: Swords,    cssClass: 'text-[var(--rpg-red)]',         cssVar: 'var(--rpg-red)',         label: 'Power' },
   attack:      { icon: Sword,     cssClass: 'text-[var(--rpg-red)]',         cssVar: 'var(--rpg-red)',         label: 'Attack' },
   armor:       { icon: Shield,    cssClass: 'text-[var(--rpg-blue-light)]',  cssVar: 'var(--rpg-blue-light)',  label: 'Armor' },
   magicDefence:{ icon: Sparkles,  cssClass: 'text-[var(--rpg-purple)]',      cssVar: 'var(--rpg-purple)',      label: 'Magic Def' },
@@ -43,7 +44,7 @@ export function statDisplayMeta(stat: string): StatDisplayMeta {
 export const PERCENT_STATS = new Set(['critChance', 'critDamage']);
 
 export const STAT_ORDER = [
-  'attack', 'armor', 'magicDefence', 'health', 'dodge',
+  'power', 'attack', 'armor', 'magicDefence', 'health', 'dodge',
   'accuracy', 'magicPower', 'rangedPower', 'luck', 'evasion', 'critChance', 'critDamage',
 ];
 
@@ -71,6 +72,12 @@ export function formatSignedStatValue(stat: string, value: number): string {
   return formatted;
 }
 
+/** What a bonus can add, such as "+3" or "+2% to 4%" */
+export function formatStatRange(stat: string, { min, max }: { min: number; max: number }): string {
+  const smallest = formatSignedStatValue(stat, min);
+  return min === max ? smallest : `${smallest} to ${formatStatValue(stat, max)}`;
+}
+
 export function signedClass(value: number, positiveClass: string): string {
   if (value < 0) return 'text-[var(--rpg-red)]';
   return positiveClass;
@@ -80,8 +87,15 @@ export function numStat(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** Gear for every fighting style has the same Attack, Ranged Power and Magic Power. Players see that as one stat, "Power". */
+function mergePower(stats: Record<string, unknown>): Record<string, unknown> {
+  const { attack, rangedPower, magicPower, ...others } = stats;
+  return attack === rangedPower && attack === magicPower ? { power: attack, ...others } : stats;
+}
+
+/** The stats to show, in their order and without the ones that are 0 */
 export function statEntries(stats: object | null | undefined): Array<[string, number]> {
-  return Object.entries(stats ?? {})
+  return Object.entries(mergePower({ ...stats }))
     .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] !== 0)
     .sort((a, b) => {
       const aOrder = STAT_ORDER.indexOf(a[0]);

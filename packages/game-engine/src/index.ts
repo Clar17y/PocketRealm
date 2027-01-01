@@ -44,6 +44,7 @@ export * from './gathering/gatheringCrit';
 export * from './crafting/craftingCrit';
 
 // Items
+export * from './items/bonusStats';
 export * from './items/itemRarity';
 
 // Resources

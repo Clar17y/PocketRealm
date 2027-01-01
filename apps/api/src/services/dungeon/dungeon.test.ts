@@ -298,7 +298,8 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
     });
 
     it('announces strong attacks, which the template can react to', async () => {
-      const condition = { conditionType: 'physical_announced', threshold: 1 } as const;
+      // Whatever the damage: one point can be less than one percent of the HP.
+      const condition = { conditionType: 'physical_announced', threshold: 0 } as const;
       await prisma.combatTemplate.create({
         data: {
           playerId, name: 'Careful', isActive: true,

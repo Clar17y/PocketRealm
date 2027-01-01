@@ -62,6 +62,7 @@ const itemNameOverrides: Record<string, string> = {
   'arcanist_wraps': 'cursed_gloves',
   'arcanist_trousers': 'cursed_pants',
   'arcanist_slippers': 'cursed_slippers',
+  'goblin_hoarders_crown': 'goblin_kings_crown',
 };
 
 export function itemImageSrc(itemName: string, itemType: string): string {

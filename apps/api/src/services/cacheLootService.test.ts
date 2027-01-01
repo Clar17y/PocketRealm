@@ -162,7 +162,7 @@ describe('grantCacheLootTx', () => {
 
   describe('soulbound gear', () => {
     // A belt can roll inventory slots, gear without a slot can't. So the bonus shows that the slot counts.
-    const belt = { itemType: 'armor', slot: 'belt', baseStats: { armor: 4 } } as const;
+    const belt = { itemType: 'armor', slot: 'belt', weightClass: 'heavy', requiredLevel: 12, baseStats: { armor: 4 } };
 
     beforeEach(() => {
       mockTxAny.item.findMany = vi.fn().mockResolvedValue([]);
@@ -179,7 +179,7 @@ describe('grantCacheLootTx', () => {
 
       const result = await grantCacheLootTx(mockTx, { ...params, availableSlots: 1 });
 
-      const bonusStats = rollBonusStatsForRarity({ ...belt, rarity: 'legendary' });
+      const bonusStats = rollBonusStatsForRarity(belt, 'legendary');
       expect(bonusStats).toHaveProperty('inventorySlots');
       expect(mockTxAny.item.create.mock.calls[0][0].data).toMatchObject({ rarity: 'legendary', bonusStats });
       expect(result).toMatchObject({ newItemIds: ['new-belt'], slotsConsumed: 1 });
@@ -193,7 +193,7 @@ describe('grantCacheLootTx', () => {
 
       const result = await grantCacheLootTx(mockTx, { ...params, availableSlots: 0 });
 
-      const bonusStats = rollBonusStatsForRarity({ ...belt, rarity: 'legendary' });
+      const bonusStats = rollBonusStatsForRarity(belt, 'legendary');
       expect(result.overflow).toEqual([expect.objectContaining({ rarity: 'legendary', bonusStats })]);
       expect(mockTx.item.create).not.toHaveBeenCalled();
     });

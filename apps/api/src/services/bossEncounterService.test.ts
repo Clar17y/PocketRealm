@@ -17,7 +17,7 @@ vi.mock('./equipmentService.js', () => ({
   getEquipmentStats: vi.fn().mockResolvedValue({
     attack: 10, rangedPower: 0, magicPower: 0, armor: 10,
     magicDefence: 5, health: 50, dodge: 5, accuracy: 5,
-    critChance: 0.05, critDamage: 1.5, speed: 5,
+    luck: 0, critChance: 0.05, critDamage: 1.5, speed: 5,
   }),
 }));
 vi.mock('./attributesService.js', () => ({

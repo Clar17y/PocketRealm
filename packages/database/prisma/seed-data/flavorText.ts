@@ -404,7 +404,7 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
   'Dark Iron Amulet':
     'A pendant of dark iron set on a leather cord, cold against the chest and faintly humming. The health and luck bonuses are significant for something so small. Kessa shaped it reluctantly, because she maintains that dark iron should be used for armour, not accessories. The ore disagreed.',
   'Dark Iron Charm':
-    'A dark iron disc that absorbs light and radiates a chill that prickles the skin. The luck, dodge, and critical chance bonuses are notable for a charm, and the metal seems to pulse faintly in combat. Vesper says the pulse is thermic reaction. The timing suggests otherwise.',
+    'A dark iron disc that absorbs light and radiates a chill that prickles the skin. The luck and dodge bonuses are notable for a charm, and the metal seems to pulse faintly in combat. Vesper says the pulse is thermic reaction. The timing suggests otherwise.',
   'Mithril Necklace':
     'A delicate chain of mithril links so fine they look like liquid silver. Kessa forged each link individually, and the health and luck bonuses reflect the precision of the work rather than any enchantment. It catches light beautifully, which Kessa considers irrelevant and everyone else considers the point.',
   'Mithril Talisman':
@@ -412,11 +412,11 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
   'Ancient Amulet':
     'A pendant carved from Sunken Ruins ore, warm to the touch and inscribed with symbols that predate every known language in the Pocketrealm. The health, luck, and accuracy bonuses are extraordinary. Aldric Voss has examined three of these and catalogued each inscription differently, because no two are alike.',
   'Ancient Charm':
-    'A disc of ancient ore, smooth and warm and humming with a resonance that makes other jewellery vibrate sympathetically. The luck, dodge, and critical bonuses are the highest available. Vesper held one for thirty seconds and set it down carefully, saying only, "It is paying attention." She did not say to what.',
+    'A disc of ancient ore, smooth and warm and humming with a resonance that makes other jewellery vibrate sympathetically. The dodge bonus is the highest of any charm, with luck and critical damage to match. Vesper held one for thirty seconds and set it down carefully, saying only, "It is paying attention." She did not say to what.',
 
   // ── Soulbound Advanced Gear ────────────────────────────────────────────────────
   'Wolf Fang Necklace':
-    'A Deep Forest wolf fang set in iron and hung on a leather cord. It rests against the collarbone like a promise, and the faint attack and crit bonuses come from wearing the kind of trophy that makes you feel dangerous. Which, at this point, you are.',
+    'A Deep Forest wolf fang set in iron and hung on a leather cord. It rests against the collarbone like a promise, and the faint power and crit bonuses come from wearing the kind of trophy that makes you feel dangerous. Which, at this point, you are.',
   "Bandit's Lucky Ring":
     'Taken from a Deep Forest bandit who insisted it was lucky, right up until it was not. The luck and dodge bonuses are real, and the ring fits perfectly regardless of hand size, which Vesper says is a minor enchantment and the bandit said was destiny.',
   'Ironbark Gloves':
@@ -424,9 +424,9 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
   'Bat Wing Boots':
     'Boots lined with bat wing membrane, impossibly light and eerily quiet. The dodge bonus is significant, born from wearing something that makes every step feel like a suggestion rather than a commitment.',
   'Goblin Trinket Charm':
-    'A crude charm assembled from bits of shiny metal, coloured glass, and string, taken from a goblin who valued it more than anything. The luck and health bonuses are modest. The charm itself is ugly. It works anyway.',
+    'A crude charm assembled from bits of shiny metal, coloured glass, and string, taken from a goblin who valued it more than anything. The luck and health bonuses are better than they have any right to be. The charm itself is ugly. It works anyway.',
   'Sprite Dust Ring':
-    'A ring coated in sprite dust that has bonded permanently to the metal, giving it a faint golden glow. The magic power and luck bonuses are notable for a ring, and the dust never rubs off no matter how vigorously you try. Vesper says it is chemically married to the band.',
+    'A ring coated in sprite dust that has bonded permanently to the metal, giving it a faint golden glow. The dodge and luck bonuses are notable for a ring, and the dust never rubs off no matter how vigorously you try. Vesper says it is chemically married to the band.',
   'Fae Crown':
     'A circlet of living vine shaped by the fae of the Ancient Grove, worn as a charm rather than on the head. The magic defence and dodge bonuses come from the vine itself, which is still growing, imperceptibly slowly, and adjusting its shape to fit the wearer.',
   'Heartwood Shield':
@@ -434,51 +434,53 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
   'Crystal Core Belt':
     'A belt reinforced with a crystal core from the Deep Mines, heavy and stable and faintly luminous. The armour and health bonuses anchor the wearer, and the crystal pulses in time with the heartbeat, which is either reassuring or deeply personal depending on your perspective.',
   'Chitin Gauntlets':
-    'Gauntlets plated with crawler chitin, layered for impact resistance and shaped for a closed fist. The attack and armour bonuses reflect the dual nature of chitin: hard enough to protect, sharp enough to harm. Kessa considers these proof that insects have better armour than most smiths.',
+    'Gauntlets plated with crawler chitin, layered for impact resistance and cut to leave the fingers free for a bowstring. The ranged power and armour bonuses reflect the dual nature of chitin: hard enough to protect, smooth enough to loose an arrow cleanly. Kessa considers these proof that insects have better armour than most smiths.',
   'Warg Rider Belt':
-    'A belt of warg leather, wide and thick and carrying the permanent musk of the Whispering Plains. The attack, dodge, and health bonuses come from wearing something that belonged to an animal that feared nothing. The smell comes free.',
+    'A belt of warg leather, wide and thick and carrying the permanent musk of the Whispering Plains. The ranged power, dodge, and health bonuses come from wearing something that belonged to an animal that feared nothing. The smell comes free.',
   "Warlord's Signet":
-    'A ring bearing the signet of a Whispering Plains warlord whose name Aldric Voss cannot find in any record. The attack and crit damage bonuses are significant, and the ring grows warm in combat as though it remembers what it was forged for.',
+    'A ring bearing the signet of a Whispering Plains warlord whose name Aldric Voss cannot find in any record. The power and crit damage bonuses are significant, and the ring grows warm in combat as though it remembers what it was forged for.',
   "Windcaller's Charm":
-    'A charm carved from harpy bone and strung with harpy feather, light enough to float if released. The dodge bonus is the highest of any single charm, and the charm sways toward incoming threats a fraction of a second before they arrive.',
+    'A charm carved from harpy bone and strung with harpy feather, light enough to float if released. Only ancient ore makes a charm with more dodge, and this one sways toward incoming threats a fraction of a second before they arrive.',
   "Death Knight's Ring":
-    'A ring of dark iron and bone, cold and heavy and pulsing faintly with a light that has no source. The attack and crit bonuses are formidable. The ring was taken from a death knight in the Haunted Marsh, and it carries a chill that suggests the original owner has opinions about the transfer.',
+    'A ring of dark iron and bone, cold and heavy and pulsing faintly with a light that has no source. The power and crit bonuses are formidable. The ring was taken from a death knight in the Haunted Marsh, and it carries a chill that suggests the original owner has opinions about the transfer.',
   'Hydra Scale Shield':
     'A tower shield faced with Swamp Hydra scales, iridescent and virtually impenetrable. The armour and health bonuses are the highest of any off-hand below tier five, and the shield regenerates minor scratches with an oily sheen that Kessa says is the scales remembering how to grow.',
   'Coven Amulet':
-    'An amulet of dark glass and witch-bone, strung on cord that hums at frequencies Vesper finds "musically interesting." The magic power and crit bonuses are substantial, and the amulet grows warm during spellcasting in a way that feels collaborative rather than reactive.',
+    'An amulet of dark glass and witch-bone, strung on cord that hums at frequencies Vesper finds "musically interesting." The power and crit bonuses are substantial, and the amulet grows warm in a fight in a way that feels collaborative rather than reactive.',
   'Storm Crystal Charm':
-    'A shard of Crystal Caverns storm crystal, set in dark iron and crackling with static that makes your hair stand on end. The magic power and crit damage bonuses are exceptional, and the crystal discharges visibly during critical hits. Vesper considers it beautiful. Kessa considers it a hazard.',
+    'A shard of Crystal Caverns storm crystal, set in dark iron and crackling with static that makes your hair stand on end. The power and crit damage bonuses are exceptional, and the crystal discharges visibly during critical hits. Vesper considers it beautiful. Kessa considers it a hazard.',
   'Diamond Golem Belt':
     'A belt reinforced with plates from a Crystal Caverns diamond golem, harder than any natural material and faintly luminous. The armour and magic defence bonuses are extraordinary, and the plates ring like bells when struck, which is either a warning or a celebration.',
   "Goblin King's Crown":
-    'A crown of hammered gold and crude gemstones, taken from the Goblin King of the Crystal Caverns and worn tilted because it was made for a head shaped differently than yours. The luck, attack, and health bonuses are impressive. The crown is ugly in a way that commands respect.',
+    'A crown of hammered gold and crude gemstones, taken from the Goblin King of the Crystal Caverns and worn tilted because it was made for a head shaped differently than yours. The luck, ranged power, and health bonuses are impressive. The crown is ugly in a way that commands respect.',
 
   // ── Achievement Family Items (continued) ───────────────────────────────────────
+  "Goblin Hoarder's Crown":
+    'A crown assembled from the best of every goblin hoard in the Pocketrealm: coins, buttons, rings, and at least one spoon, all hammered onto a single band. The luck and health bonuses are the reward for relieving every goblin variant of its treasures. Bram Holloway has recognised three of the rings and is too polite to ask for them back.',
   'Ironbark Shield':
     'A shield of ancient treant wood, so dense it turns steel and so old it remembers a forest that no longer exists. The armour and health bonuses are the reward for having fought every treant the Pocketrealm grows, and the shield weighs precisely as much as the effort it took to earn.',
   'Spectral Lantern':
-    'A lantern that burns with spectral fire, carried as a charm. The magic power and magic defence bonuses come from the flame itself, which Vesper says is not fire at all but a sustained magical reaction. It never goes out, never needs fuel, and casts shadows that point the wrong way.',
+    'A lantern that burns with spectral fire, carried as a charm. The power and magic defence bonuses come from the flame itself, which Vesper says is not fire at all but a sustained magical reaction. It never goes out, never needs fuel, and casts shadows that point the wrong way.',
   'Pixie Dust Ring':
-    'A ring permanently coated in pixie dust from every pixie, sprite, and fae creature in the Pocketrealm. The luck and dodge bonuses are extraordinary, and the ring leaves a faint trail of golden motes wherever your hand passes. Cleaning it is not possible. Vesper has tried.',
+    'A ring permanently coated in pixie dust from every pixie, sprite, and fae creature in the Pocketrealm. The luck bonus is extraordinary, and the ring leaves a faint trail of golden motes wherever your hand passes. Cleaning it is not possible. Vesper has tried.',
   'Echolocation Helm':
     'A helm of bat-wing leather, fitted with membranes that vibrate in response to sound. The dodge and accuracy bonuses are exceptional, earned by someone who fought every bat variant the caves could produce. You can sense movement in the dark while wearing it, which is useful and profoundly disorienting.',
   'Crystal Core Charm':
-    'A charm containing a crystalline core from the deepest golem in the Crystal Caverns, pulsing with a slow, geological heartbeat. The magic defence and armour bonuses are the reward for shattering every golem variant, and the core hums when danger approaches from underground.',
+    'A charm containing a crystalline core from the deepest golem in the Crystal Caverns, pulsing with a slow, geological heartbeat. The health and magic defence bonuses are the reward for shattering every golem variant, and the core hums when danger approaches from underground.',
   'Chitin Legguards':
     'Legguards plated with chitin from every crawler variant in the Deep Mines, layered so densely that Kessa needed a diamond file to shape them. The armour and health bonuses reflect a career spent in tunnels where the insects grew to the size of dogs and the dogs grew to the size of horses.',
   'Featherstep Boots':
     'Boots of harpy feather and fae silk, so light they barely register on a scale. The dodge and accuracy bonuses come from footwear that anticipates the ground before you reach it. Walking in them feels like the floor is rising to meet you.',
   "Death Knight's Gauntlets":
-    'Gauntlets of dark iron and bone from the Haunted Marsh, cold enough to numb bare hands on contact. The attack and crit damage bonuses are the reward for defeating every undead variant in the Pocketrealm. The gauntlets grow colder in combat, which Vesper says is impossible and your hands say is happening.',
+    'Gauntlets of dark iron and bone from the Haunted Marsh, cold enough to numb bare hands on contact. The power and crit damage bonuses are the reward for defeating every undead variant in the Pocketrealm. The gauntlets grow colder in combat, which Vesper says is impossible and your hands say is happening.',
   "Mire Walker's Belt":
     'A belt of layered marsh leather from every swamp beast in the Haunted Marsh, tanned and oiled until it is waterproof and virtually indestructible. The health and armour bonuses come from materials that survived the marsh, which is the highest qualification anything can claim.',
   'Hexweave Cowl':
-    'A cowl woven from witch cloth collected from every coven in the Haunted Marsh, humming with layered hexwork that Vesper spent a week untangling into something safe. The magic power and magic defence bonuses are formidable. The cowl whispers occasionally. Vesper says that is the weave, not the witches. Probably.',
+    'A cowl woven from witch cloth collected from every coven in the Haunted Marsh, humming with layered hexwork that Vesper spent a week untangling into something safe. The power and magic defence bonuses are formidable. The cowl whispers occasionally. Vesper says that is the weave, not the witches. Probably.',
   'Primordial Shard Necklace':
-    'A necklace strung with shards from every elemental type in the Pocketrealm, each one a different colour and temperature. The magic power and magic defence bonuses are balanced perfectly, and the shards orbit each other when you cast a spell, which Vesper finds "scientifically interesting" and everyone else finds alarming.',
+    'A necklace strung with shards from every elemental type in the Pocketrealm, each one a different colour and temperature. The health and magic defence bonuses are balanced perfectly, and the shards orbit each other in combat, which Vesper finds "scientifically interesting" and everyone else finds alarming.',
   "Naga Queen's Ring":
-    'A ring of naga pearl and ancient ore, given as tribute by a queen who no longer rules. The magic defence and dodge bonuses are extraordinary, and the ring adjusts its size to fit any finger perfectly. Aldric Voss theorises the ring was a diplomatic tool. The diplomacy it represents is not the gentle kind.',
+    'A ring of naga pearl and ancient ore, given as tribute by a queen who no longer rules. The dodge and health bonuses are extraordinary, and the ring adjusts its size to fit any finger perfectly. Aldric Voss theorises the ring was a diplomatic tool. The diplomacy it represents is not the gentle kind.',
   'Fleshknit Vest':
     'A vest of layered hide from every abomination variant in the Sunken Ruins, treated with Vesper\'s most aggressive stabilisation process. The health bonus is the highest of any single stat on any achievement item. The vest repairs itself overnight. "Self-healing leather," Vesper calls it. She does not explain further.',
 

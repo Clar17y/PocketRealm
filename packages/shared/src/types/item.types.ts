@@ -65,6 +65,12 @@ export interface ItemStats {
   inventorySlots?: number;
 }
 
+/** What gear adds to the hits of one fighting style */
+export type PowerStat = 'attack' | 'rangedPower' | 'magicPower';
+
+/** A bonus that gear gets with its rarity. "power" stands for the power that fits the piece. */
+export type BonusStat = 'power' | Exclude<keyof ItemStats, PowerStat>;
+
 export interface DropTableEntry {
   id: string;
   mobTemplateId: string;
