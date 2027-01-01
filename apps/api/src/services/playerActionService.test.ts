@@ -44,6 +44,17 @@ describe('inOneGo', () => {
     expect(isInMemory()).toBe(false);
   });
 
+  it('uses no copies that are older than the rows, for example of a zone that is new', async () => {
+    keepRowsInMemory();
+    await inOneGo('p1', async () => undefined);
+    const { version } = mockPrisma.$inMemory.mock.calls[0][0].copies;
+
+    for (const revision of [7, 8]) {
+      mockPrisma.gameNumber.findMany.mockResolvedValueOnce([{ key: 'STATIC_DATA_REVISION', value: revision }]);
+      expect(await version()).toBe(revision);
+    }
+  });
+
   it('works step by step with a client that keeps nothing in memory', async () => {
     const result = await inOneGo('p1', async () => {
       await afterCommit(note('message'));

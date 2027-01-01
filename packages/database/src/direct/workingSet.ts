@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { acceptedValues, type Values } from './conditions';
-import type { Answer, Pool } from './connection';
+import type { Answer, Connection, Pool } from './connection';
 import { isConflict, unsupported, UnsupportedQuery, writeConflict } from './errors';
 import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor, type TransactionLimits } from './executor';
 import { Memory, Table } from './memory';
@@ -41,12 +41,20 @@ export interface MemoryPlan {
   readonly questions?: readonly (() => Promise<unknown>)[];
 }
 
-async function loadTable(pool: Pool, model: Model, where?: unknown): Promise<Values[]> {
+async function loadTable(connection: Connection, model: Model, where?: unknown): Promise<Values[]> {
   const statement = new Statement();
   const alias = statement.alias();
   for (const column of model.columns) statement.column(alias, column);
   const sql = `SELECT ${statement.columns.join(',')} FROM ${model.table} ${alias}${statement.where(model, where, alias)}`;
-  return (await pool.reader().query(sql, statement.values)).rows;
+  return (await connection.query(sql, statement.values)).rows;
+}
+
+/**
+ * All that `load` sends at once finds the rows as they were at the same moment. Otherwise somebody could change several rows
+ * in between, and the work would see only a part of that.
+ */
+function atOneMoment(connection: Connection, load: () => readonly Promise<void>[]): Promise<void>[] {
+  return [connection.command('BEGIN ISOLATION LEVEL REPEATABLE READ'), ...load(), connection.command('COMMIT')];
 }
 
 /** Whole tables that all work in this process shares. */
@@ -66,7 +74,7 @@ export class Copies {
     const { tables } = this;
     return Promise.all(names.map((name) => {
       const model = models.get(name)!;
-      const copy = tables.get(model) ?? loadTable(this.pool, model).then((rows) => new Table(model, rows, new Map(), undefined, 'copy'));
+      const copy = tables.get(model) ?? loadTable(this.pool.reader(), model).then((rows) => new Table(model, rows, new Map(), undefined, 'copy'));
       tables.set(model, copy);
       // The next one who needs it tries again.
       copy.catch(() => tables.delete(model));
@@ -125,14 +133,14 @@ export class WorkingSet implements Executor {
   }
 
   async load({ owner, own, shared = {}, closed = {}, guarded = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
+    const reader = this.pool.reader();
     const load = (rows: Rows, use: 'own' | 'shared') => Object.entries(rows).map(async ([name, where]) => {
       const model = models.get(name)!;
       const relation = model.fields.get(closed[name as Accessor] ?? '') as Relation | undefined;
-      this.memory.add(new Table(model, await loadTable(this.pool, model, where), plainValues(model, where), relation, use));
+      this.memory.add(new Table(model, await loadTable(reader, model, where), plainValues(model, where), relation, use));
     });
     await Promise.all([
-      ...load(own, 'own'),
-      ...load(shared, 'shared'),
+      ...atOneMoment(reader, () => [...load(own, 'own'), ...load(shared, 'shared')]),
       copies && this.copies.get(copies).then((tables) => tables.forEach((table) => this.memory.add(table))),
       ...questions.map((ask) => ask()),
     ]);
