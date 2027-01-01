@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.88',
+    date: '2027-01-01',
+    title: 'New Faces in the Raids',
+    summary:
+      'All 29 monsters of the four raids have new pictures, larger and each with a shape of its own: wolves that snarl and howl, spiders that weave, spit and carry their eggs, bandits in the middle of a strike, and plants that bite. The four bosses have twice the detail. You see them in the fights, in the Raids tab and in the raid bestiary.',
+  },
+  {
     version: '0.87',
     date: '2027-01-01',
     title: 'Gear Worth Choosing',
