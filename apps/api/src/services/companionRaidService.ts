@@ -399,7 +399,8 @@ export async function fightCompanionRaid(
 
   let outcome: FightOutcome = 'undecided';
   if (fight.mobs.length === 0) outcome = 'cleared';
-  else if (party.every((member) => member.isKnockedOut)) outcome = 'lost';
+  // Only those who fought count: a companion whose row was deleted never falls
+  else if (fight.fighters.every(({ hp }) => hp <= 0)) outcome = 'lost';
   else if (fight.roundNumber >= EXPEDITION_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS) outcome = 'lost';
 
   const tokensAwarded = outcome === 'cleared' ? getTokens(raid, orders.mode === 'room' && roundNumber === 0) : 0;

@@ -380,6 +380,7 @@ The tier 1 themes of the guild expeditions, for one player with hired companions
 - One round (`mode: round`) or the rest of the room (`mode: room`). Every request names the raid, attempt, room and round that the player saw, and abandoning names the raid. If the player is elsewhere by now, the answer is 409 `CONCURRENT_MODIFICATION`
 - The orders of a request count for the whole party and for this request only: one enemy to attack (otherwise the one with the lowest HP), one member to heal (otherwise the one with the lowest HP)
 - The player fights with the stats, gear, template and potions of the moment of each request, and the companions with their current rows. There is no equipment lock
+- A companion whose row was deleted during the raid stays behind and can't hold a room alone
 - The player can be knocked out while the companions go on
 - A room is lost when all have fallen, or if it isn't cleared after `AUTO_RESOLVE_MAX_ROUNDS` rounds
 

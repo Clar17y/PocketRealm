@@ -290,6 +290,17 @@ describe('companionRaidService', () => {
       expect(await fight()).toMatchObject({ outcome: 'lost', raid: { attempt: 2, roundNumber: 0 } });
     });
 
+    it.each([
+      ['falls', member('p1')],
+      ['has fallen before', member('p1', { isKnockedOut: true })],
+    ])('counts a room as lost if the player %s and the only companion is not for hire any more', async (_, player) => {
+      mockPrisma.companionRaid.findFirst.mockResolvedValue(raidRow({ party: [player, member('torvin')] }));
+      mockPrisma.companion.findMany.mockResolvedValue([]);
+      endFight({ hp: 0 });
+
+      expect(await fight()).toMatchObject({ outcome: 'lost', raid: { attempt: 2, roundNumber: 0 } });
+    });
+
     it('tells the website which potions are gone', async () => {
       vi.mocked(deductConsumedPotions).mockResolvedValueOnce({ fullyConsumedIds: ['i1'], partiallyConsumedIds: ['i2'] });
 
