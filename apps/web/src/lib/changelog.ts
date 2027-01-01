@@ -14,6 +14,13 @@ export const changelog: ChangelogEntry[] = [
       'Fights now happen on a large stage in front of the place where you meet your enemies. Your character stands there in the armour you wear, with your own weapon and shield, and opponents in the Arena and in sparring show what they wear. Every hit, miss, block and heal appears right at the figure it belongs to, in camps, ambushes, the Arena, sparring and training. Sparring with friends works again, and the Training Grounds always list their opponents.',
   },
   {
+    version: '0.82',
+    date: '2027-01-01',
+    title: 'Every Attribute Counts',
+    summary:
+      'Three new attributes join the old six: Spirit for more stamina and mana, Speed for second hits and the first move, and Perception for more finds while exploring. Luck now gives critical hits and counts in crafting and gathering. In guild expeditions, Evasion can halve the attacks that always hit. World bosses can miss, but hit 50% harder. A point of Vitality gives 3 health instead of 5, every level gives 1, and resting heals a share of your health no matter how much Vitality you have. Every character has received 40 quest tokens, the price of an Attribute Reset Scroll, for anyone who wants to spend their points again.',
+  },
+  {
     version: '0.81',
     date: '2027-01-01',
     title: 'Cleaner Pictures',
