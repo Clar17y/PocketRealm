@@ -22,6 +22,7 @@ const pvpRelated = [
   { label: 'Hit Chance', href: '/wiki/combat/hit-chance' },
   { label: 'Damage Calculation', href: '/wiki/combat/damage' },
   { label: 'Combat Actions', href: '/wiki/combat/actions' },
+  { label: 'Combat Templates', href: '/wiki/combat/templates' },
 ];
 
 const hitCurveKeys = Object.keys(HIT_CURVE_CONSTANTS) as (keyof typeof HIT_CURVE_CONSTANTS)[];
@@ -111,16 +112,16 @@ export default function PvpCombatPage() {
 
       <h2>Template Combat Engine</h2>
       <p>
-        PvP fights are fully automated using combat templates. A saved template
-        contains one or more ordered slots that are evaluated each round. The
-        first slot whose conditions are met determines the action for that
-        round. If no conditions match, the player uses a basic attack.
+        PvP fights are fully automated using{' '}
+        <a href="/wiki/combat/templates">Combat Templates</a>. Both sides play
+        the slots of their active template one after the other, and its
+        reactions go first. Without a template, a player uses a Light Attack in
+        every round.
       </p>
       <p>
-        Template conditions can check: current HP percentage, current stamina
-        or mana, active buffs or debuffs, round number, and opponent HP
-        percentage. This allows for sophisticated strategies like opening with
-        a buff, switching to heavy attacks, and healing at low HP. Free accounts
+        This allows for sophisticated strategies like opening with a buff,
+        healing at low HP, and saving the heaviest attack for an opponent who is
+        almost down. Nobody announces attacks in the Arena. Free accounts
         can save <Const>{PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE}</Const>{' '}
         templates; Champion supporters can save{' '}
         <Const>{PREMIUM_CONSTANTS.TEMPLATE_LIMIT_CHAMPION}</Const>.

@@ -254,7 +254,7 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 
 Ordered action slot lists defining a player's combat rotation for auto-resolved combat (encounters, expeditions, bosses).
 
-- Max 10 templates per player
+- Max `PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE` templates per player, `TEMPLATE_LIMIT_CHAMPION` for Champion supporters
 - Must have at least one slot; first created template is auto-activated
 - Active template cannot be deleted
 - Each slot references an action ID (must be in `ALWAYS_AVAILABLE_ACTION_IDS` or unlocked via skill points)
@@ -267,6 +267,28 @@ Ordered action slot lists defining a player's combat rotation for auto-resolved 
 - Resource conditions specify `resource` (hp/stamina/mana) and `threshold` (0–100%)
 - Buff/debuff conditions specify `effectName`
 - When condition is true, `thenActionId` executes instead of the default
+
+### Reactions
+- Up to `COMBAT_ACTION_CONSTANTS.MAX_REACTIONS` per template, each with one condition and one action
+- Checked every round before the slots, in their order. The first one whose condition is met and that the player can afford replaces the slot of that round. The round still counts, so the template goes on with the next slot
+- All conditions of slots, and four about the enemies:
+  - `physical_announced`, `magic_announced`: the attacks of this kind that were announced for this round and are going to hit the player cost at least `threshold`% of max HP together
+  - `enemies_at_least`: at least `threshold` enemies are alive
+  - `target_hp_below`: the enemy that the reaction would hit has less than `threshold`% of its HP
+- If a potion turns out to be empty, the round continues as if the reaction hadn't applied
+
+### Targets
+- A slot or a reaction can choose whom an attack on one enemy hits (`aim`): `weakest` (least HP, the default), `strongest` (highest maximum damage) or `announcing` (announced an attack for this round, otherwise the weakest)
+- A target that the player picks by hand goes before that
+
+## Announced Attacks
+
+- Every monster in camps, ambushes and training announces its strong attack one round ahead (`isTelegraphed`), together with its damage type and the damage to expect after the player's defence
+- Ordinary monsters do two light attacks and a strong one (`ROLE_ACTION_MULTIPLIERS.trash`), on average as much damage as three normal attacks. Elites announce their spike, mini-bosses their special attack and their finisher
+- In ambushes and training a monster casts its spells in their fixed rounds. Of every three attacks one is strong: a damage spell if there is one among them, or else the last of the three
+- Every monster starts at a random point of its moves. Only the finisher of a mini-boss never opens a fight
+- Counter or Ward against an announced attack also costs the monster its next move (`staggered`). In expeditions and world boss fights it does not (`counterStaggers` is not set there)
+- Players announce nothing in the Arena, in sparring and in duels
 
 ## Hit Resolution (Mode-Aware)
 
@@ -371,14 +393,16 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 
 ## Tutorial System
 
-Linear 9-step tutorial tracked by `tutorialStep` on Player (default 0).
+Linear tutorial tracked by `tutorialStep` on Player (default 0). The numbers are in `packages/shared/src/constants/tutorialConstants.ts`, the texts in `apps/web/src/lib/tutorial.ts`.
 
-Steps: 0 Welcome → 1 Explore → 2 Combat → 3 Gather → 4 Travel → 5 Refine → 6 Craft → 7 Equip → 8 Done → 9 Completed
+Steps: 0 Welcome → 1 Starter weapon → 2 First fight → 3 Equip → 4 Skill points → 5 Save template → 6 Explore → 7 Attribute points → 8 Gather → 9 Travel → 10 Refine → 11 Craft → 12 Done → 13 Completed
 
-- Active when `0 <= step < 9`; step -1 = skipped
-- Each step has a banner, dialog, optional tab pulse, and optional screen navigation
-- Advancement via `PATCH /player/tutorial`
-- Tutorial is client-driven; no server-side action guards based on step
+- Active when `0 <= step < 13`; step -1 = skipped
+- Steps 0 and 1 are one window in which the player picks a weapon. `POST /player/starter-weapon` equips it, creates a ready-made template if the player has none, puts headgear into the bag, places the first fight in the current zone and sets the step to 2. At any other step it only gives the weapon. Plan, headgear and monsters are in `STARTER_LOADOUT`, and every server hands out the same
+- The first fight is two Field Mice and a Forest Rat. In 3,000 simulated fights per weapon the ready-made plan won at least 99.7% and kept 58 to 74% of the health, with the original `game_numbers` and with the newer rules for attributes alike. `firstFight.test.ts` in `packages/database` fails if a change to combat, to the starter gear or to these monsters spoils that
+- Each step has a banner, and optionally a dialog, a tab pulse and a screen that opens by itself
+- Advancement via `PATCH /player/tutorial`, one step at a time or to -1. Equip, Skill points and Attribute points pass by themselves when nothing is left to do
+- At step 6 the server guides the exploration (100 turns, one ambush). Otherwise the tutorial is client-driven; no server-side action guards based on step
 
 ## Player Preferences
 

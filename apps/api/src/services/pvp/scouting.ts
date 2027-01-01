@@ -140,8 +140,9 @@ export async function scoutOpponent(attackerId: string, targetId: string) {
   const weightClass = chest?.item?.template?.weightClass as string | null;
   const armorClass = weightClass ?? 'none';
 
+  const targetSteps = targetTemplate.filter(({ isReaction }) => !isReaction);
   const categoryBreakdown = computeTemplateCategoryBreakdown(
-    targetTemplate,
+    targetSteps,
     BASE_ACTION_DEFINITIONS,
   );
 
@@ -171,7 +172,7 @@ export async function scoutOpponent(attackerId: string, targetId: string) {
     powerRating: targetPower,
     myPowerRating: myPower,
     templateInfo: {
-      templateLength: targetTemplate.length,
+      templateLength: targetSteps.length,
       ...categoryBreakdown,
       maxStamina,
       maxMana,

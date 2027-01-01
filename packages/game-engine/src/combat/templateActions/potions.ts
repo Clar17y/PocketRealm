@@ -304,7 +304,7 @@ export function executeBuffPotionAction(
 }
 
 export function canUsePotionAction(
-  state: TemplateCombatState,
+  state: Pick<TemplateCombatState, 'activeEffects'>,
   actorKey: CombatActor,
   action: ActionDefinition,
   availablePotions: CombatPotion[],

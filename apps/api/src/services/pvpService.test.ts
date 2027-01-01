@@ -10,6 +10,7 @@ vi.mock('./equipmentService', () => ({
     magicDefence: 5, health: 50, dodge: 5, accuracy: 5,
     luck: 0, critChance: 0.05, critDamage: 1.5, speed: 5,
   }),
+  getWornGear: vi.fn().mockResolvedValue({ main_hand: 'Oak Staff' }),
 }));
 vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 vi.mock('./turnBankService', () => ({
@@ -101,7 +102,7 @@ import { setAllResources } from './resourceService';
 import { runTemplateCombat } from '@pocketrealm/game-engine';
 import { calculateEloChange } from './eloService';
 import { degradeEquippedDurability } from './durabilityService';
-import { getEquipmentStats } from './equipmentService';
+import { getEquipmentStats, getWornGear } from './equipmentService';
 import { getGameNumbers } from './gameNumbersService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { ORIGINAL_GAME_NUMBERS, PVP_CONSTANTS, FLEE_CONSTANTS, QUERY_LIMITS } from '@pocketrealm/shared';
@@ -657,6 +658,8 @@ describe('pvpService', () => {
       expect(result.isDraw).toBe(false);
       expect(result.attackerRatingChange).toBe(16);
       expect(result.defenderRatingChange).toBe(-16);
+      expect(getWornGear).toHaveBeenCalledWith('p2');
+      expect(result.defenderGear).toEqual({ main_hand: 'Oak Staff' });
     });
 
     it('counts a win over another player in the rating, not in player_stats', async () => {

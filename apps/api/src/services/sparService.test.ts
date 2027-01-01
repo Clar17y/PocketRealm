@@ -30,11 +30,25 @@ import { AppError } from '../middleware/errorHandler';
 
 const ATTACKER_ID = 'attacker';
 const DEFENDER_ID = 'defender';
+const ATTACKER_ACCOUNT_ID = 'attacker-account';
+const DEFENDER_ACCOUNT_ID = 'defender-account';
 const FRIENDSHIP_ID = 'f1';
+
+/** A friendship is between two accounts, and each of them plays one character. */
+function mockFriendship(senderId = ATTACKER_ACCOUNT_ID, receiverId = DEFENDER_ACCOUNT_ID) {
+  const playerIds: Record<string, string> = { [ATTACKER_ACCOUNT_ID]: ATTACKER_ID, [DEFENDER_ACCOUNT_ID]: DEFENDER_ID };
+  mockPrisma.friendship.findFirst.mockResolvedValue({
+    senderId,
+    receiverId,
+    sender: { activePlayer: { id: playerIds[senderId] } },
+    receiver: { activePlayer: { id: playerIds[receiverId] } },
+  });
+}
 
 describe('sparService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPrisma.player.findUnique.mockResolvedValue({ id: ATTACKER_ID, accountId: ATTACKER_ACCOUNT_ID });
   });
 
   describe('validateSpar', () => {
@@ -49,10 +63,7 @@ describe('sparService', () => {
     });
 
     it('throws if player is recovering', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({
-        senderId: ATTACKER_ID,
-        receiverId: DEFENDER_ID,
-      });
+      mockFriendship();
 
       vi.mocked(getHpState).mockResolvedValueOnce({
         isRecovering: true,
@@ -60,10 +71,6 @@ describe('sparService', () => {
       } as Awaited<ReturnType<typeof getHpState>>);
 
       await expect(validateSpar(ATTACKER_ID, FRIENDSHIP_ID)).rejects.toThrow('Cannot spar while recovering');
-      mockPrisma.friendship.findFirst.mockResolvedValue({
-        senderId: ATTACKER_ID,
-        receiverId: DEFENDER_ID,
-      });
       vi.mocked(getHpState).mockResolvedValueOnce({
         isRecovering: true,
         currentHp: 0,
@@ -75,18 +82,11 @@ describe('sparService', () => {
     });
 
     it('throws if defender has blocked attacker', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({
-        senderId: ATTACKER_ID,
-        receiverId: DEFENDER_ID,
-      });
+      mockFriendship();
 
       vi.mocked(isBlocked).mockResolvedValueOnce(true);
 
       await expect(validateSpar(ATTACKER_ID, FRIENDSHIP_ID)).rejects.toThrow('Cannot spar with this player');
-      mockPrisma.friendship.findFirst.mockResolvedValue({
-        senderId: ATTACKER_ID,
-        receiverId: DEFENDER_ID,
-      });
       vi.mocked(isBlocked).mockResolvedValueOnce(true);
       await expect(validateSpar(ATTACKER_ID, FRIENDSHIP_ID)).rejects.toMatchObject({
         statusCode: 400,
@@ -94,14 +94,18 @@ describe('sparService', () => {
       });
     });
 
-    it('returns attacker and defender IDs when valid', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({
-        senderId: ATTACKER_ID,
-        receiverId: DEFENDER_ID,
-      });
+    it('finds the friendship of the account and returns the characters', async () => {
+      mockFriendship();
 
       const result = await validateSpar(ATTACKER_ID, FRIENDSHIP_ID);
 
+      expect(mockPrisma.friendship.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+          id: FRIENDSHIP_ID,
+          status: 'accepted',
+          OR: [{ senderId: ATTACKER_ACCOUNT_ID }, { receiverId: ATTACKER_ACCOUNT_ID }],
+        },
+      }));
       expect(result).toEqual({
         attackerId: ATTACKER_ID,
         defenderId: DEFENDER_ID,
@@ -109,10 +113,7 @@ describe('sparService', () => {
     });
 
     it('resolves defenderId correctly when attacker is the receiver', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({
-        senderId: DEFENDER_ID,
-        receiverId: ATTACKER_ID,
-      });
+      mockFriendship(DEFENDER_ACCOUNT_ID, ATTACKER_ACCOUNT_ID);
 
       const result = await validateSpar(ATTACKER_ID, FRIENDSHIP_ID);
 

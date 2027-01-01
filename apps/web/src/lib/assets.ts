@@ -86,8 +86,13 @@ export function monsterImageSrc(monsterName: string): string {
   return `/assets/monsters/monster_${key}-pixelated-128.webp`;
 }
 
+/** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */
+export function heroGearSrc(itemName: string): string {
+  return `/assets/hero/hero_${slugify(itemName)}.webp`;
+}
+
 const SCREEN_BACKGROUNDS = new Set([
-  'arena', 'casino', 'equipment', 'forge', 'guild', 'inventory', 'training',
+  'arena', 'arena_fight', 'casino', 'equipment', 'forge', 'guild', 'inventory', 'training',
 ]);
 
 const CRAFTING_SKILLS = new Set([

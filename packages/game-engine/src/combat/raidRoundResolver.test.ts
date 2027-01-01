@@ -9,11 +9,12 @@ import type {
   RaidParticipant,
   ExpeditionMobState,
   CombatPotion,
+  ReactionConditionType,
 } from '@pocketrealm/shared';
 import { COMBAT_ACTION_CONSTANTS, ENCOUNTER_SITE_ROLE_CONSTANTS, HIT_CURVE_CONSTANTS, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { resolveRaidRound } from './raidRoundResolver';
 import type { RaidRoundRng } from './raidRoundResolver';
-import { calculateHitChance } from './damageCalculator';
+import { applyDefenceReduction, calculateHitChance } from './damageCalculator';
 import { initThreatTable } from './threatSystem';
 
 // --- Helpers ---
@@ -85,6 +86,7 @@ function makeInput(overrides: Partial<RaidRoundInput> = {}): RaidRoundInput {
     environmentalDotPercent: overrides.environmentalDotPercent,
     summonPool: overrides.summonPool,
     splashCascade: overrides.splashCascade,
+    counterStaggers: overrides.counterStaggers,
   };
 }
 
@@ -2605,6 +2607,173 @@ describe('resolveRaidRound', () => {
     });
   });
 
+  describe('announced attacks', () => {
+    const ANNOUNCED_BLOW: BossTemplateAction = { actionId: 'elite_crushing_blow', targetMode: 'single_target', isTelegraphed: true };
+    const ATTACK: BossTemplateAction = { actionId: 'boss_physical_attack', targetMode: 'single_target' };
+    const giant = (overrides: Partial<ExpeditionMobState> = {}) => makeMob({
+      hp: 500, maxHp: 500,
+      stats: makeStats({ damageMin: 10, damageMax: 30 }),
+      actionTemplate: [ANNOUNCED_BLOW, ATTACK, ANNOUNCED_BLOW],
+      ...overrides,
+    });
+    const reaction = (type: ReactionConditionType, actionId: string, threshold?: number): RaidParticipant['template'][number] => ({
+      sortOrder: 0, actionId, isReaction: true, condition: { type, threshold },
+    });
+    const step = { sortOrder: 0, actionId: 'normal_attack' };
+
+    describe('the lost move after Counter or Ward', () => {
+      const blowsIn = (
+        rounds: number, actionId: string, mob: ExpeditionMobState, options: Partial<RaidRoundInput> = { counterStaggers: true },
+      ) => {
+        let mobs = [mob];
+        return Array.from({ length: rounds }, (_, index) => {
+          const result = resolveRaidRound(makeInput({
+            ...options, mobs, roundNumber: index + 1,
+            participants: [makeParticipant({ hp: 900, maxHp: 900, mana: 500, template: [{ sortOrder: 0, actionId }] })],
+          }), alwaysHitRng);
+          mobs = result.mobsAfter;
+          return {
+            move: result.roundLog.phases.mobActions[0].actionId,
+            announced: result.roundLog.telegraphs.length > 0,
+          };
+        });
+      };
+
+      it('costs the monster exactly its next move, which is not announced either', () => {
+        const mob = giant({ actionTemplate: [ANNOUNCED_BLOW, ANNOUNCED_BLOW, ANNOUNCED_BLOW, ATTACK] });
+        expect(blowsIn(4, 'counter', mob)).toEqual([
+          { move: 'elite_crushing_blow', announced: false },
+          { move: 'staggered', announced: true },
+          { move: 'elite_crushing_blow', announced: false },
+          { move: 'staggered', announced: true },
+        ]);
+      });
+
+      it('stays at one round in the result of its round when the next one is played', () => {
+        const participants = [makeParticipant({ hp: 900, maxHp: 900, template: [{ sortOrder: 0, actionId: 'counter' }] })];
+        const { mobsAfter } = resolveRaidRound(
+          makeInput({ mobs: [giant()], participants, counterStaggers: true }), alwaysHitRng,
+        );
+        resolveRaidRound(makeInput({ mobs: mobsAfter, participants, roundNumber: 2 }), alwaysHitRng);
+        expect(mobsAfter[0].activeEffects).toEqual([expect.objectContaining({ name: 'Staggered', roundsRemaining: 1 })]);
+      });
+
+      it('follows a magic attack that Ward stops', () => {
+        const mob = giant({
+          actionTemplate: [{ actionId: 'elite_arcane_lance', targetMode: 'single_target', isTelegraphed: true }, ATTACK],
+        });
+        expect(blowsIn(2, 'ward', mob).map(({ move }) => move)).toEqual(['elite_arcane_lance', 'staggered']);
+        expect(blowsIn(2, 'counter', mob).map(({ move }) => move)).toEqual(['elite_arcane_lance', 'boss_physical_attack']);
+      });
+
+      it.each([
+        { name: 'an attack without an announcement', mob: giant({ actionTemplate: [ATTACK] }), action: 'counter', options: { counterStaggers: true } },
+        { name: 'Defend', mob: giant(), action: 'defend', options: { counterStaggers: true } },
+        { name: 'a fight without this rule', mob: giant(), action: 'counter', options: {} },
+      ])('does not come with $name', ({ mob, action, options }) => {
+        expect(blowsIn(2, action, mob, options)[1].move).toBe('boss_physical_attack');
+      });
+    });
+
+    describe('the announcement in the log', () => {
+      const announce = (mob: ExpeditionMobState, participants = [makeParticipant()]) => resolveRaidRound(
+        makeInput({ mobs: [mob], participants, roundNumber: 2 }), alwaysHitRng,
+      ).roundLog.telegraphs;
+
+      it('says what comes, and what a single player has to expect of it', () => {
+        // 20 on average, times the multiplier of the move, less 5 defence
+        const raw = 20 * BOSS_ACTION_DEFINITIONS.elite_crushing_blow.damageMultiplier!;
+        expect(announce(giant())).toEqual([expect.objectContaining({
+          mobId: 'mob1', actionId: 'elite_crushing_blow', damageType: 'physical', expectedDamage: applyDefenceReduction(Math.floor(raw), 5),
+        })]);
+      });
+
+      it('counts effects on both sides', () => {
+        const [plain] = announce(giant());
+        const [stronger] = announce(giant({ activeEffects: [{ name: 'Rage', stat: 'attackPercent', modifier: 0.5, roundsRemaining: 5 }] }));
+        const [protectedPlayer] = announce(giant(), [makeParticipant({
+          activeEffects: [{ name: 'Fortitude', stat: 'defence', modifier: 40, roundsRemaining: 5 }],
+        })]);
+        expect(stronger.expectedDamage).toBeGreaterThan(plain.expectedDamage!);
+        expect(protectedPlayer.expectedDamage).toBeLessThan(plain.expectedDamage!);
+      });
+
+      it('has no number when several players fight, because each of them takes another damage', () => {
+        const [entry] = announce(giant(), [makeParticipant(), makeParticipant({ playerId: 'p2' })]);
+        expect(entry).toMatchObject({ damageType: 'physical' });
+        expect(entry.expectedDamage).toBeUndefined();
+      });
+
+      it('has no damage type for a move that is no attack', () => {
+        const [entry] = announce(giant({ actionTemplate: [ATTACK, ATTACK, { actionId: 'boss_rest', targetMode: 'single_target', isTelegraphed: true }] }));
+        expect(entry).toMatchObject({ actionId: 'boss_rest' });
+        expect(entry.damageType).toBeUndefined();
+      });
+    });
+
+    describe('reactions of the template', () => {
+      const act = (participants: RaidParticipant[], mobs: ExpeditionMobState[], options: Partial<RaidRoundInput> = {}) => (
+        resolveRaidRound(makeInput({ participants, mobs, ...options }), alwaysHitRng).participantResults.map(({ actionId }) => actionId)
+      );
+      const counterer = (threshold: number, overrides: Partial<RaidParticipant> = {}) => makeParticipant({
+        template: [reaction('physical_announced', 'counter', threshold), step], ...overrides,
+      });
+
+      it('answer an announced attack that hurts enough', () => {
+        expect(act([counterer(10)], [giant()])).toEqual(['counter']);
+        expect(act([counterer(90)], [giant()])).toEqual(['normal_attack']);
+        expect(act([counterer(0)], [giant({ actionTemplate: [ATTACK] })])).toEqual(['normal_attack']);
+      });
+
+      it('leave an attack on a single target to the one who has the attention of the monsters', () => {
+        const pair = [counterer(0, { playerId: 'p1' }), counterer(0, { playerId: 'p2' })];
+        const threatTable = initThreatTable(['p1', 'p2']).map(entry => ({ ...entry, threat: entry.playerId === 'p2' ? 50 : 10 }));
+        expect(act(pair, [giant()], { threatTable })).toEqual(['normal_attack', 'counter']);
+        expect(act(pair, [giant({ actionTemplate: [{ ...ANNOUNCED_BLOW, targetMode: 'aoe' }] })], { threatTable })).toEqual(['counter', 'counter']);
+      });
+
+      it('count the enemies that are alive', () => {
+        const sweeper = makeParticipant({ template: [reaction('enemies_at_least', 'defend', 2), step] });
+        expect(act([sweeper], [giant(), giant({ id: 'mob2' })])).toEqual(['defend']);
+        expect(act([sweeper], [giant(), giant({ id: 'mob2', hp: 0 })])).toEqual(['normal_attack']);
+      });
+
+      it('do nothing twice: a move in place of a potion costs and protects like any other', () => {
+        const thirsty = makeParticipant({
+          hp: 20, template: [{ sortOrder: 0, actionId: 'use_hp_potion', isReaction: true, condition: { type: 'resource_below', resource: 'hp', threshold: 50 } }, { sortOrder: 0, actionId: 'counter' }],
+        });
+        const { participantResults: [result] } = resolveRaidRound(makeInput({ participants: [thirsty], mobs: [giant()] }), alwaysHitRng);
+        const cost = BASE_ACTION_DEFINITIONS.counter.cost.stamina;
+        expect(result).toMatchObject({ actionId: 'counter', damageTaken: 0, staminaAfter: Math.min(100, 100 - cost + 10) });
+      });
+    });
+
+    describe('the aim of an attack', () => {
+      const weak = giant({ id: 'weak', hp: 50, actionTemplate: [ATTACK] });
+      const strong = giant({ id: 'strong', stats: makeStats({ damageMax: 99 }), actionTemplate: [ATTACK] });
+      const announcing = giant({ id: 'announcing', hp: 400 });
+      const hit = (overrides: Partial<RaidParticipant>) => {
+        const attack = resolveRaidRound(
+          makeInput({ participants: [makeParticipant(overrides)], mobs: [weak, strong, announcing] }), alwaysHitRng,
+        ).roundLog.phases.playerAttacks[0];
+        return attack.entryType === 'attack' ? attack.targetMobId : undefined;
+      };
+
+      it.each([
+        { aim: undefined, expected: 'weak' },
+        { aim: 'weakest' as const, expected: 'weak' },
+        { aim: 'strongest' as const, expected: 'strong' },
+        { aim: 'announcing' as const, expected: 'announcing' },
+      ])('$aim hits $expected', ({ aim, expected }) => {
+        expect(hit({ template: [{ ...step, aim }] })).toBe(expected);
+      });
+
+      it('gives way to a target chosen by hand', () => {
+        expect(hit({ template: [{ ...step, aim: 'strongest' }], targetMobId: 'weak' })).toBe('weak');
+      });
+    });
+  });
+
   describe('new AoE actions', () => {
     const aoeActions = ['scatter_shot', 'frost_nova', 'blizzard', 'whirlwind'];
 
@@ -2775,6 +2944,9 @@ describe('resolveRaidRound', () => {
       // Attack cascaded to mob2 — damage should have been dealt
       expect(pr.damageDealt).toBeGreaterThan(0);
       expect(pr.hit).toBe(true);
+      expect(result.roundLog.phases.playerAttacks).toMatchObject([
+        { targetMobId: 'mob1', splashCascade: [{ targetMobId: 'mob2', hit: true, totalDamage: pr.damageDealt }] },
+      ]);
     });
 
     it('records a miss when all cascade targets also miss', () => {
@@ -3076,7 +3248,7 @@ describe('resolveRaidRound', () => {
         });
       });
 
-      it('stays away when the heal takes the place of a potion', () => {
+      it('also comes when the heal takes the place of a potion', () => {
         const healer = makeHealer({
           hp: 10,
           template: [{
@@ -3086,7 +3258,10 @@ describe('resolveRaidRound', () => {
           }],
         });
 
-        expect(heal(healer, makeAlly('weak', 50))).toMatchObject({ hp: [50, 50], log: [['Minor Heal', 40, 'Healer']] });
+        expect(heal(healer, makeAlly('weak', 50))).toMatchObject({
+          hp: [50, 62],
+          log: [['Minor Heal', 40, 'Healer'], ['Minor Heal (splash)', 12, 'weak']],
+        });
       });
     });
   });

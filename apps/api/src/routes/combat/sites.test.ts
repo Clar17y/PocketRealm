@@ -58,7 +58,10 @@ const gameNumbersMocks = vi.hoisted(() => ({ getGameNumbers: vi.fn() }));
 
 vi.mock('../../services/gameNumbersService', () => gameNumbersMocks);
 
-vi.mock('../../services/combat/helpers', () => combatHelperMocks);
+vi.mock('../../services/combat/helpers', async (importOriginal) => {
+  const { getAllAliveMobsInRoom } = await importOriginal<typeof import('../../services/combat/helpers')>();
+  return { ...combatHelperMocks, getAllAliveMobsInRoom };
+});
 
 const encounterSiteMobRoleMocks = vi.hoisted(() => ({
   buildEncounterSiteMobPreview: vi.fn(),
@@ -284,6 +287,32 @@ describe('GET /combat/sites', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       encounterSites: [expect.objectContaining({ aliveMobs: 2, totalTurnCost: 140 })],
     }));
+  });
+
+  it('lists the living monsters of the room as they stand in the fight, the strongest last', async () => {
+    const router = Router();
+    registerSiteRoutes(router);
+    mockEncounterSiteRows([buildEncounterSiteRow({})]);
+    const makeMob = (slot: number, role: string, more = {}) => (
+      { slot, mobTemplateId: wolfMobTemplateId, role, prefix: null, status: 'alive', room: 1, ...more }
+    );
+    combatHelperMocks.applyEncounterSiteDecayAndPersist.mockResolvedValue({
+      mobs: [
+        makeMob(0, 'elite'), makeMob(1, 'trash', { status: 'defeated' }), makeMob(2, 'trash'), makeMob(3, 'trash', { room: 2 }),
+      ],
+      state: { total: 4, alive: 3, defeated: 1, decayed: 0 },
+      nextMob: null,
+    });
+    combatHelperMocks.listEncounterSitesQuerySchema.safeParse.mockReturnValue({
+      success: true,
+      data: { sort: 'danger', page: 1, pageSize: 8 },
+    });
+    const res = mockRes();
+
+    await findHandler(router, 'get', '/sites')({ query: {}, player: { playerId, username: 'Tester' } }, res, vi.fn());
+
+    const [site] = res.json.mock.calls[0][0].encounterSites;
+    expect(site.currentRoomMobs.map(({ slot }: { slot: number }) => slot)).toEqual([2, 0]);
   });
 
   it('keeps other discovered zones available when the current-zone filter has no matches', async () => {

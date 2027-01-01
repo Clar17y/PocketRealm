@@ -2,7 +2,7 @@ import type { GameNumbers } from '../constants/gameNumbers';
 import type { BossActiveEffect } from './worldEvent.types';
 import type { BossTargetMode, BossTemplateAction } from './bossTemplate.types';
 import type { CombatantStats, CombatPotion, PotionConsumed } from './combat.types';
-import type { ActionDefinition, SlotCondition } from './combatAction.types';
+import type { ActionDefinition, CombatTemplateSlotData } from './combatAction.types';
 import type { EncounterMobRole } from './encounter.types';
 import type { ItemStats } from './item.types';
 
@@ -53,6 +53,8 @@ export interface RaidRoundInput {
   environmentalDotPercent?: number;
   summonPool?: ExpeditionMobState[];
   splashCascade?: boolean;
+  /** Counter or Ward against an announced attack also costs the monster its next move. */
+  counterStaggers?: boolean;
 }
 
 export interface RaidParticipant {
@@ -60,7 +62,7 @@ export interface RaidParticipant {
   username?: string;
   targetMobId?: string | null;
   stats: CombatantStats;
-  template: { actionId: string; condition?: SlotCondition; thenActionId?: string; sortOrder: number }[];
+  template: Omit<CombatTemplateSlotData, 'id'>[];
   actionDefinitions: Record<string, ActionDefinition>;
   hp: number;
   maxHp: number;
@@ -197,6 +199,8 @@ export interface ExpeditionMemberData {
 // --- Round Log (detailed action-level breakdown) ---
 
 export interface SplashCascadeAttempt {
+  /** Missing in the logs of fights before January 2027. */
+  targetMobId?: string;
   targetMobName: string;
   hitChance: number;
   hitRollValue: number;
@@ -307,6 +311,10 @@ export interface MobTelegraphEntry {
   actionLabel: string;
   targetMode: 'single_target' | 'aoe';
   warningText: string;
+  /** Counter stops a physical attack, Ward a magic one. Missing for other moves and in logs from before January 2027. */
+  damageType?: 'physical' | 'magic';
+  /** Average damage after armor. Only known if there is one player in the fight. */
+  expectedDamage?: number;
 }
 
 export interface EffectTickEntry {

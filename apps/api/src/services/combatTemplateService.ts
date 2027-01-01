@@ -1,7 +1,10 @@
+import { randomUUID } from 'crypto';
 import { ALWAYS_AVAILABLE_ACTION_IDS, BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { prisma, Prisma } from '@pocketrealm/database';
-import type { CombatTemplate, CombatTemplateSlot } from '@pocketrealm/database';
-import type { CombatTemplateSlotData, CombatTemplateData, SlotCondition } from '@pocketrealm/shared';
+import type { CombatTemplate, CombatTemplateReaction } from '@pocketrealm/database';
+import type {
+  Aim, CombatTemplateSlotData, CombatTemplateData, ReactionConditionType, SlotCondition,
+} from '@pocketrealm/shared';
 import { PREMIUM_CONSTANTS, SKILL_POINT_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockPlayers } from '../utils/rowLocks';
@@ -12,46 +15,73 @@ interface CreateSlotInput {
   actionId: string;
   condition?: SlotCondition;
   thenActionId?: string;
+  aim?: Aim;
 }
 
-function toSlotCreateData(slot: CreateSlotInput, index: number) {
+/** Their order in the list is the order in which they are checked. */
+interface CreateReactionInput {
+  actionId: string;
+  condition: SlotCondition<ReactionConditionType>;
+  aim?: Aim;
+}
+
+const TEMPLATE_PARTS = {
+  slots: { orderBy: { sortOrder: 'asc' }, include: { aim: true } },
+  reactions: { orderBy: { sortOrder: 'asc' } },
+} satisfies Prisma.CombatTemplateInclude;
+
+type TemplateRecord = Prisma.CombatTemplateGetPayload<{ include: typeof TEMPLATE_PARTS }>;
+
+function toConditionColumns({ resource, threshold, effectName }: Partial<SlotCondition<ReactionConditionType>> = {}) {
+  return { resource: resource ?? null, threshold: threshold ?? null, effectName: effectName ?? null };
+}
+
+function toCondition<Type extends ReactionConditionType>(
+  type: Type,
+  { resource, threshold, effectName }: Pick<CombatTemplateReaction, 'resource' | 'threshold' | 'effectName'>,
+): SlotCondition<Type> {
   return {
-    sortOrder: slot.sortOrder ?? index,
-    actionId: slot.actionId,
-    conditionType: slot.condition?.type ?? null,
-    resource: slot.condition?.resource ?? null,
-    threshold: slot.condition?.threshold ?? null,
-    effectName: slot.condition?.effectName ?? null,
-    thenActionId: slot.thenActionId ?? null,
+    type,
+    ...(resource ? { resource } : {}),
+    ...(threshold != null ? { threshold } : {}),
+    ...(effectName ? { effectName } : {}),
   };
 }
 
-function toSlotData(slot: CombatTemplateSlot): CombatTemplateSlotData {
+function toSlotData(slot: TemplateRecord['slots'][number]): CombatTemplateSlotData {
   return {
     id: slot.id,
     sortOrder: slot.sortOrder,
     actionId: slot.actionId,
     ...(slot.conditionType ? {
-      condition: {
-        type: slot.conditionType,
-        ...(slot.resource ? { resource: slot.resource } : {}),
-        ...(slot.threshold != null ? { threshold: slot.threshold } : {}),
-        ...(slot.effectName ? { effectName: slot.effectName } : {}),
-      },
+      condition: toCondition(slot.conditionType, slot),
       thenActionId: slot.thenActionId ?? undefined,
     } : {}),
+    ...(slot.aim ? { aim: slot.aim.aim } : {}),
   };
 }
 
-function toTemplateData(record: CombatTemplate & { slots: CombatTemplateSlot[] }): CombatTemplateData {
+function toReactionData(reaction: CombatTemplateReaction): CombatTemplateSlotData {
+  return {
+    id: reaction.id,
+    sortOrder: reaction.sortOrder,
+    actionId: reaction.actionId,
+    condition: toCondition(reaction.conditionType, reaction),
+    ...(reaction.aim ? { aim: reaction.aim } : {}),
+    isReaction: true,
+  };
+}
+
+function toTemplateData(record: TemplateRecord): CombatTemplateData {
   return {
     id: record.id,
     playerId: record.playerId,
     name: record.name,
     isActive: record.isActive,
-    slots: (record.slots ?? []).map(toSlotData),
-    createdAt: record.createdAt instanceof Date ? record.createdAt.toISOString() : record.createdAt,
-    updatedAt: record.updatedAt instanceof Date ? record.updatedAt.toISOString() : record.updatedAt,
+    slots: record.slots.map(toSlotData),
+    reactions: record.reactions.map(toReactionData),
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
   };
 }
 
@@ -64,11 +94,50 @@ async function getOwnTemplate(tx: Prisma.TransactionClient, playerId: string, te
   return template;
 }
 
+/** Replaces the slots, the reactions or both, and returns the whole template. */
+async function replaceTemplateParts(
+  tx: Prisma.TransactionClient,
+  templateId: string,
+  slots?: CreateSlotInput[],
+  reactions?: CreateReactionInput[],
+): Promise<CombatTemplateData> {
+  if (slots) {
+    const rows = slots.map((slot, index) => ({
+      id: randomUUID(),
+      templateId,
+      sortOrder: slot.sortOrder ?? index,
+      actionId: slot.actionId,
+      conditionType: slot.condition?.type ?? null,
+      ...toConditionColumns(slot.condition),
+      thenActionId: slot.thenActionId ?? null,
+    }));
+    const aims = slots.flatMap(({ aim }, index) => (aim ? [{ slotId: rows[index].id, aim }] : []));
+    await tx.combatTemplateSlot.deleteMany({ where: { templateId } });
+    await tx.combatTemplateSlot.createMany({ data: rows });
+    if (aims.length > 0) await tx.combatTemplateSlotAim.createMany({ data: aims });
+  }
+  if (reactions) {
+    await tx.combatTemplateReaction.deleteMany({ where: { templateId } });
+    await tx.combatTemplateReaction.createMany({
+      data: reactions.map(({ actionId, condition, aim }, sortOrder) => ({
+        templateId,
+        sortOrder,
+        actionId,
+        conditionType: condition.type,
+        ...toConditionColumns(condition),
+        aim: aim ?? null,
+      })),
+    });
+  }
+  return toTemplateData(await tx.combatTemplate.findUniqueOrThrow({ where: { id: templateId }, include: TEMPLATE_PARTS }));
+}
+
 export async function createTemplate(
   playerId: string,
   name: string,
   slots: CreateSlotInput[],
   unlockedActions: string[] = [],
+  reactions: CreateReactionInput[] = [],
 ): Promise<CombatTemplateData> {
   return prisma.$transaction(async (tx) => {
     await lockPlayers(tx, playerId);
@@ -82,21 +151,11 @@ export async function createTemplate(
     }
 
     validateTemplateSlots(slots, unlockedActions);
+    validateActions(reactions, unlockedActions);
 
     const isFirst = count === 0;
-    const record = await tx.combatTemplate.create({
-      data: {
-        playerId,
-        name,
-        isActive: isFirst,
-        slots: {
-          create: slots.map(toSlotCreateData),
-        },
-      },
-      include: { slots: { orderBy: { sortOrder: 'asc' } } },
-    });
-
-    return toTemplateData(record);
+    const { id } = await tx.combatTemplate.create({ data: { playerId, name, isActive: isFirst } });
+    return replaceTemplateParts(tx, id, slots, reactions);
   });
 }
 
@@ -104,22 +163,23 @@ export async function getTemplates(playerId: string): Promise<CombatTemplateData
   const records = await prisma.combatTemplate.findMany({
     where: { playerId },
     orderBy: { createdAt: 'asc' },
-    include: { slots: { orderBy: { sortOrder: 'asc' } } },
+    include: TEMPLATE_PARTS,
   });
   return records.map(toTemplateData);
 }
 
+/** What the player does in a fight: the reactions, then the slots. */
 export async function getActiveTemplate(playerId: string): Promise<CombatTemplateSlotData[]> {
   const record = await prisma.combatTemplate.findFirst({
     where: { playerId, isActive: true },
-    include: { slots: { orderBy: { sortOrder: 'asc' } } },
+    include: TEMPLATE_PARTS,
   });
 
   if (!record) {
     return [{ id: 'default', sortOrder: 0, actionId: SKILL_POINT_CONSTANTS.DEFAULT_ACTION_ID }];
   }
 
-  return record.slots.map(toSlotData);
+  return [...record.reactions.map(toReactionData), ...record.slots.map(toSlotData)];
 }
 
 export async function setActiveTemplate(playerId: string, templateId: string): Promise<void> {
@@ -137,12 +197,14 @@ export async function setActiveTemplate(playerId: string, templateId: string): P
   });
 }
 
+/** Leaves alone what isn't given. */
 export async function updateTemplate(
   playerId: string,
   templateId: string,
   name?: string,
   slots?: CreateSlotInput[],
   unlockedActions: string[] = [],
+  reactions?: CreateReactionInput[],
 ): Promise<CombatTemplateData> {
   return prisma.$transaction(async (tx) => {
     // Two that replace the slots at the same moment would both add theirs
@@ -152,24 +214,16 @@ export async function updateTemplate(
     if (slots) {
       validateTemplateSlots(slots, unlockedActions);
     }
+    if (reactions) {
+      validateActions(reactions, unlockedActions);
+    }
     if (name !== undefined) {
       await tx.combatTemplate.update({
         where: { id: templateId },
         data: { name },
       });
     }
-    if (slots) {
-      await tx.combatTemplateSlot.deleteMany({ where: { templateId } });
-      await tx.combatTemplateSlot.createMany({
-        data: slots.map((s, i) => ({ templateId, ...toSlotCreateData(s, i) })),
-      });
-    }
-
-    const updated = await tx.combatTemplate.findUniqueOrThrow({
-      where: { id: templateId },
-      include: { slots: { orderBy: { sortOrder: 'asc' } } },
-    });
-    return toTemplateData(updated);
+    return replaceTemplateParts(tx, templateId, slots, reactions);
   });
 }
 
@@ -192,30 +246,29 @@ export function validateTemplateSlots(
   if (slots.length === 0) {
     throw new AppError(400, 'Template must have at least one action', 'EMPTY_TEMPLATE');
   }
+  validateActions(slots, unlockedActions);
+}
 
+/**
+ * Condition field consistency (resource/threshold, effectName) is validated by Zod schemas in the route layer. Here we
+ * only check that the actions exist (prevents corrupt templates) and are available.
+ */
+function validateActions(
+  entries: readonly Pick<CreateSlotInput, 'actionId' | 'thenActionId'>[],
+  unlockedActions: string[],
+): void {
   const allAvailable = new Set([
     ...ALWAYS_AVAILABLE_ACTION_IDS,
     ...unlockedActions,
   ]);
 
-  for (const slot of slots) {
-    // Validate action exists in the definition registry (prevents corrupt templates)
-    if (!BASE_ACTION_DEFINITIONS[slot.actionId]) {
-      throw new AppError(400, `Unknown action '${slot.actionId}'`, 'UNKNOWN_ACTION');
+  for (const actionId of entries.flatMap((entry) => [entry.actionId, entry.thenActionId])) {
+    if (!actionId) continue;
+    if (!BASE_ACTION_DEFINITIONS[actionId]) {
+      throw new AppError(400, `Unknown action '${actionId}'`, 'UNKNOWN_ACTION');
     }
-    if (!allAvailable.has(slot.actionId)) {
-      throw new AppError(400, `Action '${slot.actionId}' is not available`, 'ACTION_UNAVAILABLE');
-    }
-
-    // Condition field consistency (resource/threshold, effectName) is validated
-    // by Zod schemas in the route layer. Here we only check action availability.
-    if (slot.thenActionId) {
-      if (!BASE_ACTION_DEFINITIONS[slot.thenActionId]) {
-        throw new AppError(400, `Unknown action '${slot.thenActionId}'`, 'UNKNOWN_ACTION');
-      }
-      if (!allAvailable.has(slot.thenActionId)) {
-        throw new AppError(400, `Action '${slot.thenActionId}' is not available`, 'ACTION_UNAVAILABLE');
-      }
+    if (!allAvailable.has(actionId)) {
+      throw new AppError(400, `Action '${actionId}' is not available`, 'ACTION_UNAVAILABLE');
     }
   }
 }

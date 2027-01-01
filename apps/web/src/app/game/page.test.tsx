@@ -1,6 +1,13 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  TUTORIAL_SKIPPED,
+  TUTORIAL_STEP_COMBAT,
+  TUTORIAL_STEP_EQUIP,
+  TUTORIAL_STEP_STARTER_WEAPON,
+  TUTORIAL_STEP_WELCOME,
+} from '@/lib/tutorial';
 
 const {
   pushMock,
@@ -157,7 +164,7 @@ vi.mock('@/components/RateLimitToast', () => ({ RateLimitToast: () => null }));
 vi.mock('@/components/ErrorToast', () => ({ ErrorToast: () => null }));
 vi.mock('@/components/common/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
 vi.mock('@/components/TutorialBanner', () => ({ TutorialBanner: () => null }));
-vi.mock('@/components/VerificationBanner', () => ({ VerificationBanner: () => null }));
+vi.mock('@/components/VerificationBanner', () => ({ VerificationBanner: () => <div data-testid="verification-banner" /> }));
 vi.mock('@/components/TutorialDialog', async () => {
   const { TUTORIAL_STEPS } = await vi.importActual<typeof import('@/lib/tutorial')>('@/lib/tutorial');
 
@@ -457,10 +464,13 @@ describe('GamePage realm switching', () => {
     expect(screen.queryByTestId('changelog-modal')).toBeNull();
   });
 
-  it('shows the starter weapon popup without a duplicate tutorial dialog', () => {
+  it.each([
+    TUTORIAL_STEP_WELCOME,
+    TUTORIAL_STEP_STARTER_WEAPON,
+  ])('shows the starter weapon popup without a duplicate tutorial dialog (step %i)', (tutorialStep) => {
     useGameControllerMock.mockReturnValue({
       ...createGameControllerState(),
-      tutorialStep: 1,
+      tutorialStep,
     });
 
     render(<GamePage />);
@@ -469,10 +479,31 @@ describe('GamePage realm switching', () => {
     expect(screen.queryByTestId('tutorial-dialog')).toBeNull();
   });
 
+  it.each([
+    { title: 'keeps banners and tabs away from the first fight', tutorialStep: TUTORIAL_STEP_COMBAT, shown: false },
+    { title: 'shows banners and tabs after the first fight', tutorialStep: TUTORIAL_STEP_EQUIP, shown: true },
+    { title: 'shows banners and tabs without the tutorial', tutorialStep: TUTORIAL_SKIPPED, shown: true },
+  ])('$title', async ({ tutorialStep, shown }) => {
+    useGameControllerMock.mockReturnValue({
+      ...createGameControllerState(),
+      activeScreen: 'combat',
+      getActiveTab: vi.fn(() => 'combat'),
+      tutorialStep,
+    });
+
+    render(<GamePage />);
+    await screen.findByText('Realm: Preseason');
+    await waitFor(() => expect(getActiveSeasonMock).toHaveBeenCalled());
+
+    expect(screen.queryByTestId('verification-banner') !== null).toBe(shown);
+    expect(screen.queryByRole('navigation', { name: 'Navigation tabs' }) !== null).toBe(shown);
+    expect((await screen.findAllByRole('button')).some((button) => button.textContent === 'Join Season')).toBe(shown);
+  });
+
   it('delays tutorial dialogs while a blocking modal is active', () => {
     useGameControllerMock.mockReturnValue({
       ...createGameControllerState(),
-      tutorialStep: 0,
+      tutorialStep: TUTORIAL_STEP_EQUIP,
       confirmAbandonLoot: true,
     });
 
@@ -484,7 +515,7 @@ describe('GamePage realm switching', () => {
   it('delays the starter weapon popup while a blocking modal is active', () => {
     useGameControllerMock.mockReturnValue({
       ...createGameControllerState(),
-      tutorialStep: 1,
+      tutorialStep: TUTORIAL_STEP_WELCOME,
       lootRevealItems: [{ name: 'Copper Ore', rarity: 'common', quantity: 1 }],
     });
 

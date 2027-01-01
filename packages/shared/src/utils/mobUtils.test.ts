@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatEncounterMobDisplayName, mobDisplayName, splitEncounterMobDisplayName } from './mobUtils';
+import { formatEncounterMobDisplayName, mobBaseName, mobDisplayName, splitEncounterMobDisplayName } from './mobUtils';
 import { getAllMobPrefixes } from '../constants/mobPrefixes';
 
 describe('formatEncounterMobDisplayName', () => {
@@ -18,6 +18,14 @@ describe('formatEncounterMobDisplayName', () => {
   it('shows no role label for trash or missing role', () => {
     expect(formatEncounterMobDisplayName({ name: 'Wolf', prefix: null, role: 'trash' })).toBe('Wolf');
     expect(formatEncounterMobDisplayName({ name: 'Wolf', prefix: null })).toBe('Wolf');
+  });
+});
+
+describe('mobBaseName', () => {
+  it('leaves out the prefix, whether the name carries it or not', () => {
+    expect(mobBaseName({ name: 'Tough Woodland Bandit', prefix: 'tough' })).toBe('Woodland Bandit');
+    expect(mobBaseName({ name: 'Woodland Bandit', prefix: 'tough' })).toBe('Woodland Bandit');
+    expect(mobBaseName({ name: 'Young Wolf', prefix: null })).toBe('Young Wolf');
   });
 });
 

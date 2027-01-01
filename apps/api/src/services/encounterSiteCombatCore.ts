@@ -52,6 +52,7 @@ import { grantEncounterSiteChestRewardsTx, type EncounterSiteDefeatedPromotedRol
 import {
   applyEncounterRoleModifiers,
   resolveEncounterRoleActionTemplate,
+  startAtRandomMove,
 } from './encounterSiteMobRoleService';
 import { storePendingLoot } from './pendingLootService';
 
@@ -261,6 +262,7 @@ export function resolveEncounterRoomCombat(
       roundNumber: round,
       numbers,
       splashCascade: true,
+      counterStaggers: true,
     };
 
     const result = resolveRaidRound(input, undefined, 'pve_open_world');
@@ -546,12 +548,12 @@ export async function loadRoomMobsAsRaidState(
     const roleModifiedTemplate = applyEncounterRoleModifiers(zoneModifiedTemplate, slot.role);
     const modifiedTemplate = {
       ...roleModifiedTemplate,
-      actionTemplate: resolveEncounterRoleActionTemplate({
+      actionTemplate: startAtRandomMove(resolveEncounterRoleActionTemplate({
         role: slot.role,
         damageType: roleModifiedTemplate.damageType,
         familyName: mobFamilyName,
         mobName: roleModifiedTemplate.name,
-      }),
+      }), slot.role),
     };
     mobXpByEncounterMobId[makeEncounterMobId(slot.slot)] = roleModifiedTemplate.xpReward;
     expeditionMobs.push(buildEncounterRaidMob(slot, modifiedTemplate));
@@ -721,12 +723,7 @@ export async function buildParticipantForEncounterSite(
     targetMobId: null,
     healTargetPlayerId: null,
     stats,
-    template: prep.playerTemplate.map(s => ({
-      actionId: s.actionId,
-      condition: s.condition,
-      thenActionId: s.thenActionId ?? undefined,
-      sortOrder: s.sortOrder,
-    })),
+    template: prep.playerTemplate,
     actionDefinitions: filteredActions,
     hp: currentHp,
     maxHp,
