@@ -12,6 +12,7 @@ import { ModalOverlay } from '@/components/common/ModalOverlay';
 import { getTemplatePickerSections } from '@/components/screens/templatePickerActions';
 import { useRecentMoves } from '@/hooks/useRecentMoves';
 import { moveImageSrc, uiIconSrc } from '@/lib/assets';
+import { SMALL_MOVE_IMAGES } from '@/lib/moveImages.constants';
 import { cn } from '@/lib/utils';
 
 export interface MoveBarProps {
@@ -36,9 +37,12 @@ export interface MoveBarProps {
 
 /** A round is usually back before the buttons fade, so they don't flicker. */
 const CALM = 'disabled:delay-300';
-const TILE = 'flex h-[4.25rem] flex-col items-center gap-0.5 rounded-lg border py-1 text-center text-xs font-semibold leading-none text-[var(--rpg-text-primary)]';
-const PICTURE = 'size-8 shrink-0 image-rendering-pixelated';
-/** Needs smaller letters to fit into a tile */
+/** All tiles look alike: the picture in the middle, a number in some of its corners, and below it room for two lines. */
+const TILE = 'relative flex h-[4.25rem] flex-col items-center rounded-lg border py-1 text-center text-[11px] font-semibold leading-none text-[var(--rpg-text-primary)]';
+const TILE_PICTURE = 'size-9 shrink-0 object-contain image-rendering-pixelated';
+const TILE_NAME = 'flex h-5.5 items-center';
+const CORNER = 'absolute font-pixel text-[10px] font-normal [text-shadow:0_1px_0_#000,0_0_3px_#000,0_0_3px_#000]';
+/** Needs narrower letters to fit into a tile */
 const LONG_WORD = /\w{10}/;
 const STAMINA = 'text-[var(--color-teal-400)]';
 const MANA = 'text-[var(--rpg-blue-light)]';
@@ -51,6 +55,10 @@ const GROUPS = [
 
 function moveName(actionId: string): string {
   return (BASE_ACTION_DEFINITIONS[actionId]?.name ?? actionId).replace(/^Use /, '');
+}
+
+function MoveImage({ actionId }: { actionId: string }) {
+  return <img src={moveImageSrc(actionId)} alt="" className={cn(TILE_PICTURE, SMALL_MOVE_IMAGES.has(actionId) && 'scale-180')} />;
 }
 
 /** Needed in a hurry, so these moves always stand at the front. */
@@ -117,21 +125,15 @@ export function MoveBar({
           CALM,
           stopsAttack ? 'border-[var(--rpg-red-light)] bg-[#4a1414]' : 'border-[var(--rpg-border)] bg-[var(--rpg-surface-light)]',
           isNext && 'border-[var(--rpg-gold)]',
-          LONG_WORD.test(move.name) && 'text-[11px] leading-none tracking-tighter',
+          LONG_WORD.test(move.name) && 'tracking-tighter',
           className,
         )}
       >
-        <span className="flex items-center font-pixel text-[10px]">
-          <img src={moveImageSrc(move.id)} alt="" className={PICTURE} />
-          <span className="flex flex-col items-end gap-1">
-            {move.potionType && (
-              <span className={(potions[move.potionType] ?? 0) > 99 ? '-ml-3' : '-ml-1.5'}>×{potions[move.potionType]}</span>
-            )}
-            {move.cost.stamina > 0 && <span className={STAMINA}>{move.cost.stamina}</span>}
-            {move.cost.mana > 0 && <span className={MANA}>{move.cost.mana}</span>}
-          </span>
-        </span>
-        {moveName(move.id)}
+        <MoveImage actionId={move.id} />
+        {move.cost.stamina > 0 && <span className={cn(CORNER, STAMINA, 'left-1 top-1')}>{move.cost.stamina}</span>}
+        {move.cost.mana > 0 && <span className={cn(CORNER, MANA, 'left-1 top-7')}>{move.cost.mana}</span>}
+        {move.potionType && <span className={cn(CORNER, 'right-1 top-1')}>{potions[move.potionType]}</span>}
+        <span className={TILE_NAME}>{moveName(move.id)}</span>
       </button>
     );
   };
@@ -147,7 +149,7 @@ export function MoveBar({
           disabled={disabled}
           onClick={() => onPlay()}
         >
-          <img src={moveImageSrc(next.actionId)} alt="" className={PICTURE} />
+          <MoveImage actionId={next.actionId} />
           <span className="min-w-0 leading-tight">
             Next Round: {moveName(next.actionId)}
             {next.intendedActionId !== next.actionId && (
@@ -180,8 +182,8 @@ export function MoveBar({
           onClick={() => setIsPanelOpen(true)}
           className={cn(TILE, 'w-14 shrink-0 border-[var(--rpg-border)]')}
         >
-          <img src={uiIconSrc('scroll')} alt="" className={PICTURE} />
-          All {moves.length} Moves
+          <img src={uiIconSrc('scroll')} alt="" className={cn(TILE_PICTURE, 'scale-150')} />
+          <span className={TILE_NAME}>All {moves.length} Moves</span>
         </button>
       </div>
 

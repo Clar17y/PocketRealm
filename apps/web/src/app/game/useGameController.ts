@@ -568,7 +568,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
   });
 
   const { meetRoadScene, ...roadScene } = useRoadScene({
-    playerId, runAction, pushLog, setTurns, setActionError, stateSetters,
+    playerId, activeZoneId, activeZoneIdRef, runAction, pushLog, setTurns, setActionError, stateSetters,
     updateQuestProgress, refreshPendingEncounters, reloadZones,
     activatePendingLoot: loot.activatePendingLoot,
     loadAll,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MutableRefObject } from 'react';
 import type { QuestProgressUpdate, RoadSceneData, RoadSceneOption, RoadSceneResult } from '@pocketrealm/shared';
 import { chooseInRoadScene, getWaitingRoadScene } from '@/lib/api';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
@@ -8,6 +8,8 @@ import { nowStamp } from './useActivityLog';
 
 interface UseRoadSceneParams {
   playerId: string | undefined;
+  activeZoneId: string | null;
+  activeZoneIdRef: MutableRefObject<string | null>;
   runAction: (name: string, fn: () => Promise<void>) => Promise<void>;
   pushLog: (...entries: ActivityLogEntry[]) => void;
   setTurns: (n: number) => void;
@@ -20,9 +22,11 @@ interface UseRoadSceneParams {
   loadAll: () => Promise<void>;
 }
 
-/** The road scene that waits for the player's decision, and its end. Only one waits at a time, until the player decides. */
+/** The road scene that waits for the player's decision, and its end. Only one waits at a time, until the player decides or leaves the zone. */
 export function useRoadScene({
   playerId,
+  activeZoneId,
+  activeZoneIdRef,
   runAction,
   pushLog,
   setTurns,
@@ -34,7 +38,9 @@ export function useRoadScene({
   activatePendingLoot,
   loadAll,
 }: UseRoadSceneParams) {
-  const [roadScene, setRoadScene] = useState<RoadSceneData | null>(null);
+  /** With the zone that the player must not leave. After a journey into a town that is the town, not the zone of the scene. */
+  const [waiting, setWaiting] = useState<{ scene: RoadSceneData; zoneId: string | null } | null>(null);
+  const roadScene = waiting?.scene ?? null;
   const [isRoadSceneOpen, setIsRoadSceneOpen] = useState(false);
   const [roadSceneEnd, setRoadSceneEnd] = useState<{ option: RoadSceneOption; result: RoadSceneResult } | null>(null);
   const [roadSceneError, setRoadSceneError] = useState<string | null>(null);
@@ -49,23 +55,34 @@ export function useRoadScene({
     setIsRoadSceneOpen(true);
   }, []);
 
+  const waitHere = useCallback((scene: RoadSceneData) => {
+    setWaiting({ scene, zoneId: activeZoneIdRef.current });
+  }, [activeZoneIdRef]);
+
+  const isZoneKnown = activeZoneId !== null;
   useEffect(() => {
-    setRoadScene(null);
+    setWaiting(null);
     setIsRoadSceneOpen(false);
-    if (!playerId || !hasRoadScenes) return;
+    if (!playerId || !hasRoadScenes || !isZoneKnown) return;
 
     let isCurrent = true;
+    const askedIn = activeZoneIdRef.current;
     void getWaitingRoadScene().then(({ data }) => {
-      if (isCurrent && data?.scene) setRoadScene(data.scene);
+      // Whoever has travelled on since then has lost the scene.
+      if (isCurrent && data?.scene && activeZoneIdRef.current === askedIn) waitHere(data.scene);
     });
     return () => { isCurrent = false; };
-  }, [playerId, hasRoadScenes]);
+  }, [playerId, hasRoadScenes, isZoneKnown, activeZoneIdRef, waitHere]);
+
+  useEffect(() => {
+    setWaiting((last) => (last?.zoneId === activeZoneId ? last : null));
+  }, [activeZoneId]);
 
   const meetRoadScene = useCallback((scene: RoadSceneData | null | undefined) => {
     if (!scene) return;
-    setRoadScene(scene);
+    waitHere(scene);
     openRoadScene();
-  }, [openRoadScene]);
+  }, [waitHere, openRoadScene]);
 
   const chooseInScene = (option: RoadSceneOption) => runAction('roadScene', async () => {
     if (!roadScene) return;
@@ -73,8 +90,8 @@ export function useRoadScene({
 
     const { data, error } = await chooseInRoadScene(roadScene.key, option.key);
     if (error?.code === 'SCENE_IS_OVER') {
-      // The player has decided elsewhere, or the answer got lost on the way.
-      setRoadScene(null);
+      // The player has decided or travelled on elsewhere, or the answer got lost on the way.
+      setWaiting(null);
       setIsRoadSceneOpen(false);
       await loadAll();
       setActionError(error.message);
@@ -97,7 +114,7 @@ export function useRoadScene({
     if (!roadSceneEnd) return;
 
     const { camp, effect, pendingLootSessionId, stateUpdates } = roadSceneEnd.result;
-    setRoadScene(null);
+    setWaiting(null);
     setRoadSceneEnd(null);
     applyStateUpdates(stateUpdates, stateSetters);
     if (camp) await refreshPendingEncounters();

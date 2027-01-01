@@ -51,7 +51,7 @@ it('shows the price, the odds and what will be remembered before the choice', ()
   expect(onChoose).not.toHaveBeenCalled();
   fireEvent.click(rob);
   expect(onChoose).toHaveBeenCalledWith(scene.options[1]);
-  fireEvent.click(screen.getByRole('button', { name: 'Decide later' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Decide later, before you leave this zone' }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

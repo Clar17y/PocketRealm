@@ -443,7 +443,7 @@ export default function GamePage() {
 
         {roadScene && !isRoadSceneOpen && ROAD_SCENE_REMINDER_SCREENS.includes(activeScreen) && (
           <ReminderBanner onClick={openRoadScene}>
-            {roadScene.title} ({roadScene.zone.name}) waits for your decision. Tap to decide.
+            {roadScene.title} waits for your decision until you leave this zone. Tap to decide.
           </ReminderBanner>
         )}
 

@@ -155,6 +155,16 @@ describe('meetRoadScene', () => {
     expect(mockPrisma.playerRoadScene.upsert).not.toHaveBeenCalled();
   });
 
+  it('leaves behind on a journey what waited before, although its row is still there', async () => {
+    roll();
+    mockPrisma.roadScene.findMany.mockResolvedValue([sceneRow('kettle')]);
+    mockPrisma.playerRoadScene.findMany.mockImplementation(async ({ where }: { where: { choice: unknown } }) => (
+      where.choice === null ? [{ scene: sceneRow('bridge'), zone: ZONE }] : []));
+
+    expect(await meetRoadScene('p1', { place: 'travel', zone: ZONE, turns: 1_000 }, NUMBERS)).toMatchObject({ key: 'kettle' });
+    expect(mockPrisma.playerRoadScene.findMany).toHaveBeenCalledExactlyOnceWith({ where: { playerId: 'p1', choice: { not: null } } });
+  });
+
   it('leaves out a scene with something in it that this server cannot do', async () => {
     roll();
     const newer = sceneRow('newer', [{ key: 'fly', label: 'Fly', outcomes: [{ chance: 100, wings: 2, text: 'Up!' }] }]);

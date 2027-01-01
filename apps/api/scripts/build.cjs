@@ -11,10 +11,12 @@ const appVersion = process.env.APP_VERSION || rootPkg.version || '0.0.0-dev';
 
 console.log(`[build:api] APP_VERSION=${appVersion} (from ${path.relative(process.cwd(), rootPkgPath)})`);
 
+// The type check needs about 1.2 GB. Keep this limit equal to the one in
+// .github/workflows/ci.yml, so that CI notices before a deploy fails.
 const existingNodeOptions = process.env.NODE_OPTIONS ?? '';
 const nodeOptions = /--max-old-space-size=/.test(existingNodeOptions)
   ? existingNodeOptions
-  : `${existingNodeOptions} --max-old-space-size=1024`.trim();
+  : `${existingNodeOptions} --max-old-space-size=4096`.trim();
 
 const result = spawnSync('tsc', [], {
   stdio: 'inherit',

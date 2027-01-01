@@ -56,3 +56,6 @@ export const MOVE_IMAGES: Record<string, string> = {
   taunt: 'items/item_wolf_fang_necklace',
   fortify: 'items/item_mithril_warplate',
 };
+
+/** Moves whose picture leaves most of its square empty. It is shown larger, so that all look about the same size. */
+export const SMALL_MOVE_IMAGES = new Set(['whirlwind', 'volley', 'minor_heal']);
