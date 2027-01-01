@@ -46,6 +46,8 @@ export interface WorldEventData {
   expiresAt: string | null;
   status: WorldEventStatus;
   createdBy: WorldEventSource;
+  /** What came of this player's choice in a road scene. Nobody else notices it. */
+  personal?: true;
 }
 
 export interface BossRoundSummary {
