@@ -116,6 +116,7 @@ vi.mock('./progressService', () => ({
 vi.mock('./resourceService', () => ({
   setAllResources: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('./roadSceneService', () => ({ meetRoadScene: vi.fn() }));
 vi.mock('./stateUpdateHelpers', () => ({
   buildStateUpdates: vi.fn().mockResolvedValue({}),
   mergeLootIntoStateUpdates: vi.fn().mockResolvedValue(undefined),
@@ -179,13 +180,18 @@ import { mockPrisma } from '../__test__/setup';
 import {
   mobToTemplateCombatant,
   rollNormalExplorationMobRole,
+  runTemplateCombat,
   simulateTravelAmbushes,
 } from '@pocketrealm/game-engine';
+import type { RoadSceneData } from '@pocketrealm/shared';
+import { calculateFleeWithGold } from '../utils/routeHelpers.js';
 import { createActivityLog } from './activityLogService';
 import { processCombatVictoryRewards } from './combatOrchestrationService';
+import { getGameNumbers } from './gameNumbersService';
 import { spendWithTaxTx } from './guildTaxService';
 import { setHp } from './hpService';
 import { inOneGo } from './playerActionService';
+import { meetRoadScene } from './roadSceneService';
 import { buildStateUpdates } from './stateUpdateHelpers';
 import { travelToZone } from './zoneRoutesService';
 
@@ -286,6 +292,58 @@ describe('travelToZone performance-sensitive ambush persistence', () => {
 
     expect(expectFights).not.toHaveBeenCalled();
     expect(simulateTravelAmbushes).not.toHaveBeenCalled();
+  });
+
+  describe('a road scene on arrival', () => {
+    const DESTINATION = '00000000-0000-0000-0000-000000000002';
+    const travel = () => travelToZone({
+      body: { zoneId: DESTINATION },
+      player: { playerId: 'p1', username: 'Traveler' } as never,
+    });
+
+    it.each([
+      ['wild', 'wild', 'destination'],
+      ['town', 'wild', 'destination'],
+      ['wild', 'town', 'departure'],
+      ['town', 'town', null],
+    ])('from %s to %s belongs to the wild zone on the way (%s)', async (from, to, expected) => {
+      const roadScene = { key: 'kettle' } as RoadSceneData;
+      vi.mocked(meetRoadScene).mockReset().mockResolvedValue(roadScene);
+      mockPrisma.zone.findMany.mockResolvedValue([]);
+      mockPrisma.zone.findUniqueOrThrow.mockReset()
+        .mockResolvedValueOnce({ id: 'departure', name: 'A', zoneType: from, travelCost: 20 })
+        .mockResolvedValueOnce({ id: 'destination', name: 'B', zoneType: to, travelCost: 20 });
+
+      const { body } = await travel();
+
+      if (expected) {
+        expect(meetRoadScene).toHaveBeenCalledExactlyOnceWith(
+          'p1',
+          { place: 'travel', zone: expect.objectContaining({ id: expected }), turns: 20 },
+          await vi.mocked(getGameNumbers).mock.results[0]!.value,
+        );
+        expect(body).toMatchObject({ roadScene });
+      } else {
+        expect(meetRoadScene).not.toHaveBeenCalled();
+        expect(body).not.toHaveProperty('roadScene');
+      }
+    });
+
+    it('never happens on the free way back or after a flight', async () => {
+      vi.mocked(meetRoadScene).mockReset();
+      vi.mocked(simulateTravelAmbushes).mockReturnValueOnce([{ turnOccurred: 20 }]);
+      vi.mocked(runTemplateCombat).mockReturnValueOnce({ outcome: 'defeat', log: [], potionsConsumed: [] } as never);
+      vi.mocked(calculateFleeWithGold).mockResolvedValueOnce({ outcome: 'clean_escape', remainingHp: 5 } as never);
+      expect((await travel()).body).toMatchObject({ aborted: true });
+
+      mockPrisma.player.findUniqueOrThrow.mockResolvedValue({ currentZoneId: 'zone-a', lastTravelledFromZoneId: DESTINATION });
+      mockPrisma.zone.findUniqueOrThrow
+        .mockResolvedValueOnce({ id: 'zone-a', name: 'A', zoneType: 'wild', travelCost: 20 })
+        .mockResolvedValueOnce({ id: DESTINATION, name: 'B', zoneType: 'wild', travelCost: 20 });
+      expect((await travel()).body).toMatchObject({ breadcrumbReturn: true });
+
+      expect(meetRoadScene).not.toHaveBeenCalled();
+    });
   });
 
   it('rolls every turn of the journey with the ambush chance that is set now', async () => {

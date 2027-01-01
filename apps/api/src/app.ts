@@ -49,6 +49,7 @@ import { supportRouter } from './routes/support';
 import { discordRouter } from './routes/discord';
 import { gameRouter } from './routes/game';
 import { gameNumbersRouter } from './routes/gameNumbers';
+import { roadScenesRouter } from './routes/roadScenes';
 
 interface CorsOriginCheckerOptions {
   isProduction?: boolean;
@@ -143,6 +144,7 @@ export function createApp({ isAllowedCorsOrigin }: CreateAppOptions): express.Ex
   app.use('/api/v1/turns', turnsRouter);
   app.use('/api/v1/player', playerRouter);
   app.use('/api/v1/exploration', explorationRouter);
+  app.use('/api/v1/road-scenes', roadScenesRouter);
   app.use('/api/v1/zones', zonesRouter);
   app.use('/api/v1/combat', combatRouter);
   app.use('/api/v1/inventory', inventoryRouter);

@@ -49,6 +49,7 @@ import {
 import { buildTrackableMobFamiliesByZone } from '../../services/explorationTrackingService';
 import { processExplorationOutcomes } from '../../services/explorationOutcomeService';
 import { persistExplorationResults } from '../../services/explorationPersistenceService';
+import { meetRoadScene } from '../../services/roadSceneService';
 import {
   startSchema,
   type ZoneFamilyRow,
@@ -212,7 +213,7 @@ async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteSe
 
     // Fetch raw events once; derive modifiers synchronously (avoids redundant DB queries)
     const [cachedZoneEvents, cachedWorldEvents] = await Promise.all([
-      getActiveEventsForZone(body.zoneId),
+      getActiveEventsForZone(body.zoneId, playerId),
       getActiveWorldWideEvents(),
     ]);
     const zoneModifiers = computeZoneModifiers(cachedZoneEvents, cachedWorldEvents);
@@ -485,6 +486,10 @@ async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteSe
     );
     await mergeLootIntoStateUpdates(playerId, allNewItemIds, allUpdatedItemIds, stateUpdates);
 
+    const roadScene = aborted
+      ? null
+      : await meetRoadScene(playerId, { place: 'explore', zone, turns: effectiveTurns }, gameNumbers);
+
     return routeJson({
       logId: persisted.logId,
       zone: {
@@ -510,6 +515,7 @@ async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteSe
       },
       tax: taxInfoFromResult(taxResult),
       ...(combinedQuestProgress.length > 0 ? { questProgress: combinedQuestProgress } : {}),
+      ...(roadScene ? { roadScene } : {}),
       stateUpdates,
     });
 }

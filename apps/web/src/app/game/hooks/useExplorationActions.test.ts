@@ -13,9 +13,10 @@ describe('useExplorationActions', () => {
     vi.clearAllMocks();
   });
 
-  it('passes trackingFamilyId into the exploration api helper and refreshes zones after playback completes', async () => {
+  it('passes trackingFamilyId into the exploration api helper, and refreshes zones and shows the road scene after playback', async () => {
     apiMock.startExploration.mockResolvedValue({
       data: {
+        roadScene: { key: 'toll' },
         turns: { currentTurns: 500 },
         zone: { id: 'zone-forest', name: 'Forest Edge', difficulty: 1 },
         aborted: false,
@@ -30,6 +31,7 @@ describe('useExplorationActions', () => {
       },
     });
     const reloadZones = vi.fn().mockResolvedValue(undefined);
+    const meetRoadScene = vi.fn();
 
     const hook = renderHook(() => useExplorationActions({
       hpStateRef: { current: { currentHp: 100, maxHp: 100 } } as never,
@@ -50,6 +52,7 @@ describe('useExplorationActions', () => {
       updateQuestProgress: vi.fn(),
       reloadZones,
       refreshCraftingRecipes: vi.fn().mockResolvedValue(undefined),
+      meetRoadScene,
     }));
 
     await act(async () => {
@@ -58,12 +61,14 @@ describe('useExplorationActions', () => {
 
     expect(apiMock.startExploration).toHaveBeenCalledWith('zone-forest', 500, 2, 'family-spider', undefined);
     expect(reloadZones).not.toHaveBeenCalled();
+    expect(meetRoadScene).not.toHaveBeenCalled();
 
     await act(async () => {
       await hook.result.current.handleExplorationPlaybackComplete();
     });
 
     expect(reloadZones).toHaveBeenCalledTimes(1);
+    expect(meetRoadScene.mock.calls).toEqual([[{ key: 'toll' }]]);
   });
 
   it('logs the server reason when tracked exploration progress is paused', async () => {
@@ -108,6 +113,7 @@ describe('useExplorationActions', () => {
       updateQuestProgress: vi.fn(),
       reloadZones: vi.fn().mockResolvedValue(undefined),
       refreshCraftingRecipes: vi.fn().mockResolvedValue(undefined),
+      meetRoadScene: vi.fn(),
     }));
 
     await act(async () => {
@@ -156,6 +162,7 @@ describe('useExplorationActions', () => {
       updateQuestProgress: vi.fn(),
       reloadZones: vi.fn().mockResolvedValue(undefined),
       refreshCraftingRecipes: vi.fn().mockResolvedValue(undefined),
+      meetRoadScene: vi.fn(),
     }));
 
     await act(async () => {
@@ -209,6 +216,7 @@ describe('useExplorationActions', () => {
       updateQuestProgress: vi.fn(),
       reloadZones,
       refreshCraftingRecipes: vi.fn().mockResolvedValue(undefined),
+      meetRoadScene: vi.fn(),
     }));
 
     await act(async () => {
@@ -269,6 +277,7 @@ describe('useExplorationActions', () => {
       updateQuestProgress: vi.fn(),
       reloadZones,
       refreshCraftingRecipes,
+      meetRoadScene: vi.fn(),
     } as never));
 
     await act(async () => {

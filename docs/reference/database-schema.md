@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1659 lines, 90 models, 117 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1714 lines, 93 models, 119 migration directories).
 
 To refresh these counts:
 
@@ -29,6 +29,7 @@ To refresh these counts:
 - **PvP:** PvpRating, PvpMatch, PvpCooldown, PvpScoutLog
 - **Boss:** BossEncounter, BossParticipant, PersistedMob, PlayerBossRotation
 - **World Events:** WorldEvent
+- **Road scenes:** RoadScene, PlayerRoadScene, PlayerZoneEffect (see [Road Scenes](road-scenes.md))
 - **Achievements:** PlayerAchievement
 - **Crowns & Leaderboards:** PlayerCrown
 - **Guilds:** Guild, GuildMember, GuildUpgrade, GuildProject, GuildProjectContribution, GuildContract, GuildLog, GuildJoinRequest
