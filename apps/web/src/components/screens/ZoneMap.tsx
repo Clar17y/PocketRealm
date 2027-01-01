@@ -338,6 +338,7 @@ export function ZoneMap({
                 playerStartMana={playerStartMana}
                 playerMaxStamina={playerMaxStamina}
                 playerMaxMana={playerMaxMana}
+                combatBackgroundSrc={zones.find((zone) => zone.id === currentZoneId)?.imageSrc}
                 embedded
               />
             </PlaybackSurface>

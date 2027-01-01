@@ -298,11 +298,11 @@ export async function getOutgoingRequests(
   });
 }
 
-export async function getFriendProfile(
+/** The character that a friend plays. The friendship itself is between the two accounts. */
+export async function getFriend(
   playerId: string,
   friendshipId: string,
-  onlinePlayers: Set<string>,
-): Promise<FriendProfile> {
+): Promise<{ id: string; username: string; characterLevel: number }> {
   const player = await getPlayerSummary(playerId);
   if (!player) {
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
@@ -328,6 +328,15 @@ export async function getFriendProfile(
   if (!friend) {
     throw new AppError(404, 'Friendship not found', 'NOT_FOUND');
   }
+  return friend;
+}
+
+export async function getFriendProfile(
+  playerId: string,
+  friendshipId: string,
+  onlinePlayers: Set<string>,
+): Promise<FriendProfile> {
+  const friend = await getFriend(playerId, friendshipId);
 
   const equipmentRows = await prisma.playerEquipment.findMany({
     where: { playerId: friend.id },

@@ -173,6 +173,7 @@ export function CombatScreen({
   const [activeSiteCombat, setActiveSiteCombat] = useState<{
     siteId: string;
     siteName: string;
+    zoneName: string;
     mobFamilyName: string;
     currentRoom: number;
     totalRooms: number;
@@ -217,6 +218,7 @@ export function CombatScreen({
   const buildActiveSiteCombat = (site: PendingEncounter, opts?: { resumeSession?: boolean }) => ({
     siteId: site.encounterSiteId,
     siteName: site.siteName,
+    zoneName: site.zoneName,
     mobFamilyName: site.mobFamilyName,
     currentRoom: site.currentRoom,
     totalRooms: site.totalRooms,
@@ -357,6 +359,7 @@ export function CombatScreen({
           <EncounterSiteCombatView
             siteId={activeSiteCombat.siteId}
             siteName={activeSiteCombat.siteName}
+            zoneName={activeSiteCombat.zoneName}
             mobFamilyName={activeSiteCombat.mobFamilyName}
             currentRoom={activeSiteCombat.currentRoom}
             totalRooms={activeSiteCombat.totalRooms}

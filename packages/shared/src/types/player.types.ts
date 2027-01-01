@@ -103,6 +103,9 @@ export type EquipmentSlot =
   | 'charm'
   | 'backpack';
 
+/** The names of the items a player wears. */
+export type WornGear = Partial<Record<EquipmentSlot, string>>;
+
 export const ALL_EQUIPMENT_SLOTS: EquipmentSlot[] = [
   'head',
   'neck',

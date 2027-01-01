@@ -5,18 +5,34 @@ import type { LastCombatLogEntry, LastCombat } from '@/app/game/gameController.t
 import type { CombatActiveEvent } from '@/lib/api';
 import { CombatLogEntry } from '@/components/combat/CombatLogEntry';
 import { CombatRewardsSummary } from '@/components/combat/CombatRewardsSummary';
+import { FightStage } from '@/components/combat/FightStage';
+import { beatOfLogEntry, STAGE_FOE } from '@/components/combat/fightStageUtils';
 import { EventBadges } from '@/components/common/EventBadge';
-import { MobRolePill } from '@/components/common/combat';
-import { ResourceStatusBar } from '@/components/common/ResourceStatusBar';
 import { PixelButton } from '@/components/PixelButton';
+import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
+import { screenBackgroundSrc } from '@/lib/assets';
+import { cn } from '@/lib/utils';
 import { formatCombatEffectDescription } from '@pocketrealm/shared/constants/combatEffectNames';
 import { splitEncounterMobDisplayName } from '@pocketrealm/shared';
+import type { WornGear } from '@pocketrealm/shared';
 
 type Phase = 'playing' | 'finished-auto' | 'finished-manual';
+
+/** At this speed the figures on the stage move at their normal pace. */
+const NORMAL_SPEED_MS = 800;
+/** So many numbers can still be rising at the highest speed. */
+const SHOWN_BEATS = 10;
+
+/** Any other outcome is a defeat. */
+const OUTCOME_LABEL: Record<string, string> = { victory: 'Victory!', fled: 'Fled!', draw: 'Draw!' };
 
 interface CombatPlaybackProps {
   mobDisplayName: string;
   mobImageSrc?: string;
+  /** What the opponent wears, if it is another player. */
+  opponentGear?: WornGear;
+  /** Where they fight, in the arena unless told otherwise. */
+  backgroundSrc?: string;
   outcome: string;
   playerMaxHp: number;
   playerStartHp: number;
@@ -39,9 +55,64 @@ interface CombatPlaybackProps {
   onSkip: () => void;
 }
 
+function isPlayerEvent({ effectType }: CombatActiveEvent): boolean {
+  return effectType.startsWith('player_') || effectType === 'durability_shield';
+}
+
+function CombatEventBadges({ events }: { events: CombatActiveEvent[] }) {
+  return (
+    <EventBadges inline modifiers={events.map(({ title, effectType, effectValue }) => ({
+      title, effectType, effectValue, isGlobal: false,
+    }))} />
+  );
+}
+
+/** What just happened, in one line. Empty until the first move. */
+function ActionCaption({ entry }: { entry?: LastCombatLogEntry }) {
+  if (!entry) return null;
+  if (entry.action === 'regen') {
+    return <span className="text-teal-400 italic">Resources regenerate</span>;
+  }
+  const displayLabel = entry.actionName ?? entry.spellName;
+  if (entry.effectsExpired && entry.effectsExpired.length > 0) {
+    return <span className="text-[var(--rpg-text-secondary)] italic">
+      {entry.effectsExpired.map(e => `${e.name} wore off`).join(', ')}
+    </span>;
+  }
+  if (entry.wasExhausted) return <span className="text-[var(--rpg-text-secondary)] italic">Exhausted &rarr; Defend</span>;
+  if (entry.action === 'potion') {
+    const rt = entry.healResourceType;
+    const color = rt === 'stamina' ? 'text-teal-400' : rt === 'mana' ? 'text-[var(--rpg-blue-light)]' : 'text-[var(--rpg-green-light)]';
+    const label = rt === 'stamina' ? 'STA' : rt === 'mana' ? 'MP' : 'HP';
+    return <span className={color}>🧪 {displayLabel ?? 'Potion'}: +{entry.healAmount} {label}</span>;
+  }
+  if (entry.isCritical) return <span className="text-[var(--rpg-gold)] font-bold">Critical Hit! <span className="font-pixel font-normal text-[12px]">{entry.damage}</span> dmg</span>;
+  if (entry.damage && entry.damage > 0 && entry.healAmount && entry.healAmount > 0) {
+    const rl = entry.healResourceType === 'stamina' ? 'STA' : entry.healResourceType === 'mana' ? 'MP' : 'HP';
+    return <span className="text-[var(--rpg-text-primary)]">{displayLabel ? `${displayLabel}: ` : ''}<span className="font-pixel text-[12px] text-[var(--rpg-red-light)]">{entry.damage}</span> dmg, <span className="font-pixel text-[12px] text-[var(--rpg-green-light)]">+{entry.healAmount}</span> {rl}</span>;
+  }
+  if (entry.damage && entry.damage > 0) return <span className="text-[var(--rpg-red-light)]">{displayLabel ? `${displayLabel}: ` : ''}<span className="font-pixel text-[12px]">{entry.damage}</span> dmg</span>;
+  if (entry.healAmount && entry.healAmount > 0) {
+    const rt2 = entry.healResourceType;
+    const c2 = rt2 === 'stamina' ? 'text-teal-400' : rt2 === 'mana' ? 'text-[var(--rpg-blue-light)]' : 'text-[var(--rpg-green-light)]';
+    const l2 = rt2 === 'stamina' ? 'STA' : rt2 === 'mana' ? 'MP' : 'HP';
+    return <span className={c2}>{displayLabel ? `${displayLabel}: ` : ''}<span className="font-pixel text-[12px]">+{entry.healAmount}</span> {l2}</span>;
+  }
+  if (entry.effectsApplied && entry.effectsApplied.length > 0) {
+    return <span className="text-[var(--rpg-blue-light)]">
+      {displayLabel} ({formatCombatEffectDescription(entry.effectsApplied[0])})
+    </span>;
+  }
+  if (entry.roll && !entry.damage) return <span className="text-[var(--rpg-text-secondary)]">Miss!</span>;
+  if (displayLabel) return <span className="text-[var(--rpg-blue-light)]">{displayLabel}</span>;
+  return null;
+}
+
 export function CombatPlayback({
   mobDisplayName,
   mobImageSrc,
+  opponentGear,
+  backgroundSrc = screenBackgroundSrc('arena_fight'),
   outcome,
   playerMaxHp,
   playerStartHp,
@@ -65,14 +136,13 @@ export function CombatPlayback({
 }: CombatPlaybackProps) {
   const [revealedCount, setRevealedCount] = useState(0);
   const [phase, setPhase] = useState<Phase>('playing');
-  const [shakeTarget, setShakeTarget] = useState<'combatantA' | 'combatantB' | null>(null);
+  const { stageRef, resultRef } = useFightInView(phase, phase === 'finished-manual');
 
   // Promoted role (Elite / Mini-Boss) is encoded in the display name; surface it as a
   // glanceable pill and drop the role word from the name to avoid duplication.
   const { role: mobRole, name: mobNameWithoutRole } = splitEncounterMobDisplayName(mobDisplayName);
 
   const playbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const logScrollRef = useRef<HTMLDivElement>(null);
 
@@ -117,37 +187,6 @@ export function CombatPlayback({
     }
   }, [phase, revealedCount, log.length, outcome, onComplete]);
 
-  // Shake effect when a new entry with damage, heal, or effects is revealed
-  useEffect(() => {
-    if (revealedCount === 0) return;
-
-    const entry = log[revealedCount - 1];
-    if (!entry) return;
-
-    let target: 'combatantA' | 'combatantB' | null = null;
-
-    if (entry.damage && entry.damage > 0) {
-      // Damage: shake the target (opposite of actor)
-      target = entry.actor === 'combatantA' ? 'combatantB' : 'combatantA';
-    } else if (entry.healAmount && entry.healAmount > 0) {
-      // Heal: shake the caster
-      target = entry.actor;
-    } else if (entry.effectsApplied && entry.effectsApplied.length > 0) {
-      // Buff/debuff: shake whoever is affected
-      const effectTarget = entry.effectsApplied[0].target;
-      target = effectTarget;
-    }
-
-    if (!target) return;
-
-    setShakeTarget(target);
-    shakeTimer.current = setTimeout(() => setShakeTarget(null), 300);
-
-    return () => {
-      if (shakeTimer.current) clearTimeout(shakeTimer.current);
-    };
-  }, [revealedCount, log]);
-
   // Auto-scroll combat log to bottom as entries are revealed
   useEffect(() => {
     if (logScrollRef.current) {
@@ -159,7 +198,6 @@ export function CombatPlayback({
   useEffect(() => {
     return () => {
       if (playbackTimer.current) clearTimeout(playbackTimer.current);
-      if (shakeTimer.current) clearTimeout(shakeTimer.current);
       if (completeTimer.current) clearTimeout(completeTimer.current);
     };
   }, []);
@@ -200,108 +238,81 @@ export function CombatPlayback({
     if (foundA && foundB) break;
   }
 
+  const firstBeat = Math.max(0, revealedCount - SHOWN_BEATS);
+  const events = activeEvents ?? [];
+
   return (
-    <div>
-      {/* Header */}
-      <div className="flex items-center justify-center gap-2 font-bold text-[var(--rpg-text-primary)] flex-wrap font-almendra">
-        {mobImageSrc && (
-          <img src={mobImageSrc} alt={mobDisplayName} className="w-10 h-10 rounded object-cover" />
-        )}
-        {mobNameWithoutRole}
-        <MobRolePill role={mobRole} />
-        {activeEvents && activeEvents.some(e => e.appliedToThisMob && !e.effectType.startsWith('player_') && e.effectType !== 'durability_shield') && (
-          <EventBadges inline modifiers={activeEvents.filter(e => e.appliedToThisMob && !e.effectType.startsWith('player_') && e.effectType !== 'durability_shield').map(e => ({
-            title: e.title, effectType: e.effectType, effectValue: e.effectValue, isGlobal: false,
-          }))} />
-        )}
+    <div className="space-y-3">
+      <div ref={stageRef} className={CLEAR_OF_BARS}>
+        <FightStage
+          backgroundSrc={backgroundSrc}
+          hero={{
+            name: playerLabel,
+            hp: currentPlayerHp,
+            maxHp: playerMaxHp,
+            stamina: currentStamina,
+            maxStamina: playerMaxStamina,
+            mana: currentMana,
+            maxMana: playerMaxMana,
+            badges: <CombatEventBadges events={events.filter(isPlayerEvent)} />,
+          }}
+          foes={[{
+            id: STAGE_FOE,
+            name: mobNameWithoutRole,
+            role: mobRole,
+            imageSrc: mobImageSrc,
+            gear: opponentGear,
+            hp: currentMobHp,
+            maxHp: mobMaxHp,
+            ...(showOpponentResources && {
+              stamina: opponentStamina,
+              maxStamina: opponentMaxStamina,
+              mana: opponentMana,
+              maxMana: opponentMaxMana,
+            }),
+            badges: <CombatEventBadges events={events.filter(e => e.appliedToThisMob && !isPlayerEvent(e))} />,
+          }]}
+          beats={log.slice(firstBeat, revealedCount).map((_, i) => beatOfLogEntry(log, firstBeat + i))}
+          pace={Math.min(1, effectiveSpeedMs / NORMAL_SPEED_MS)}
+          caption={phase === 'playing' ? (
+            <ActionCaption entry={log[revealedCount - 1]} />
+          ) : (
+            <span className={cn(
+              'font-almendra text-2xl font-bold',
+              outcome in OUTCOME_LABEL ? 'text-[var(--rpg-gold)]' : 'text-[var(--rpg-red-light)]',
+            )}>
+              {OUTCOME_LABEL[outcome] ?? 'Defeated!'}
+            </span>
+          )}
+        />
       </div>
 
-      {/* HP Bars */}
-      <div className="space-y-3 my-4">
-        {/* Player HP + resources */}
-        <div className={shakeTarget === 'combatantA' ? 'animate-shake' : ''}>
-          <div className="text-xs mb-1 flex items-center gap-2">
-            <span className="text-[var(--rpg-green-light)]">{playerLabel}</span>
-            {activeEvents && (
-              <EventBadges inline modifiers={activeEvents.filter(e => e.effectType.startsWith('player_') || e.effectType === 'durability_shield').map(e => ({
-                title: e.title, effectType: e.effectType, effectValue: e.effectValue, isGlobal: false,
-              }))} />
-            )}
-          </div>
-          <ResourceStatusBar
-            currentHp={currentPlayerHp}
-            maxHp={playerMaxHp}
-            currentStamina={currentStamina}
-            maxStamina={playerMaxStamina}
-            currentMana={currentMana}
-            maxMana={playerMaxMana}
-            compact
-          />
+      {phase !== 'playing' && outcome === 'victory' && rewards && (
+        <div className="rpg-victory-pulse rounded-lg p-3 text-center">
+          <CombatRewardsSummary rewards={rewards} outcome={outcome} />
         </div>
+      )}
 
-        {/* Opponent HP + optional resources */}
-        <div className={shakeTarget === 'combatantB' ? 'animate-shake' : ''}>
-          <div className="text-xs mb-1">
-            <span className="text-[var(--rpg-red)]">{mobDisplayName}</span>
-          </div>
-          <ResourceStatusBar
-            currentHp={Math.max(0, currentMobHp)}
-            maxHp={mobMaxHp}
-            currentStamina={showOpponentResources ? opponentStamina : 0}
-            maxStamina={showOpponentResources ? opponentMaxStamina : 0}
-            currentMana={showOpponentResources ? opponentMana : 0}
-            maxMana={showOpponentResources ? opponentMaxMana : 0}
-            compact
-          />
+      {phase === 'finished-manual' && (
+        <div ref={resultRef} className={cn('text-center', CLEAR_OF_BARS)}>
+          <PixelButton
+            variant={outcome === 'defeat' ? 'danger' : 'secondary'}
+            onClick={onComplete}
+          >
+            {outcome === 'defeat' ? (defeatButtonLabel ?? 'Return to Town') : 'Continue'}
+          </PixelButton>
         </div>
-      </div>
+      )}
 
-      {/* Action flash */}
-      {revealedCount > 0 && (
-        <div className="text-center text-sm mb-2">
-          {(() => {
-            const lastEntry = log[revealedCount - 1];
-            if (lastEntry.action === 'regen') {
-              return <span className="text-teal-400 italic">Resources regenerate</span>;
-            }
-            const displayLabel = lastEntry.actionName ?? lastEntry.spellName;
-            if (lastEntry.effectsExpired && lastEntry.effectsExpired.length > 0) {
-              return <span className="text-[var(--rpg-text-secondary)] italic">
-                {lastEntry.effectsExpired.map(e => `${e.name} wore off`).join(', ')}
-              </span>;
-            }
-            if (lastEntry.interactionResult === 'countered') return <span className="text-[var(--rpg-gold)] font-bold">Countered!</span>;
-            if (lastEntry.interactionResult === 'warded') return <span className="text-purple-400 font-bold">Warded!</span>;
-            if (lastEntry.wasExhausted) return <span className="text-[var(--rpg-text-secondary)] italic">Exhausted &rarr; Defend</span>;
-            if (lastEntry.action === 'potion') {
-              const rt = lastEntry.healResourceType;
-              const color = rt === 'stamina' ? 'text-teal-400' : rt === 'mana' ? 'text-[var(--rpg-blue-light)]' : 'text-[var(--rpg-green-light)]';
-              const label = rt === 'stamina' ? 'STA' : rt === 'mana' ? 'MP' : 'HP';
-              return <span className={color}>🧪 {displayLabel ?? 'Potion'}: +{lastEntry.healAmount} {label}</span>;
-            }
-            if (lastEntry.evaded) return <span className="text-[var(--rpg-blue-light)]">Dodged!</span>;
-            if (lastEntry.isCritical) return <span className="text-[var(--rpg-gold)] font-bold">Critical Hit! <span className="font-pixel font-normal text-[12px]">{lastEntry.damage}</span> dmg</span>;
-            if (lastEntry.damage && lastEntry.damage > 0 && lastEntry.healAmount && lastEntry.healAmount > 0) {
-              const rl = lastEntry.healResourceType === 'stamina' ? 'STA' : lastEntry.healResourceType === 'mana' ? 'MP' : 'HP';
-              return <span className="text-[var(--rpg-text-primary)]">{displayLabel ? `${displayLabel}: ` : ''}<span className="font-pixel text-[12px] text-[var(--rpg-red)]">{lastEntry.damage}</span> dmg, <span className="font-pixel text-[12px] text-[var(--rpg-green-light)]">+{lastEntry.healAmount}</span> {rl}</span>;
-            }
-            if (lastEntry.damage && lastEntry.damage > 0) return <span className="text-[var(--rpg-red)]">{displayLabel ? `${displayLabel}: ` : ''}<span className="font-pixel text-[12px]">{lastEntry.damage}</span> dmg</span>;
-            if (lastEntry.healAmount && lastEntry.healAmount > 0) {
-              const rt2 = lastEntry.healResourceType;
-              const c2 = rt2 === 'stamina' ? 'text-teal-400' : rt2 === 'mana' ? 'text-[var(--rpg-blue-light)]' : 'text-[var(--rpg-green-light)]';
-              const l2 = rt2 === 'stamina' ? 'STA' : rt2 === 'mana' ? 'MP' : 'HP';
-              return <span className={c2}>{displayLabel ? `${displayLabel}: ` : ''}<span className="font-pixel text-[12px]">+{lastEntry.healAmount}</span> {l2}</span>;
-            }
-            if (lastEntry.effectsApplied && lastEntry.effectsApplied.length > 0) {
-              const e = lastEntry.effectsApplied[0];
-              return <span className="text-[var(--rpg-blue-light)]">
-                {displayLabel} ({formatCombatEffectDescription(e)})
-              </span>;
-            }
-            if (lastEntry.roll && !lastEntry.damage) return <span className="text-[var(--rpg-text-secondary)]">Miss!</span>;
-            if (displayLabel) return <span className="text-[var(--rpg-blue-light)]">{displayLabel}</span>;
-            return null;
-          })()}
+      {/* Skip button */}
+      {phase === 'playing' && (
+        <div className="text-center">
+          <button
+            className="text-xs text-[var(--rpg-text-secondary)] hover:text-[var(--rpg-text-primary)] underline"
+            onClick={onSkip}
+          >
+            Skip
+          </button>
         </div>
       )}
 
@@ -319,43 +330,6 @@ export function CombatPlayback({
           />
         ))}
       </div>
-
-      {/* Outcome display */}
-      {phase !== 'playing' && (
-        <div className={`text-center mt-4 space-y-3 rounded-lg p-3 ${outcome === 'victory' ? 'rpg-victory-pulse' : ''}`}>
-          <div className={`text-xl font-bold font-almendra ${outcome === 'victory' ? 'text-[var(--rpg-gold)]'
-              : outcome === 'fled' || outcome === 'draw' ? 'text-[var(--rpg-gold)]'
-                : 'text-[var(--rpg-red)]'
-            }`}>
-            {outcome === 'victory' ? 'Victory!' : outcome === 'fled' ? 'Fled!' : outcome === 'draw' ? 'Draw!' : 'Defeated!'}
-          </div>
-
-          {outcome === 'victory' && rewards && (
-            <CombatRewardsSummary rewards={rewards} outcome={outcome} />
-          )}
-
-          {phase === 'finished-manual' && (
-            <PixelButton
-              variant={outcome === 'defeat' ? 'danger' : 'secondary'}
-              onClick={onComplete}
-            >
-              {outcome === 'defeat' ? (defeatButtonLabel ?? 'Return to Town') : 'Continue'}
-            </PixelButton>
-          )}
-        </div>
-      )}
-
-      {/* Skip button */}
-      {phase === 'playing' && (
-        <div className="text-center mt-3">
-          <button
-            className="text-xs text-[var(--rpg-text-secondary)] hover:text-[var(--rpg-text-primary)] underline"
-            onClick={onSkip}
-          >
-            Skip
-          </button>
-        </div>
-      )}
     </div>
   );
 }
