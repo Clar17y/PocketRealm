@@ -21,10 +21,11 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 
 ### Other Backends (Render)
 - `rattle.pocketrealm.gg` and `blood.pocketrealm.gg` show the same Vercel deployment, but talk to a server with the same API written in Rattle or Blood. `apps/web/src/lib/backends.ts` maps these hostnames to their API. Every other hostname uses `NEXT_PUBLIC_API_URL`.
-- `render.yaml` describes both services. They share Postgres, Redis, the keys for sessions, mail and push, and the webhook for support tickets with the API above, and copy these secrets from its service. After a change there, sync the Blueprint again.
+- `render.yaml` describes both services. They share Postgres, Redis, the keys for sessions, mail, push and Stripe, and the webhook for support tickets with the API above, and copy these secrets from its service. After a change there, sync the Blueprint again.
 - Unlike the API they don't deploy on a commit. Start a deploy at Render when a new version should go live.
 - The server where something happens sends the push messages for it, so all of them need the same `VAPID_*` keys.
-- Payments and the Discord bot are only set up for the API. If another server gets the bot's routes too, it needs the same key for signing link codes.
+- Players can buy Champion days on each website. Its server opens Stripe's page and credits the purchase when the player comes back. Stripe itself reports every purchase only to the API, whose webhook credits it too, for players who don't come back. Whichever comes second changes nothing. So only the API has `STRIPE_WEBHOOK_SECRET`. The others warn about that when they start, and answer 503 on the webhook's route.
+- The Discord bot is only set up for the API. If another server gets the bot's routes too, it needs the same key for signing link codes.
 - Each server has its own timers for boss and raid rounds. A guarded update in Postgres, for bosses also a lock in Redis, lets only one of them play a round. [One world, several servers](https://github.com/Clar17y/PocketRealm-Rattle/blob/main/realm/online/SHARED.md) has these rules and the known gaps.
 - The login is kept in the browser per hostname, so players log in once on each.
 - To add a backend: a service in `render.yaml` with its own `CORS_ORIGINS` and `APP_URL`, an entry in `backends.ts`, its hostname in the `noindex` rule of `next.config.mjs`, the domain in Vercel, and DNS records for the website and the API.
@@ -90,6 +91,8 @@ All variables are required in production unless marked optional. Set them in Ren
 | `RESEND_API_KEY` | yes | — | Transactional email sender (password resets, verification) |
 | `EMAIL_FROM` | yes | `noreply@pocketrealm.gg` | Verified sender address for Resend. The emails add the name `PocketRealm` unless it already has one. |
 | `APP_URL` | yes | `http://localhost:3002` | Address of the website, without a slash at the end. Links, pictures and fonts in emails use it, and so do the payment pages. |
+| `STRIPE_SECRET_KEY` | yes (prod), no (dev) | — | Stripe API key for buying Champion days. Without it the button answers `Stripe is not configured`. |
+| `STRIPE_WEBHOOK_SECRET` | yes (prod), no (dev) | — | Signing secret of the webhook at Stripe that calls `/api/v1/premium/webhook/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. |
 
 ### Discord Bot Worker (Render)
 
