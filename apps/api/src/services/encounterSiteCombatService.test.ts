@@ -1,7 +1,6 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type {
-  BossActiveEffect,
   CombatantStats,
   RaidParticipant,
   RaidParticipantResult,
@@ -1163,7 +1162,7 @@ describe('startManualEncounterRoom', () => {
     await startManualEncounterRoom('test-player', 'site-1', 'Tester');
 
     expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number));
-    expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ turnCostCharged: 140 });
+    expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ fightId: expect.stringMatching(/^[\da-f-]{36}$/), turnCostCharged: 140 });
     expectNumbersBeforeDecay();
   });
 
@@ -1240,57 +1239,14 @@ describe('resolveManualEncounterRound', () => {
     expect(databaseMocks.prisma.player.update).not.toHaveBeenCalled();
   });
 
-  describe('when another request has ended the fight meanwhile', () => {
-    const ended = { statusCode: 400, code: 'NO_COMBAT_SESSION' };
-
-    /** One round against a monster with 5 health. */
-    function play(activeEffects: BossActiveEffect[]) {
-      const state = makeManualEncounterState({ mobs: [makeMob({ id: makeEncounterMobId(1), hp: 5, activeEffects })] });
-      redisMock.get.mockResolvedValue(JSON.stringify(state));
-      combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-        playerTemplate: state.participant.template,
-        actionDefinitions: state.participant.actionDefinitions,
-      });
-      return resolveManualEncounterRound(state.playerId, state.siteId, {});
-    }
-
-    it('does not bring it back', async () => {
-      redisMock.set.mockResolvedValue(null);
-
-      await expect(play([])).rejects.toMatchObject(ended);
-      expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number), 'XX');
-    });
-
-    it('does not end it a second time', async () => {
-      redisMock.del.mockResolvedValue(0);
-
-      await expect(play([{
-        name: 'Arcane Burn',
-        stat: 'attack',
-        modifier: 0,
-        roundsRemaining: 1,
-        damagePerRound: 10,
-        dotDamageType: 'magic',
-        sourceScalingStat: 'magic',
-      }])).rejects.toMatchObject(ended);
-      expect(databaseMocks.prisma.$transaction).not.toHaveBeenCalled();
-    });
-  });
-
-  it.each([
-    ['', 1],
-    [', also without Redis at the end', new Error('ERR monthly request limit exceeded')],
-  ])('charges the price that the room had at its start%s', async (_name, removed) => {
-    redisMock.del.mockImplementation(async () => {
-      if (removed instanceof Error) throw removed;
-      return removed;
-    });
+  /** One round against a monster with 5 health. It falls at the end of the round if it burns. */
+  function playRound({ burns }: { burns: boolean }) {
     const state = makeManualEncounterState({
       mobs: [
         makeMob({
           id: makeEncounterMobId(1),
           hp: 5,
-          activeEffects: [{
+          activeEffects: burns ? [{
             name: 'Arcane Burn',
             stat: 'attack',
             modifier: 0,
@@ -1298,12 +1254,12 @@ describe('resolveManualEncounterRound', () => {
             damagePerRound: 10,
             dotDamageType: 'magic',
             sourceScalingStat: 'magic',
-          }],
+          }] : [],
         }),
       ],
     });
     // Another price than the 70 turns of now
-    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, turnCostCharged: 130 }));
+    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, fightId: 'fight-1', turnCostCharged: 130 }));
     combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
       playerTemplate: state.participant.template,
       actionDefinitions: state.participant.actionDefinitions,
@@ -1319,13 +1275,36 @@ describe('resolveManualEncounterRound', () => {
       totalRooms: 1,
       roomStrategy: [],
     });
+    return resolveManualEncounterRound(state.playerId, state.siteId, {});
+  }
 
-    await resolveManualEncounterRound(state.playerId, state.siteId, {});
+  it('charges the price that the room had at its start and logs the fight under its own id', async () => {
+    await playRound({ burns: true });
 
-    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, state.playerId, 130);
+    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, 'test-player', 130);
     expect(databaseMocks.tx.activityLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ turnsSpent: 130 }),
+      data: expect.objectContaining({ id: 'fight-1', turnsSpent: 130 }),
     });
+  });
+
+  it('refuses the end of a fight that another request has saved already', async () => {
+    databaseMocks.tx.activityLog.create.mockRejectedValue({ code: 'P2002' });
+
+    await expect(playRound({ burns: true })).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
+    expect(serviceMocks.setAllResources).not.toHaveBeenCalled();
+  });
+
+  it('keeps every other error at the end of a fight', async () => {
+    databaseMocks.tx.activityLog.create.mockRejectedValue(new Error('no connection'));
+
+    await expect(playRound({ burns: true })).rejects.toThrow('no connection');
+  });
+
+  it('does not bring back a fight that another request has ended', async () => {
+    redisMock.set.mockResolvedValue(null);
+
+    await expect(playRound({ burns: false })).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
+    expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number), 'XX');
   });
 
   it('tracks quest progress for the mob killed when clearing a manual room', async () => {

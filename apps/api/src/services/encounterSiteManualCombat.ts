@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Prisma, prisma } from '@pocketrealm/database';
 import { redis } from '../redis';
 import {
@@ -22,6 +23,7 @@ import { AppError } from '../middleware/errorHandler';
 import { fetchFreshTemplateData, splitAndGrantXp } from './combatOrchestrationService';
 import type { AttackSkill } from './combatStatsService';
 import { assertCanAct, assertInZone } from '../utils/routeHelpers';
+import { isUniqueViolation } from '../utils/safeUpsert';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
@@ -67,6 +69,8 @@ import { trackEncounterSiteKillProgress } from './encounterSiteProgressService';
 // ---------------------------------------------------------------------------
 
 interface ManualCombatState {
+  /** Becomes the id of its activity log, so a fight can't be saved twice. Older fights in Redis have none. */
+  fightId?: string;
   playerId: string;
   siteId: string;
   currentRoom: number;
@@ -180,12 +184,11 @@ function ensureManualXpContributions(state: ManualCombatState): EncounterSiteXpC
   };
 }
 
-/** Returns false if there was no session any more. */
-export async function deleteCombatSession(playerId: string, siteId: string): Promise<boolean> {
+export async function deleteCombatSession(playerId: string, siteId: string): Promise<void> {
   try {
-    return (await redis.del(combatSessionKey(playerId, siteId))) > 0;
+    await redis.del(combatSessionKey(playerId, siteId));
   } catch {
-    return true; // Best-effort: a fight that has ended is saved without Redis as well
+    // Best-effort
   }
 }
 
@@ -341,6 +344,7 @@ export async function startManualEncounterRoom(
   const turnCostCharged = roomMobs.length * turnCostPerMob;
 
   await setCombatSession(playerId, siteId, {
+    fightId: randomUUID(),
     playerId,
     siteId,
     currentRoom,
@@ -525,8 +529,8 @@ export async function resolveManualEncounterRound(
     };
   }
 
-  // Room resolved — remove session from Redis and persist to DB. Only one request can end a fight.
-  if (!await deleteCombatSession(playerId, siteId)) throw noCombatSession();
+  // Room resolved — remove session from Redis and persist to DB
+  await deleteCombatSession(playerId, siteId);
 
   const { availableSlots: chestAvailableSlots } = await getInventoryState(playerId);
 
@@ -613,6 +617,7 @@ export async function resolveManualEncounterRound(
     // Log room combat to activity history
     await tx.activityLog.create({
       data: {
+        id: state.fightId,
         playerId,
         activityType: 'combat',
         turnsSpent: state.turnCostCharged,
@@ -647,6 +652,9 @@ export async function resolveManualEncounterRound(
       xpAwarded,
       newlyDefeatedMobs,
     };
+  }).catch((err: unknown) => {
+    // The log is there already, so another request has saved this fight
+    throw isUniqueViolation(err) ? noCombatSession() : err;
   });
 
   // Update player HP/resources
