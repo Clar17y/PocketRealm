@@ -21,6 +21,23 @@ const gearDrops = getGearDropTables().map((drop) => ({
   item: itemsById.get(drop.itemTemplateId)!,
 }));
 
+const readMigration = (name: string) => readFileSync(
+  resolve(process.cwd(), 'prisma', 'migrations', name, 'migration.sql'),
+  'utf8',
+);
+
+/** The new values of shared numbers in a migration. They have to be allowed and to replace the original values. */
+function readNewNumbers(sql: string): Record<string, number> {
+  const rows = [...sql.matchAll(/^ {2}\('([\w.]+)', ([\d.]+), ([\d.]+)\),?$/gm)];
+  for (const [, key, oldValue] of rows) {
+    expect(Number(oldValue), key).toBe(ORIGINAL_GAME_NUMBERS[key as GameNumberKey]);
+  }
+
+  const values = Object.fromEntries(rows.map(([, key, , value]) => [key, Number(value)]));
+  expect(findInvalidGameNumbers({ ...ORIGINAL_GAME_NUMBERS, ...values })).toEqual([]);
+  return values;
+}
+
 describe('gear drops', () => {
   it('give every ordinary mob one piece of each kind that its own level allows', () => {
     for (const mob of mobs) {
@@ -61,10 +78,7 @@ describe('armor tiers', () => {
 // Existing databases get the values of the seed from this migration.
 // If the seed changes again, a newer migration has to do that, and these tests should read the newer one.
 describe('better balance migration', () => {
-  const sql = readFileSync(
-    resolve(process.cwd(), 'prisma', 'migrations', '20261231060000_better_balance', 'migration.sql'),
-    'utf8',
-  );
+  const sql = readMigration('20261231060000_better_balance');
   const unquote = (text: string) => text.replaceAll("''", "'");
 
   it('gives items the stats of the seed', () => {
@@ -100,18 +114,31 @@ describe('better balance migration', () => {
   });
 
   it('gives four shared numbers new values', () => {
-    const rows = [...sql.matchAll(/^ {2}\('([\w.]+)', ([\d.]+), ([\d.]+)\),?$/gm)];
-    const values = Object.fromEntries(rows.map(([, key, , value]) => [key, Number(value)]));
-
-    expect(values).toEqual({
+    expect(readNewNumbers(sql)).toEqual({
       'EXPLORATION_CONSTANTS.TRAVEL_AMBUSH_CHANCE_PER_TURN': 0.03,
       'EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1': 15,
       'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': 0.75,
       'EQUIPMENT_CONSTANTS.WEAPON_ATTRIBUTE_PER_LEVEL': 0.5,
     });
-    expect(findInvalidGameNumbers({ ...ORIGINAL_GAME_NUMBERS, ...values })).toEqual([]);
-    for (const [, key, oldValue] of rows) {
-      expect(Number(oldValue), key).toBe(ORIGINAL_GAME_NUMBERS[key as GameNumberKey]);
-    }
+  });
+});
+
+describe('stat rules migration', () => {
+  it('turns every rule on', () => {
+    expect(readNewNumbers(readMigration('20270101160000_turn_on_stat_rules'))).toEqual({
+      'HP_CONSTANTS.HP_PER_VITALITY': 3,
+      'HP_CONSTANTS.HP_PER_LEVEL': 1,
+      'HP_CONSTANTS.REST_HEAL_SHARE': 0.024,
+      'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': 0.015,
+      'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': 1,
+      'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5,
+      'WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS': 1,
+      'WORLD_EVENT_CONSTANTS.BOSS_DAMAGE_MULTIPLIER': 1.5,
+      'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': 5,
+      'CHARACTER_CONSTANTS.REGEN_PER_SPIRIT': 0.3,
+      'CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED': 0.0125,
+      'CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED': 0.5,
+      'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': 0.03,
+    });
   });
 });
