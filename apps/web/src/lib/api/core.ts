@@ -182,11 +182,13 @@ export async function fetchApi<T>(
         }
       }
 
-      const error = (json && 'error' in json ? json.error : undefined) || {
-        message: 'Unknown error',
-        code: 'UNKNOWN',
+      if (json && 'error' in json && json.error) return { error: json.error };
+      // Only for an address that a server doesn't know yet, it answers 404 without an error of ours.
+      return {
+        error: res.status === 404
+          ? { message: 'This backend does not have this yet', code: 'UNKNOWN_ROUTE' }
+          : { message: 'Unknown error', code: 'UNKNOWN' },
       };
-      return { error };
     }
 
     if (!jsonParsed) return { error: { message: 'Invalid server response', code: 'INVALID_RESPONSE' } };

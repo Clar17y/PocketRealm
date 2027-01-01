@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1613 lines, 88 models, 108 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1967 lines, 90 models, 117 migration directories).
 
 To refresh these counts:
 
@@ -33,6 +33,7 @@ To refresh these counts:
 - **Crowns & Leaderboards:** PlayerCrown
 - **Guilds:** Guild, GuildMember, GuildUpgrade, GuildProject, GuildProjectContribution, GuildContract, GuildLog, GuildJoinRequest
 - **Guild Expeditions:** GuildExpedition, GuildExpeditionMember, ExpeditionCooldown
+- **Raids for one player:** Companion, CompanionRaid
 - **Friends & Mail:** Friendship, PlayerBlock, FriendMail
 - **Notifications:** PushSubscription
 - **Diagnostics:** ApiLatencySnapshot

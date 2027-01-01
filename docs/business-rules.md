@@ -57,6 +57,7 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 | Zone Travel | `ZONE_CONSTANTS.TRAVEL_COST` * terrain multiplier |
 | Expedition Signup | `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` per player\* |
 | Expedition KO Recovery | 500 turns (between rooms) |
+| Raid with companions | `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` per raid\* |
 
 \* Read from the `game_numbers` table for each action, see [Numbers that change without a deploy](reference/game-constants.md#numbers-that-change-without-a-deploy). A room that a player fights by hand keeps the cost per mob from its start.
 
@@ -281,7 +282,7 @@ Hit chance uses a sigmoid curve: `1 / (1 + ((avoidScore + bias) / hitScore) ^ ex
 
 ## Threat System
 
-Applies to boss encounters and guild expeditions (raid round resolver).
+Applies to boss encounters, guild expeditions and raids for one player (raid round resolver).
 
 - Each player has a threat value, initialized to 0 at room/encounter start
 - Damage adds threat: `damage * BOSS_ENCOUNTER_CONSTANTS.THREAT_PER_DAMAGE`
@@ -347,7 +348,7 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 - Guild XP: 25 per room cleared, 100 bonus on completion
 
 ### Set Bonuses
-- Two and four worn pieces of a raid set (`item_templates.set_id`) give a bonus in expeditions, but not in any other fight. A broken piece does not count
+- Two and four worn pieces of a raid set (`item_templates.set_id`) give a bonus in expeditions and in raids for one player, but not in any other fight. A broken piece does not count
 - The percentages below are the original ones; the `game_numbers` table can change them (`EXPEDITION_SET_CONSTANTS`)
 - Vanguard: 2 pieces +10% max HP, at signup, KO recovery and in every room; 4 pieces: Counter also adds the threat and the taunt timer of Taunt
 - Sharpshooter: 2 pieces +10% crit chance; 4 pieces: a hit that a mob survives has a 15% chance to land a second time, with own damage and crit rolls, but without a hit roll, a cost or a second effect
@@ -363,6 +364,34 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 - Pre-defined mob rosters per tier; random theme chosen at launch, persists across wipe retries
 - Boss has HP threshold phases at 50% and 25%
 - Boss can summon adds (up to 8 total); summoned mobs do NOT act the round they spawn
+
+## Raids for One Player
+
+The tier 1 themes of the guild expeditions, for one player with hired companions. No guild, no timer: a round is fought when the player asks for it. Rooms, mobs, round resolver, tokens and set bonuses are those of the guild expeditions.
+
+### Start
+- Costs `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` turns and the gold for the companions, asks for the level of tier 1
+- 0 to `EXPEDITION_CONSTANTS.MAX_COMPANIONS` different companions. Each is a row of `companions` with a price, stats and a rotation of its own, which don't depend on the player
+- Blocked while in recovery state
+- One raid per player at a time. It blocks nothing else
+- Everybody starts at full HP, stamina and mana, whatever the player has outside. The raid keeps its own values, so it doesn't change the player's HP, stamina or mana outside either
+
+### Fight
+- One round (`mode: round`) or the rest of the room (`mode: room`). Every request names the attempt, room and round that the player saw. If the raid stands elsewhere, the answer is 409 `CONCURRENT_MODIFICATION`
+- The orders of a request count for the whole party and for this request only: one enemy to attack (otherwise the one with the lowest HP), one member to heal (otherwise the one with the lowest HP)
+- The player fights with the stats, gear, template and potions of the moment of each request, and the companions with their current rows. There is no equipment lock
+- The player can be knocked out while the companions go on
+- A room is lost when all have fallen, or if it isn't cleared after `AUTO_RESOLVE_MAX_ROUNDS` rounds
+
+### After a Room
+- Cleared: tokens as in a guild expedition, `AUTO_RESOLVE_TOKEN_BONUS_PERCENT` more if the room was fought in one request from its first round. The party rests at once (20% HP, 30% stamina, 30% mana) and the fallen get up
+- Lost: the same room begins again, with everybody at full strength. The third loss (`MAX_ATTEMPTS`) ends the raid as `failed`. Tokens of cleared rooms stay
+- Last room cleared: completion bonus as in a guild expedition, status `completed`
+- Kills count for the raid bestiary. No guild XP, no loot
+
+### Cooldown
+- Per theme: once a room is cleared, the same raid opens again 7 days after its start. A raid without a cleared room closes nothing
+- The cooldowns of a guild don't count here, nor the other way round
 
 ## Tutorial System
 

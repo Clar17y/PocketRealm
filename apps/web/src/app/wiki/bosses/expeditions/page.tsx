@@ -11,7 +11,7 @@ const { Var, Out, Const, Op, Comment } = FormulaBlock;
 export const metadata: Metadata = {
   title: 'Expeditions - Pocketrealm Wiki',
   description:
-    'Guild expedition mechanics: room progression, multi-mob encounters, AoE behavior, and reward tokens.',
+    'Guild expeditions and raids for one player: room progression, multi-mob encounters, AoE behavior, and reward tokens.',
 };
 
 const bossRelated = [
@@ -66,6 +66,52 @@ export default function ExpeditionsPage() {
           <strong>Expedition hit curve:</strong> expeditions use the{' '}
           <code>pve_expedition</code> hit curve, which is stricter than open
           world PvE but more forgiving than PvP.
+        </li>
+      </ul>
+
+      <h2>Raids for One Player</h2>
+      <p>
+        The Raids tab has the same tier 1 expeditions for a single player,
+        without a guild and without waiting between the rounds. Up to{' '}
+        {EXPEDITION_CONSTANTS.MAX_COMPANIONS} hired companions take the places
+        of the other members. A raid costs{' '}
+        <Const><GameNumber name="EXPEDITION_CONSTANTS.SIGNUP_TURN_COST" /></Const>{' '}
+        turns and asks for level{' '}
+        <GameNumber name="EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1" />.
+      </p>
+      <ul>
+        <li>
+          <strong>Companions:</strong> a tank, a healer and several fighters
+          work for gold, for one raid. Each has stats and a rotation of their
+          own, which do not depend on your level or gear. Everybody starts at
+          full strength.
+        </li>
+        <li>
+          <strong>Orders:</strong> you fight with your combat template and can
+          change it between rounds. Choose an enemy that the whole party
+          attacks and a member who gets the heals, or leave both to the party.
+        </li>
+        <li>
+          <strong>One round or the whole room:</strong> a room that you fight in
+          one go from its first round pays{' '}
+          {(EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT * 100).toFixed(0)}%
+          more tokens.
+        </li>
+        <li>
+          <strong>Between rooms:</strong> the party recovers as much as in a
+          guild expedition, but at once, and whoever fell stands up again.
+        </li>
+        <li>
+          <strong>A lost room</strong> starts again with everybody at full
+          strength. The raid is over when the party has lost{' '}
+          {EXPEDITION_CONSTANTS.MAX_ATTEMPTS} times.
+        </li>
+        <li>
+          <strong>Rewards:</strong> the same tokens as in a guild expedition,
+          with the completion bonus. There is no guild XP. Once you have cleared
+          a room, this raid opens again{' '}
+          {EXPEDITION_CONSTANTS.WEEKLY_COOLDOWN_MS / (24 * 60 * 60 * 1000)} days
+          after its start. The other raids stay open.
         </li>
       </ul>
 
@@ -231,8 +277,8 @@ export default function ExpeditionsPage() {
       <h2>Set Bonuses</h2>
       <p>
         The expedition shop sells three sets for tokens. Wearing several pieces
-        of one set gives bonuses in expeditions only. A broken piece does not
-        count.
+        of one set gives bonuses in expeditions and raids only. A broken piece
+        does not count.
       </p>
       <table className="wiki-table">
         <thead>

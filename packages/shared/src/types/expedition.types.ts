@@ -375,7 +375,7 @@ export interface ExpeditionTheme {
 
 export type ExpeditionSetId = 'vanguard' | 'sharpshooter' | 'arcanist';
 
-/** What a player's worn pieces of raid sets give in a guild expedition. */
+/** What a player's worn pieces of raid sets give in a guild expedition or a companion raid. */
 export interface ExpeditionSetBonuses {
   maxHpPercent: number;
   critChancePercent: number;

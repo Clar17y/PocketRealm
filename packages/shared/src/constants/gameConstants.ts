@@ -1765,7 +1765,7 @@ export const EXPEDITION_TOKEN_CONSTANTS = {
   TOKEN_COST_BOOTS: 60,
 } as const;
 
-/** Bonuses for wearing several pieces of a raid set. They count in guild expeditions only. */
+/** Bonuses for wearing several pieces of a raid set. They count in guild expeditions and companion raids only. */
 export const EXPEDITION_SET_CONSTANTS = {
   SMALL_BONUS_PIECES: 2,
   BIG_BONUS_PIECES: 4,

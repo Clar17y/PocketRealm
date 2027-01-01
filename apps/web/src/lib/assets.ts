@@ -99,14 +99,17 @@ export interface ExpeditionContext {
   isBossRoom: boolean;
 }
 
+export function raidBackgroundSrc({ theme, isBossRoom }: ExpeditionContext): string {
+  return `/assets/screens/screen_expedition_${theme}${isBossRoom ? '_boss' : ''}.webp`;
+}
+
 export function screenBackgroundSrc(
   screen: string,
   activeCraftingSkill?: string,
   expeditionContext?: ExpeditionContext,
 ): string | undefined {
-  if (screen === 'guild' && expeditionContext) {
-    const suffix = expeditionContext.isBossRoom ? '_boss' : '';
-    return `/assets/screens/screen_expedition_${expeditionContext.theme}${suffix}.webp`;
+  if ((screen === 'guild' || screen === 'raids') && expeditionContext) {
+    return raidBackgroundSrc(expeditionContext);
   }
   if (screen === 'crafting' && activeCraftingSkill && CRAFTING_SKILLS.has(activeCraftingSkill)) {
     return `/assets/screens/screen_${activeCraftingSkill}.webp`;

@@ -76,6 +76,18 @@ describe('fetchApi auth options', () => {
     expect(authorizationOf(fetchMock.mock.calls[0])).toBe('Bearer old-access-token');
     expect(authorizationOf(fetchMock.mock.calls[2])).toBe('Bearer new-access-token');
   });
+
+  it('tells an address that the backend does not know from something that it did not find', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('<pre>Cannot GET /api/v1/raids</pre>', { status: 404 }))
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'Raid not found', code: 'NOT_FOUND' } }, 404))
+      .mockResolvedValueOnce(new Response('<h1>Bad Gateway</h1>', { status: 502 }));
+
+    const codes = [];
+    for (let i = 0; i < 3; i++) codes.push((await fetchApi('/api/v1/raids')).error?.code);
+
+    expect(codes).toEqual(['UNKNOWN_ROUTE', 'NOT_FOUND', 'UNKNOWN']);
+  });
 });
 
 describe('checkApiReady', () => {
