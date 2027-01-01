@@ -277,6 +277,7 @@ export function ArenaScreen({ characterLevel, busyAction, currentTurns, playerId
     >
       <CombatPlayback
         mobDisplayName={lastResult.defenderName}
+        opponentGear={lastResult.defenderGear}
         outcome={lastResult.isDraw ? 'draw' : lastResult.winnerId === playerId ? 'victory' : 'defeat'}
         playerMaxHp={lastResult.combat.combatantAMaxHp}
         playerStartHp={lastResult.attackerStartHp}

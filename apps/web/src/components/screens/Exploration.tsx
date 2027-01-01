@@ -328,6 +328,7 @@ export function Exploration({ currentZone, explorationProgress, trackableMobFami
             playerMaxStamina={maxStamina}
             playerMaxMana={maxMana}
             strangerLine={strangerLine}
+            combatBackgroundSrc={currentZone.imageSrc}
             embedded
           />
         </PlaybackSurface>

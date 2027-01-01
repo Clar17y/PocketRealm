@@ -6,6 +6,7 @@ import { TurnPlayback } from './TurnPlayback';
 describe('TurnPlayback zone discovery', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    Element.prototype.scrollIntoView = vi.fn();
   });
 
   afterEach(() => {

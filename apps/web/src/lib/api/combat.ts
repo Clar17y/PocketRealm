@@ -209,6 +209,8 @@ export interface CombatLogEntryResponse {
   spellName?: string;
   healAmount?: number;
   healResourceType?: 'hp' | 'stamina' | 'mana';
+  /** The second hit of one action, without a roll of its own */
+  doubleHit?: true;
   effectsApplied?: Array<{
     stat: string;
     modifier: number;
