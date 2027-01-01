@@ -2785,6 +2785,9 @@ describe('resolveRaidRound', () => {
       // Attack cascaded to mob2 — damage should have been dealt
       expect(pr.damageDealt).toBeGreaterThan(0);
       expect(pr.hit).toBe(true);
+      expect(result.roundLog.phases.playerAttacks).toMatchObject([
+        { targetMobId: 'mob1', splashCascade: [{ targetMobId: 'mob2', hit: true, totalDamage: pr.damageDealt }] },
+      ]);
     });
 
     it('records a miss when all cascade targets also miss', () => {

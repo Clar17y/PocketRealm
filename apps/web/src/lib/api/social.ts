@@ -9,6 +9,7 @@ import type {
   BossEncounterStatus,
   WorldEventStatus,
   TitleStyleVariant,
+  WornGear,
 } from '@pocketrealm/shared';
 import type { NpcKey } from '@pocketrealm/shared/constants/npcDialogue';
 import type { CombatLogEntryResponse, CombatOutcomeResponse } from './combat';
@@ -92,6 +93,7 @@ export interface PvpChallengeResponse {
   defenderRatingChange: number;
   attackerStyle: string;
   defenderStyle: string;
+  defenderGear?: WornGear;
   combat: {
     outcome: CombatOutcomeResponse;
     combatantAMaxHp: number;

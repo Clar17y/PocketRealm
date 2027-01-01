@@ -16,10 +16,14 @@ export function formatEncounterMobDisplayName(
 ): string {
   const { includeRole = true } = options;
   const prefixLabel = mob.prefix ? getPrefixDisplayName(mob.prefix) : null;
-  const baseName = prefixLabel ? stripLeadingPrefix(mob.name, prefixLabel) : mob.name;
   const roleLabel = includeRole ? encounterMobRoleNamePrefix(mob.role) : null;
 
-  return [prefixLabel, roleLabel, baseName].filter(Boolean).join(' ');
+  return [prefixLabel, roleLabel, mobBaseName(mob)].filter(Boolean).join(' ');
+}
+
+/** The name that the mob's picture is filed under. In a started room the name already carries the prefix. */
+export function mobBaseName({ name, prefix }: { name: string; prefix: string | null }): string {
+  return prefix ? stripLeadingPrefix(name, getPrefixDisplayName(prefix)) : name;
 }
 
 function encounterMobRoleNamePrefix(role: EncounterMobRole | null | undefined): string | null {

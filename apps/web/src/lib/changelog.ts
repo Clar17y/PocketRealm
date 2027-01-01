@@ -7,11 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.84',
+    version: '0.85',
     date: '2027-01-01',
     title: 'Raids for One Player',
     summary:
       'The four raids no longer need a guild. From level 15 on, the new Raids tab lets you hire up to four companions for gold and fight the rooms with them, one round at a time or a whole room at once. You choose whom the party attacks and who gets the heals, and you fight with your own combat template. A lost room can be tried again, until the third loss ends the raid. Raids pay the same tokens as guild expeditions, for the same three equipment sets. Each of the four opens once a week. The raid bestiary now counts your kills and shows the current strength of every monster.',
+  },
+  {
+    version: '0.84',
+    date: '2027-01-01',
+    title: 'The Fight Stage',
+    summary:
+      'Fights now happen on a large stage in front of the place where you meet your enemies. Your character stands there in the armour you wear, with your own weapon and shield, and opponents in the Arena and in sparring show what they wear. Every hit, miss, block and heal appears right at the figure it belongs to, in camps, ambushes, the Arena, sparring and training. Sparring with friends works again, and the Training Grounds always list their opponents.',
   },
   {
     version: '0.83',
