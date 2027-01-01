@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAllMobPrefixes } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
 import { incrementStats, resolveAllStats, resolveCrownStats, resolveFamilyKills, resolveAllFamilyKills, resolveStats } from './statsService';
 
@@ -7,6 +8,25 @@ describe('statsService', () => {
     vi.clearAllMocks();
     mockPrisma.playerCrown.findMany.mockResolvedValue([]);
   });
+
+  /** A player without any row of their own yet, a guild and a boss included. */
+  function mockNewPlayer() {
+    mockPrisma.playerStats.findUnique.mockResolvedValue(null);
+    mockPrisma.playerBestiary.findMany.mockResolvedValue([]);
+    mockPrisma.playerBestiaryPrefix.groupBy.mockResolvedValue([]);
+    mockPrisma.playerZoneDiscovery.count.mockResolvedValue(0);
+    mockPrisma.playerZoneExploration.findMany.mockResolvedValue([]);
+    mockPrisma.playerRecipe.count.mockResolvedValue(0);
+    mockPrisma.player.findUnique.mockResolvedValue({ characterLevel: 1 });
+    mockPrisma.playerSkill.findFirst.mockResolvedValue(null);
+    mockPrisma.pvpRating.findUnique.mockResolvedValue(null);
+    mockRawRows({});
+  }
+
+  function mockRawRows({ boss = { kills: 0, damage: 0 }, guild }: { boss?: object; guild?: object }) {
+    mockPrisma.$queryRaw.mockImplementation(async ({ strings }: { strings: string[] }) =>
+      strings[0]!.includes('boss_participants') ? [boss] : guild ? [guild] : []);
+  }
 
   describe('incrementStats', () => {
     it('upserts counter stats with increment values', async () => {
@@ -28,85 +48,69 @@ describe('statsService', () => {
   });
 
   describe('resolveAllStats', () => {
-    it('combines derived stats from raw SQL with counter stats from player_stats', async () => {
-      mockPrisma.$queryRaw.mockResolvedValue([{
-        total_kills: 22,
-        total_boss_kills: 3,
-        total_boss_damage: 5000,
-        total_pvp_wins: 10,
-        best_pvp_win_streak: 5,
-        total_zones_discovered: 4,
-        total_zones_fully_explored: 1,
-        total_recipes_learned: 7,
-        total_bestiary_completed: 2,
-        total_unique_monster_kills: 15,
-        highest_character_level: 12,
-        highest_skill_level: 8,
-      }]);
+    it('derives stats from the tables they come from', async () => {
+      const everyPrefix = getAllMobPrefixes().length;
+      mockPrisma.playerBestiary.findMany.mockResolvedValue([{ kills: 20 }, { kills: 2 }, { kills: 0 }]);
+      mockPrisma.playerBestiaryPrefix.groupBy.mockResolvedValue([
+        { mobTemplateId: 'rat', _count: { _all: everyPrefix } },
+        { mobTemplateId: 'wolf', _count: { _all: everyPrefix - 1 } },
+      ]);
+      mockPrisma.playerZoneDiscovery.count.mockResolvedValue(4);
+      mockPrisma.playerZoneExploration.findMany.mockResolvedValue([
+        { turnsExplored: 500, zone: { turnsToExplore: 500 } },
+        { turnsExplored: 499, zone: { turnsToExplore: 500 } },
+        { turnsExplored: 900, zone: { turnsToExplore: null } },
+      ]);
+      mockPrisma.playerRecipe.count.mockResolvedValue(7);
+      mockPrisma.player.findUnique.mockResolvedValue({ characterLevel: 12 });
+      mockPrisma.playerSkill.findFirst.mockResolvedValue({ level: 8 });
+      mockPrisma.pvpRating.findUnique.mockResolvedValue({ wins: 10, bestWinStreak: 5 });
+      mockRawRows({
+        boss: { kills: 3, damage: 5000 },
+        guild: { guild_level: 6, guild_contracts_completed: 9, guild_turns_contributed: 800, guild_member_count: 11 },
+      });
       mockPrisma.playerStats.findUnique.mockResolvedValue({
         playerId: 'p1',
         totalCrafts: 50,
-        totalRaresCrafted: 3,
-        totalEpicsCrafted: 1,
-        totalLegendariesCrafted: 0,
-        totalSalvages: 20,
-        totalForgeUpgrades: 5,
-        totalGatheringActions: 100,
         totalTurnsSpent: 9999,
         totalDeaths: 2,
       });
 
-      const result = await resolveAllStats('p1');
-
-      expect(result.totalKills).toBe(22);
-      expect(result.totalBossKills).toBe(3);
-      expect(result.totalPvpWins).toBe(10);
-      expect(result.bestPvpWinStreak).toBe(5);
-      expect(result.highestCharacterLevel).toBe(12);
-      expect(result.totalCrafts).toBe(50);
-      expect(result.totalDeaths).toBe(2);
-      expect(result.totalTurnsSpent).toBe(9999);
+      expect(await resolveAllStats('p1')).toMatchObject({
+        totalKills: 22,
+        totalUniqueMonsterKills: 2,
+        totalBestiaryCompleted: 1,
+        totalZonesDiscovered: 4,
+        totalZonesFullyExplored: 1,
+        totalRecipesLearned: 7,
+        highestCharacterLevel: 12,
+        highestSkillLevel: 8,
+        totalPvpWins: 10,
+        bestPvpWinStreak: 5,
+        totalBossKills: 3,
+        totalBossDamage: 5000,
+        guildLevel: 6,
+        guildContractsCompleted: 9,
+        guildTurnsContributed: 800,
+        guildMemberCount: 11,
+        totalCrafts: 50,
+        totalTurnsSpent: 9999,
+        totalDeaths: 2,
+      });
     });
 
     it('returns zeros when player has no stats', async () => {
-      mockPrisma.$queryRaw.mockResolvedValue([{
-        total_kills: 0,
-        total_boss_kills: 0,
-        total_boss_damage: 0,
-        total_pvp_wins: 0,
-        best_pvp_win_streak: 0,
-        total_zones_discovered: 0,
-        total_zones_fully_explored: 0,
-        total_recipes_learned: 0,
-        total_bestiary_completed: 0,
-        total_unique_monster_kills: 0,
-        highest_character_level: 1,
-        highest_skill_level: 1,
-      }]);
-      mockPrisma.playerStats.findUnique.mockResolvedValue(null);
+      mockNewPlayer();
 
-      const result = await resolveAllStats('p1');
-      expect(result.totalKills).toBe(0);
-      expect(result.totalCrafts).toBe(0);
-      expect(result.totalDeaths).toBe(0);
+      const { highestCharacterLevel, highestSkillLevel, ...others } = await resolveAllStats('p1');
+
+      expect([highestCharacterLevel, highestSkillLevel]).toEqual([1, 1]);
+      expect(others).toMatchObject({ totalKills: 0, totalCrafts: 0, totalDeaths: 0, totalBossKills: 0, guildLevel: 0 });
+      expect(new Set(Object.values(others))).toEqual(new Set([0]));
     });
 
     it('includes crown stats for achievement progress', async () => {
-      mockPrisma.$queryRaw.mockResolvedValue([{
-        total_kills: 0,
-        total_boss_kills: 0,
-        total_boss_damage: 0,
-        total_pvp_wins: 0,
-        best_pvp_win_streak: 0,
-        total_zones_discovered: 0,
-        total_zones_fully_explored: 0,
-        total_recipes_learned: 0,
-        total_bestiary_completed: 0,
-        total_unique_monster_kills: 0,
-        highest_character_level: 1,
-        highest_skill_level: 1,
-      }]);
-      mockPrisma.playerStats.findUnique.mockResolvedValue(null);
+      mockNewPlayer();
       mockPrisma.playerCrown.findMany.mockResolvedValue([
         { category: 'pvp_wins' },
         { category: 'pvp_rating' },
@@ -118,6 +122,20 @@ describe('statsService', () => {
       expect(result.crowns_pvp).toBe(2);
       expect(result.crowns_crafting).toBe(1);
       expect(result.crowns_combat).toBe(0);
+    });
+  });
+
+  describe('resolveStats', () => {
+    it('returns only the requested stats and asks only their tables', async () => {
+      mockPrisma.playerBestiary.findMany.mockResolvedValue([{ kills: 3 }]);
+      mockPrisma.playerStats.findUnique.mockResolvedValue({ playerId: 'p1', totalTurnsSpent: 100, totalDeaths: 1 });
+
+      expect(await resolveStats('p1', ['totalKills', 'totalTurnsSpent', 'unknown'])).toEqual({
+        totalKills: 3,
+        totalTurnsSpent: 100,
+      });
+      expect(mockPrisma.playerCrown.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
     });
   });
 
@@ -142,21 +160,6 @@ describe('statsService', () => {
     });
 
     it('resolves requested crown stat keys', async () => {
-      mockPrisma.$queryRaw.mockResolvedValue([{
-        total_kills: 0,
-        total_boss_kills: 0,
-        total_boss_damage: 0,
-        total_pvp_wins: 0,
-        best_pvp_win_streak: 0,
-        total_zones_discovered: 0,
-        total_zones_fully_explored: 0,
-        total_recipes_learned: 0,
-        total_bestiary_completed: 0,
-        total_unique_monster_kills: 0,
-        highest_character_level: 1,
-        highest_skill_level: 1,
-      }]);
-      mockPrisma.playerStats.findUnique.mockResolvedValue(null);
       mockPrisma.playerCrown.findMany.mockResolvedValue([
         { category: 'pvp_wins' },
         { category: 'pvp_rating' },
@@ -169,15 +172,26 @@ describe('statsService', () => {
   });
 
   describe('resolveFamilyKills', () => {
-    it('returns kill count from raw SQL query', async () => {
-      mockPrisma.$queryRaw.mockResolvedValue([{ kills: 42 }]);
+    it('adds up the kills of the mobs in the family, once for each of their roles', async () => {
+      mockPrisma.mobFamilyMember.findMany.mockResolvedValue([
+        { mobTemplateId: 'wolf' },
+        { mobTemplateId: 'wolf' },
+        { mobTemplateId: 'alpha' },
+        { mobTemplateId: 'pup' },
+      ]);
+      mockPrisma.playerBestiary.findMany.mockResolvedValue([
+        { mobTemplateId: 'wolf', kills: 20 },
+        { mobTemplateId: 'alpha', kills: 2 },
+        { mobTemplateId: 'rat', kills: 100 },
+      ]);
 
       const result = await resolveFamilyKills('p1', 'wolves-family-id');
       expect(result).toBe(42);
     });
 
     it('returns 0 when no kills found', async () => {
-      mockPrisma.$queryRaw.mockResolvedValue([{ kills: 0 }]);
+      mockPrisma.mobFamilyMember.findMany.mockResolvedValue([{ mobTemplateId: 'wolf' }]);
+      mockPrisma.playerBestiary.findMany.mockResolvedValue([]);
 
       const result = await resolveFamilyKills('p1', 'wolves-family-id');
       expect(result).toBe(0);

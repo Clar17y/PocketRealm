@@ -6,6 +6,7 @@ import {
   type GuildContractType,
 } from '@pocketrealm/shared';
 import { addGuildXp, checkGuildAchievementsForAllMembers } from './guildService';
+import { togetherAfterCommit } from '../utils/actionEffects';
 import { getWeekStart, getWeekEnd, getLevelBracket, selectWithCategorySpread } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
 import { lockGuild } from '../utils/rowLocks';
@@ -132,13 +133,18 @@ export async function getActiveContracts(guildId: string, now: Date = new Date()
 // Increment Contract Progress
 // ---------------------------------------------------------------------------
 
+/** All progress that an action makes counts together, as soon as the action is saved. */
 export async function incrementContractProgress(
   guildId: string,
   contractType: GuildContractType,
   amount: number,
 ): Promise<void> {
   if (amount <= 0) return;
+  await togetherAfterCommit(`contract:${guildId}:${contractType}`, amount, (amounts) => addProgress(guildId, contractType, amounts));
+}
 
+/** The amounts count one after the other: those that come after the completion of the contract are lost. */
+async function addProgress(guildId: string, contractType: GuildContractType, amounts: readonly number[]): Promise<void> {
   const now = new Date();
   const weekStart = getWeekStart(now);
 
@@ -155,10 +161,13 @@ export async function incrementContractProgress(
 
   if (!contract) return;
 
-  // The database adds the amount, because several members can make progress at the same time.
+  const missing = contract.targetValue - contract.currentValue;
+  const progress = amounts.reduce((sum, amount) => (sum < missing ? sum + amount : sum));
+
+  // The database adds the progress, because several members can make some at the same time.
   const { currentValue } = await prisma.guildContract.update({
     where: { id: contract.id },
-    data: { currentValue: { increment: amount } },
+    data: { currentValue: { increment: progress } },
     select: { currentValue: true },
   });
 

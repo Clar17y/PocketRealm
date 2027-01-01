@@ -12,10 +12,11 @@ PocketRealm is deployed as a split stack: the Next.js web app on Vercel and the 
 
 ### Backend (Render)
 - Web Service, Node 20 environment
-- Build: `npm install && npm run build:api`
+- Build: `npm install --include=dev && npm run build:api && npx -w packages/database prisma migrate deploy`. The last part applies new migrations.
 - Start: `npm run start:api`
 - Health check path: `/health/live` (see [Health Check Endpoints](#health-check-endpoints))
 - Background timers: none fixed-cadence. Boss and expedition rounds resolve via an in-process `setTimeout` registry keyed by `nextRoundAt`, rehydrated from DB on boot. Run exactly one API worker while `ROUND_TIMER_WORKER_MODE=single`. Other maintenance work is activity-triggered or lazy-on-touch. See `docs/superpowers/specs/2026-04-11-event-driven-scheduling-design.md`.
+- Rate limits count visitors by the second address from the end of `X-Forwarded-For` (`trust proxy` in `apps/api/src/app.ts`), because Render puts two proxies in front of a paid service. Its free plan has three.
 - Metrics logger (60 s, in-memory only; does not touch Postgres)
 
 ### Other Backends (Render)
@@ -230,6 +231,17 @@ What to know about the direct client:
 - It opens at least two connections, whatever `connection_limit` says. Reads share up to four connections, so a very slow read holds up others that are sent together with it or after it. Every write and every transaction borrows a connection of its own.
 - A call in a form that it doesn't know goes to Prisma, and a warning in the log names it. Inside of a transaction it throws `UnsupportedQuery` instead. `packages/database/src/direct/client.test.ts` compares every form with Prisma. A new form belongs there.
 
+### Actions in One Go
+
+An exploration loads everything about its player at once, works in memory and saves all changes at once. Before, it asked the database 40 to 150 times in a row and waited for every answer. `inOneGo` in `apps/api/src/services/playerActionService.ts` does that. The services inside of it make the same `prisma` calls as everywhere else.
+
+- **All or nothing:** An action that fails or is cut off changes nothing. It takes no turns, and no loot is lost.
+- **Others at the same time:** The changes are saved only if the values that they replace, and those in their conditions, are still what the action has read. Otherwise it starts again, at most three times in all. Then the API answers 409 `PLAYER_STATE_CHANGED`, or `TURN_STATE_CHANGED` if it was about the turn bank. To save, it locks the player first and the guild before its member, as Rattle does. In another order two servers could wait for each other.
+- **Effects:** Whatever others notice waits until the changes are saved. `afterCommit` is for caches and rows that aren't in memory, `announce` for messages to players. `atOnce` is for what belongs to the whole world, such as a new world event. That stays, even if the action fails. All of them are in `apps/api/src/utils/actionEffects.ts`.
+- **New calls:** One that memory can't answer goes to the database, just as inside of a transaction. That is correct, but costs a round trip. So a table that an action needs every time belongs in the plan in `playerActionService.ts`. If the plan keeps a copy of a whole table, the table needs a trigger that raises `STATIC_DATA_REVISION`.
+- **Waiting:** An action has to wait for every change that it makes. One that comes after its end is saved by itself, and the log warns: "A change came after the end of the work that it belongs to".
+- If Prisma answers all calls, actions run step by step as before.
+
 ---
 
 ## Explorations and Journeys
@@ -239,7 +251,7 @@ They run in worker threads: one on a server with up to two processors, at most f
 - Each thread runs up to 16 at once, because they mostly wait for the database. But never two for the same player, because they could overwrite each other's HP, zone or loot.
 - If all places are taken or the player's previous one still runs, a request waits up to two seconds. Then the API answers "busy". If 64 requests already wait, it does so at once.
 - Each thread needs 50 to 60 MB of memory and its own database connections, up to `connection_limit`.
-- `ACTIVITY_WORKER_MODE=off` runs them on the main thread. That saves the memory, but then nothing limits how many run at once, not even for one player.
+- `ACTIVITY_WORKER_MODE=off` runs them on the main thread. That saves the memory, but then nothing limits how many run at once. Only the explorations of one player still wait for each other.
 
 ---
 
@@ -286,15 +298,15 @@ Follow this every deploy that ships a Prisma schema change.
 
 1. **Confirm the migration on staging.** Run `npx prisma migrate deploy` against staging's `DIRECT_DATABASE_URL`. Verify the migration shows `Applied` and no follow-up statements are pending.
 2. **Smoke-test staging** (see [Smoke Tests](#smoke-tests) below).
-3. **Backup sanity check.** Confirm Neon has a backup from within the last 24 h (see [Backup Verification & Restore](#backup-verification--restore)).
+3. **Backup sanity check.** Confirm Neon has a snapshot from within the last 24 h (see [Backup Verification & Restore](#backup-verification--restore)).
 4. **Announce** in the deploys Discord channel: version, PR link, migration name(s), expected downtime (usually none — migrations are online unless they take locks).
-5. **Check for destructive operations.** Inspect the new migration SQL under `packages/database/prisma/migrations/<timestamp>_*/migration.sql`. If it contains `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, or a `NOT NULL` add without default — escalate to a maintenance window and verify rollback plan below.
+5. **Check for destructive operations.** Inspect the new migration SQL under `packages/database/prisma/migrations/<timestamp>_*/migration.sql`. If it contains `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, or a `NOT NULL` add without default — escalate to a maintenance window, create a snapshot by hand right before the deploy, and verify rollback plan below.
 6. **Check the other backends.** [Rattle and Blood](#other-backends-render) use the same tables, and a merge here doesn't deploy them. Make sure that both work with the new schema.
 
 ### Deploy
 
 1. Merge PR to `main`. Render rebuilds API, Vercel rebuilds web.
-2. Render build step runs `npx prisma migrate deploy` (via the `build:api` script chain) against `DIRECT_DATABASE_URL`.
+2. The last part of the [build command](#backend-render) at Render runs `prisma migrate deploy` against `DIRECT_DATABASE_URL`.
 3. Wait for the Render deploy to pass `/health/live` — this confirms the new process is accepting traffic.
 4. Run the [Smoke Tests](#smoke-tests) against production.
 
@@ -305,9 +317,9 @@ Rollbacks depend on migration type:
 - **Additive migration** (new table, new nullable column, new index): roll forward. Redeploy the previous commit; the added objects stay, unused, until a future cleanup migration.
 - **Destructive migration** (dropped column/table, type change): cannot be auto-reverted by Prisma.
   1. Stop everything that writes: suspend the API and the [other backends](#other-backends-render) at Render. "Maintenance mode" only stops the traffic, and their timers would go on writing.
-  2. Restore the database from the Neon backup taken in pre-deploy step 3 — see [Backup Verification & Restore](#backup-verification--restore). **Data written since the backup will be lost** — communicate this.
+  2. Restore the database to the moment just before the migration, or to the snapshot from pre-deploy step 5 if instant restore can't go back there — see [Backup Verification & Restore](#backup-verification--restore). **Everything written after that moment is lost** — communicate this.
   3. Revert the PR on `main`. If another backend was changed for this migration too, revert that in its own repository.
-  4. Resume the services. Render then builds the latest commit of each branch.
+  4. Resume the services. Check at Render that the API runs the commit of the revert, or else deploy it with **Manual Deploy**. For another backend that was changed for this migration too, deploy the commit that was live before that change. Its `main` may have newer commits that shouldn't go live yet, and the revert would bring them along. Leave the others as they are.
 - **Code-only regression** (no migration): revert the PR on `main` and let Render/Vercel rebuild. No DB action needed.
 
 Never hand-edit `_prisma_migrations` unless you are recovering from a failed partial migration and have a Neon restore point ready.
@@ -329,55 +341,43 @@ If the liveness check fails or reports an old version, halt and start the rollba
 
 ## Backup Verification & Restore
 
-Neon provides point-in-time recovery (PITR) as part of every paid plan. PocketRealm's Neon project uses the **7-day PITR retention window** on the Launch tier (upgrade to 30-day before launch if the user base warrants it).
+The game lives in the Neon project `PocketRealm-Frankfurt`, on the branch `production`. The [other backends](#other-backends-render) play on the same database, so a restore sets all of them back.
 
 ### What Neon gives us
 
-- **Continuous WAL archiving** — every write is captured; you can restore to any second within the retention window.
-- **Automatic daily snapshots** at 00:00 UTC — visible in the Neon console under **Branches → main → History**.
-- **Zero-config** — no cron, no S3 bucket to babysit.
+- **Instant restore** to any moment of the last 24 hours. That is the history window of the project (**Settings → Postgres**), and a longer one costs more storage.
+- **Daily snapshots** at 03:00 UTC, kept for 35 days. They show on the **Backup & Restore** page of `production`.
 
 ### Verifying a backup exists
 
 Do this weekly (add to team calendar) and before every destructive migration:
 
-1. Log in to the Neon console → select the PocketRealm project → **Branches** tab.
-2. Confirm the `main` branch shows a **History** entry within the last 24 h. Each entry lists the LSN and timestamp.
-3. Optional scripted check:
-
-```bash
-# Requires NEON_API_KEY in env. Lists the 5 most recent restore points for the main branch.
-curl -fsS "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches" \
-  -H "authorization: Bearer $NEON_API_KEY" \
-  | jq '.branches[] | select(.name=="main") | {id, last_reset_lsn, updated_at}'
-```
-
-If `updated_at` is stale or the API returns empty, open a Neon support ticket immediately.
+1. Log in to the Neon console → select the project → branch `production` → **Backup & Restore**.
+2. Confirm a snapshot from within the last 24 h. If there is none, look whether the schedule is still on.
+3. Before a destructive migration also click **Create snapshot**. It stays until somebody deletes it.
 
 ### Restoring from backup
 
-Neon restore is branch-based: you create a new branch at a prior LSN/timestamp, verify it, then swap it in as the new `main`.
+A restore replaces the data of the branch `production` in place. The address of the database stays the same, so nothing has to change at Render or Vercel.
 
-1. **Console flow (preferred, also supported via API):**
-   - Neon console → **Branches** → **Create branch**
-   - Parent: `main`
-   - Branch point: **Time** → pick a timestamp just before the incident
-   - Name: `restore-YYYYMMDD-HHMM`
-2. **Verify** the new branch:
-   - Update a local `DATABASE_URL` to point at the new branch's connection string.
-   - Run `npm run db:studio` and spot-check 2–3 known records that existed pre-incident.
-3. **Promote** the restored branch:
-   - Option A (full cutover): in Neon console, **Branches → restore-... → Set as primary**. This renames `main` to a timestamped archive and makes the restored branch the new `main`. Render/Vercel pick it up automatically because `DATABASE_URL` still points at the `main` branch endpoint.
-   - Option B (hotfix path): update Render's `DATABASE_URL` and `DIRECT_DATABASE_URL` to the restore branch directly, then trigger a redeploy. The [other backends](#other-backends-render) still have a copy of the old address, so sync their Blueprint before they run again.
-4. **Tell the API to read the static rows again**, in the promoted database and after all migrations. Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
+1. **Stop everything that writes:** suspend the API and the [other backends](#other-backends-render) at Render. Whatever they write after the restore point is lost, and their timers write even without players.
+2. **Pick the moment** on the **Backup & Restore** page of `production`: a time just before the incident, or a snapshot if instant restore can't go back that far.
+3. **Preview the data** and check 2–3 records that existed before the incident. For a time, **Preview data** is part of the restore dialog. For a snapshot, choose **Multi-step restore**, which first makes a branch of its own to look at.
+4. **Restore**, or for a snapshot **Migrate connections and settings** on the new branch. Neon keeps the state from before as another branch, `production_old_<time>` or `production (old)`. It costs storage, so delete it when nobody needs it or its snapshots any more.
+
+   After a restore from a snapshot, instant restore doesn't work on `production` any more, and the older snapshots stay with `production (old)`. So click **Create snapshot** right away, and look whether the daily schedule is still on.
+
+5. **Add the missing migrations** if the restore point is older than one that stays on `main`: run `npm run db:migrate:deploy` from the newest `main`, with production's `DATABASE_URL` and `DIRECT_DATABASE_URL`. In a [rollback](#rollback-plan) revert the code first, so that the reverted migration doesn't come back.
+6. **Tell the API to read the static rows again.** Redis can still hold copies of zones, monsters, items, loot or recipes from after the restore point. The first statement changes no row, but it raises `STATIC_DATA_REVISION`. The second one must show the current time in milliseconds:
 
    ```sql
    UPDATE zones SET name = name WHERE false;
    SELECT value FROM game_numbers WHERE key = 'STATIC_DATA_REVISION';
    ```
 
-5. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)).
-6. **Announce** restore complete in Discord with the lost-data window.
+7. **Resume the services.**
+8. **Re-run smoke tests** (see [Smoke Tests](#smoke-tests)). If the restore went back past a Monday 00:00 UTC, or the services stood still at that time, also check the weekly crowns. The API doesn't give them later by itself.
+9. **Announce** restore complete in Discord with the lost-data window.
 
 ### Disaster-recovery drill
 

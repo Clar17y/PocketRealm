@@ -11,6 +11,17 @@ export function asList<T>(value: unknown): readonly T[] {
   return (Array.isArray(value) ? value : [value]) as T[];
 }
 
+export function groupedBy<T, K>(items: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
+
 export function isArgs(value: unknown): value is Args {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     && !(value instanceof Date) && !Prisma.Decimal.isDecimal(value);
@@ -47,15 +58,20 @@ export class Statement {
     return `$${this.values.push(value)}`;
   }
 
-  /** Adds a column to the answer and returns its index. */
-  column(sql: string): number {
+  /** Adds something calculated to the answer and returns its index. */
+  calculation(sql: string): number {
     return this.columns.push(sql) - 1;
   }
 
+  /** Adds a column of a table to the answer and returns its index. */
+  column(alias: string, { sql }: Column): number {
+    return this.calculation(`${alias}.${sql}`);
+  }
+
   /** The index of a column that may be in the answer already. */
-  columnOnce(sql: string): number {
-    const index = this.columns.indexOf(sql);
-    return index >= 0 ? index : this.column(sql);
+  columnOnce(alias: string, column: Column): number {
+    const index = this.columns.indexOf(`${alias}.${column.sql}`);
+    return index >= 0 ? index : this.column(alias, column);
   }
 
   /** `there.a = here.b AND ...` */

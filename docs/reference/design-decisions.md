@@ -19,6 +19,7 @@
 - Player chooses turn investment via slider (10-10,000 turns)
 - Room-based encounter sites with tier scaling
 - Outcomes: ambush encounters, encounter sites (small/medium/large), resource nodes, treasure chests, zone exits
+- All or nothing: load once, work it out in memory, save once (see "Actions in One Go" in `deployment.md`)
 
 ### Crafting & Items
 - Crit system: base chance + skill level + luck stat
@@ -77,4 +78,5 @@
 - First take the step that nobody can take twice, then hand out what it earns. An expedition leaves a cleared room before anybody gets tokens or loot for it. Nobody can repeat what comes after such a step, so an error in one part must not stop the others (`tryStep`)
 - Change stacks of items with `increment` and `decrement`. The loot of a raid or boss can arrive while its owner does something else
 - A second process exists during every deploy, and the servers in other languages work on the same database. They lock the same rows
-- Known gap: if one account acts on two processes at the same moment, actions without a lock can still mix. Examples are the forge, resting for stamina or mana, a scroll or potion that helps in two fights, a camp fight that starts in the moment another one ends there (it may begin with the old HP or without the lockout, or get lost), and the HP, stamina and mana that an exploration or journey saves at its end
+- An action in memory holds nobody until it saves, usually at its end. Then it locks rows in the same order: the player first, and a guild before its members. If somebody else has changed what it was about, it starts again (see "Actions in One Go" in `deployment.md`)
+- Known gap: if one account acts on two processes at the same moment, actions without a lock can still mix. Examples are the forge, resting for stamina or mana, a scroll or potion that helps in two fights, a camp fight that starts in the moment another one ends there (it may begin with the old HP or without the lockout, or get lost), and the HP, stamina and mana that a journey saves at its end

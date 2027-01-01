@@ -464,6 +464,7 @@ describe('getPlayerGuildModifiers', () => {
       `guild:modifiers:${PLAYER_ID}`,
       expect.any(Function),
       90,
+      true,
     );
   });
 });

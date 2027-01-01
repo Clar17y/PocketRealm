@@ -51,7 +51,7 @@ export class RowShape {
     isPartner = false,
   ) {
     if (args?.select && args.include) invalid('Please either use `include` or `select`, but not both at the same time.');
-    if (isPartner) this.proof = statement.column(`${alias}.${model.key[0].sql}`);
+    if (isPartner) this.proof = statement.column(alias, model.key[0]);
     const select = args?.select as Args | undefined;
     if (!select) for (const column of model.columns) this.addColumn(column);
     for (const [name, wanted] of Object.entries(select ?? (args?.include as Args | undefined) ?? {})) {
@@ -77,8 +77,9 @@ export class RowShape {
     return row;
   }
 
-  private addColumn({ name, sql, decode }: Column): void {
-    const index = this.statement.column(`${this.alias}.${sql}`);
+  private addColumn(column: Column): void {
+    const index = this.statement.column(this.alias, column);
+    const { name, decode } = column;
     this.fields.push({
       name,
       read: (values) => {
@@ -100,7 +101,7 @@ export class RowShape {
       this.fields.push({ name, read: (values, parents) => shape.read(values, parents) });
       return;
     }
-    this.loads.push({ relation, args, links: here.map((column) => statement.columnOnce(`${alias}.${column.sql}`)) });
+    this.loads.push({ relation, args, links: here.map((column) => statement.columnOnce(alias, column)) });
     // This only keeps the place among the fields until the partners are there.
     this.fields.push({ name, read: () => null });
   }
@@ -111,13 +112,31 @@ export class RowShape {
       const inner = statement.alias();
       const more = statement.conditions(relation.target, where, inner);
       const partners = `${relation.target.table} ${inner} WHERE ${statement.link(relation, alias, inner)}${more && ` AND ${more}`}`;
-      return { name: relation.name, index: statement.column(`(SELECT COUNT(*) FROM ${partners})`) };
+      return { name: relation.name, index: statement.calculation(`(SELECT COUNT(*) FROM ${partners})`) };
     });
     this.fields.push({
       name: '_count',
       read: (values) => Object.fromEntries(counts.map(({ name, index }) => [name, Number(values[index])])),
     });
   }
+}
+
+/**
+ * Puts the partners into the rows of their parents, and returns those that still need partners themselves. Each parent gets
+ * objects of its own, even if several have the same partner.
+ */
+export function putPartners(
+  { name, isList }: Relation,
+  shape: RowShape,
+  parents: readonly Parent[],
+  partnersOf: (parent: Parent) => readonly (readonly SqlText[])[],
+): Parents {
+  const nested: Parents = new Map();
+  for (const parent of parents) {
+    const partners = partnersOf(parent).map((values) => shape.read(values, nested));
+    parent.row[name] = isList ? partners : partners[0] ?? null;
+  }
+  return nested;
 }
 
 /** `_count: true` counts every list, `_count: { select: { items: { where } } }` only the named ones. */

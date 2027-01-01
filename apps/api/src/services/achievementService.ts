@@ -8,6 +8,7 @@ import { prisma } from '@pocketrealm/database';
 import { refundPlayerTurnsTx } from './turnBankService';
 import type { AchievementDef, PlayerAchievementProgress } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { announce } from '../utils/actionEffects';
 import { lockPlayers } from '../utils/rowLocks';
 import { logger } from '../logger';
 import { getIo } from '../socket';
@@ -291,22 +292,24 @@ export async function emitAchievementNotifications(
     where: { id: playerId },
     select: { username: true, currentZoneId: true },
   });
-  for (const ach of achievements) {
-    io?.to(playerId).emit('achievement_unlocked', {
-      id: ach.id,
-      title: ach.title,
-      category: ach.category,
-    });
-
-    if (player?.currentZoneId) {
-      void broadcastAchievementActivity({
-        zoneId: player.currentZoneId,
-        actorPlayerId: playerId,
-        actorUsername: player.username,
-        achievementTitle: ach.title,
-      }).catch((error: unknown) => {
-        logger.error({ err: error, playerId, achievementId: ach.id }, 'Achievement activity broadcast failed');
+  await announce(() => {
+    for (const ach of achievements) {
+      io?.to(playerId).emit('achievement_unlocked', {
+        id: ach.id,
+        title: ach.title,
+        category: ach.category,
       });
+
+      if (player?.currentZoneId) {
+        void broadcastAchievementActivity({
+          zoneId: player.currentZoneId,
+          actorPlayerId: playerId,
+          actorUsername: player.username,
+          achievementTitle: ach.title,
+        }).catch((error: unknown) => {
+          logger.error({ err: error, playerId, achievementId: ach.id }, 'Achievement activity broadcast failed');
+        });
+      }
     }
-  }
+  });
 }

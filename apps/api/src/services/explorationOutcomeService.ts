@@ -3,6 +3,7 @@ import { WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
 import { prisma } from '@pocketrealm/database';
 import { broadcastZoneDiscoveryActivity } from './chatActivityService';
 import { logger } from '../logger';
+import { atOnce } from '../utils/actionEffects';
 import { discoverZone } from './zoneDiscoveryService';
 import { createBossEncounter } from './bossEncounterService';
 import { spawnWorldEvent, computeZoneModifiers, filterEventModifiers } from './worldEventService';
@@ -310,23 +311,24 @@ export async function processExplorationOutcomes(
             const bossMob = bossMobs[Math.floor(Math.random() * bossMobs.length)]!;
             const bossHp = bossMob.bossBaseHp ?? bossMob.hp;
 
-            // Create a boss world event with no expiry (lasts until defeated)
-            const bossEvent = await prisma.worldEvent.create({
-              data: {
-                type: 'boss',
-                zoneId,
-                title: `${bossMob.name} Awakens`,
-                description: `A powerful ${bossMob.name} has appeared in ${zone.name}!`,
-                effectType: 'damage_up',
-                effectValue: 0,
-                expiresAt: null,
-                status: 'active',
-                createdBy: 'player_discovery',
-              },
-              include: { zone: { select: { name: true } } },
+            const [bossEvent, bossEncounter] = await atOnce(async () => {
+              // Create a boss world event with no expiry (lasts until defeated)
+              const event = await prisma.worldEvent.create({
+                data: {
+                  type: 'boss',
+                  zoneId,
+                  title: `${bossMob.name} Awakens`,
+                  description: `A powerful ${bossMob.name} has appeared in ${zone.name}!`,
+                  effectType: 'damage_up',
+                  effectValue: 0,
+                  expiresAt: null,
+                  status: 'active',
+                  createdBy: 'player_discovery',
+                },
+                include: { zone: { select: { name: true } } },
+              });
+              return [event, await createBossEncounter(event.id, bossMob.id, bossHp)] as const;
             });
-
-            const bossEncounter = await createBossEncounter(bossEvent.id, bossMob.id, bossHp);
 
             await emitSystemMessage(
               getIo(),

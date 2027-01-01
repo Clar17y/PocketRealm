@@ -16,6 +16,7 @@ vi.mock('../gameNumbersService', () => ({
 import { redis } from '../../redis';
 import { prisma } from '@pocketrealm/database';
 import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
+import { isInMemory, runAction } from '../../utils/actionEffects';
 import { getGameNumbers } from '../gameNumbersService';
 import {
   getCachedZones,
@@ -120,6 +121,14 @@ describe('staticDataCacheService', () => {
 
       expect(await getCachedZones()).toEqual([changedZone]);
       expect(redis.get).toHaveBeenLastCalledWith(`static:${TEST_NAMESPACE}:8:zones:all`);
+    });
+
+    it('does not take the copies that an action has in memory, because they can be older than the revision', async () => {
+      vi.mocked(redis.get).mockResolvedValue(null);
+      const changedZone = { ...ZONE_A, difficulty: 2 };
+      db.zone.findMany.mockImplementation(async () => [isInMemory() ? ZONE_A : changedZone]);
+
+      expect(await runAction('p1', getCachedZones)).toEqual([changedZone]);
     });
 
     it('namespaces cache keys by database name', async () => {

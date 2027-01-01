@@ -11,7 +11,7 @@ vi.mock('../utils/routeHelpers.js', () => ({
   recordBestiaryKill: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./guildService', () => ({
-  addGuildXp: vi.fn().mockResolvedValue({ level: 1, xp: 0n, leveledUp: false }),
+  addGuildXp: vi.fn().mockResolvedValue(undefined),
   getPlayerGuildId: vi.fn(),
 }));
 vi.mock('./progressService', () => ({

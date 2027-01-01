@@ -2,7 +2,7 @@ import { prisma, type Prisma } from '@pocketrealm/database';
 import { CROWN_CONSTANTS } from '@pocketrealm/shared';
 import { redis } from '../redis';
 import { checkAchievements } from './achievementService';
-import { crownGroupForCategory } from './crownCategories';
+import { countByCrownGroup, crownGroupForCategory } from './crownCategories';
 import { leaderboardMetaKey, leaderboardRealmId, leaderboardWeeklyDeltaKey } from './leaderboardKeys';
 import { parseLeaderboardMeta } from './leaderboardMeta';
 
@@ -198,17 +198,6 @@ export async function getPlayerCrownCollection(playerId: string): Promise<CrownC
     orderBy: { weekStart: 'desc' },
   });
 
-  const totalByGroup: Record<string, number> = {};
-  for (const group of Object.keys(CROWN_CONSTANTS.CATEGORY_GROUPS)) {
-    totalByGroup[group] = 0;
-  }
-  for (const crown of crowns) {
-    const group = crownGroupForCategory(crown.category);
-    if (group) {
-      totalByGroup[group]++;
-    }
-  }
-
   return {
     crowns: crowns.map((crown) => ({
       category: crown.category,
@@ -216,7 +205,7 @@ export async function getPlayerCrownCollection(playerId: string): Promise<CrownC
       rank: crown.rank,
       weekStart: crown.weekStart.toISOString().slice(0, 10),
     })),
-    totalByGroup,
+    totalByGroup: countByCrownGroup(crowns),
   };
 }
 

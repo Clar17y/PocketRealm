@@ -9,8 +9,8 @@ export interface Executor {
   read(text: string, values: SqlText[]): Promise<Answer>;
   /** Any other statement. */
   write(text: string, values: SqlText[]): Promise<Answer>;
-  /** Several statements of which all happen or none. */
-  atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T>;
+  /** Several statements of which all happen or none. The limits are for the transaction that begins, if there isn't one yet. */
+  atomic<T>(work: (inside: Executor) => Promise<T>, limits?: TransactionLimits): Promise<T>;
 }
 
 export class PoolExecutor implements Executor {
@@ -29,17 +29,28 @@ export class PoolExecutor implements Executor {
     }
   }
 
-  async atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T> {
-    return inTransaction(this.pool, work);
+  async atomic<T>(work: (inside: Executor) => Promise<T>, limits?: TransactionLimits): Promise<T> {
+    const inside = await openTransaction(this.pool, limits);
+    try {
+      const result = await work(inside);
+      await inside.commit();
+      return result;
+    } catch (error) {
+      await inside.rollback();
+      throw error;
+    }
   }
 }
 
 type Ending = 'a committed transaction' | 'a transaction that was rolled back' | 'an expired transaction';
 
-class TransactionExecutor implements Executor {
+export class TransactionExecutor implements Executor {
   private ending: Ending | undefined;
+  private readonly expiry: NodeJS.Timeout | undefined;
 
-  constructor(private readonly pool: Pool, private readonly connection: Connection) {}
+  constructor(private readonly pool: Pool, private readonly connection: Connection, timeout?: number) {
+    if (timeout !== undefined) this.expiry = setTimeout(() => void this.rollback('an expired transaction'), timeout);
+  }
 
   async read(text: string, values: SqlText[]): Promise<Answer> {
     return this.write(text, values);
@@ -70,6 +81,7 @@ class TransactionExecutor implements Executor {
   /** From here on the connection takes no more statements of this transaction, so it can go back afterwards. */
   private async end(command: 'COMMIT' | 'ROLLBACK', ending: Ending): Promise<void> {
     this.ending = ending;
+    clearTimeout(this.expiry);
     try {
       await this.connection.command(command);
     } catch (error) {
@@ -104,29 +116,19 @@ const BEGIN = new Map<string | undefined, string>([
   ['Serializable', 'BEGIN ISOLATION LEVEL SERIALIZABLE'],
 ]);
 
-/** Runs the work in a transaction. Without limits it waits like any other statement and may take as long as it needs. */
-export async function inTransaction<T>(
+/**
+ * Begins a transaction that the caller has to commit or roll back. Without limits it waits like any other statement and may
+ * take as long as it needs.
+ */
+export async function openTransaction(
   pool: Pool,
-  work: (inside: Executor) => Promise<T>,
   { isolationLevel, maxWait, timeout }: TransactionLimits = {},
-): Promise<T> {
+): Promise<TransactionExecutor> {
   const begin = BEGIN.get(isolationLevel) ?? invalid(`Invalid isolation level \`${isolationLevel}\`.`);
   const connection = await pool.borrow(maxWait).catch((error: unknown) => {
     throw maxWait === undefined ? error : transactionError('Unable to start a transaction in the given time.');
   });
-  const inside = new TransactionExecutor(pool, connection);
-  let expiry: NodeJS.Timeout | undefined;
-  try {
-    // Nobody waits for the answer: BEGIN travels together with the first statement. It only fails if the connection is lost.
-    connection.command(begin).catch(() => undefined);
-    if (timeout !== undefined) expiry = setTimeout(() => void inside.rollback('an expired transaction'), timeout);
-    const result = await work(inside);
-    await inside.commit();
-    return result;
-  } catch (error) {
-    await inside.rollback();
-    throw error;
-  } finally {
-    clearTimeout(expiry);
-  }
+  // Nobody waits for the answer: BEGIN travels together with the first statement. It only fails if the connection is lost.
+  connection.command(begin).catch(() => undefined);
+  return new TransactionExecutor(pool, connection, timeout);
 }

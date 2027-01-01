@@ -1,4 +1,5 @@
 import { prisma, type Prisma } from '@pocketrealm/database';
+import { isInMemory } from './actionEffects';
 
 /**
  * Holds players until the transaction ends. Another transaction that wants one of them waits, on every server.
@@ -7,9 +8,12 @@ import { prisma, type Prisma } from '@pocketrealm/database';
  * all servers use the same one: an expedition or a round of the wheel, players, their guild, its project, the members
  * of the expedition, an encounter site. For the same reason it is `NO KEY`: whoever adds a row for a player holds the
  * player's key, and the stronger `FOR UPDATE` would wait for that.
+ *
+ * An action in memory holds nobody until it saves, usually at its end. Then it locks the player first as well, and it
+ * starts again if somebody else has changed what it was about (see `inOneGo`).
  */
 export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
-  if (playerIds.length === 0) return;
+  if (playerIds.length === 0 || isInMemory()) return;
   await tx.$queryRaw`SELECT id FROM "players" WHERE id = ANY(${playerIds}) ORDER BY id COLLATE "C" FOR NO KEY UPDATE`;
 }
 

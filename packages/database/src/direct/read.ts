@@ -1,8 +1,8 @@
 import { invalid, unsupported } from './errors';
 import type { Executor } from './executor';
 import type { Column, Model } from './model';
-import { type Load, type Parent, type Parents, type Row, RowShape } from './rows';
-import { type Args, asList, isArgs, orderings, Statement, uniqueValues } from './statement';
+import { type Load, type Parent, type Parents, putPartners, type Row, RowShape } from './rows';
+import { type Args, asList, groupedBy, isArgs, orderings, Statement, uniqueValues } from './statement';
 import { arrayLiteral, type Decode, type SqlText } from './values';
 
 /** A question for one row needs a complete key of plain values. Anything else could find, change or delete any other row. */
@@ -24,10 +24,17 @@ function numberOfRows(value: unknown): number {
   return invalid('Argument `take` or `skip`: Invalid value provided. Expected a number of rows.');
 }
 
+type Range = [take: number | undefined, skip: number];
+
 /** How many rows are wanted at most, and how many are left out before them. */
-function range({ take, skip = 0 }: Args): [take: number | undefined, skip: number] {
+export function range({ take, skip = 0 }: Args): Range {
   if (Number(take) < 0) unsupported('rows counted from the end');
   return [take === undefined ? undefined : numberOfRows(take), numberOfRows(skip)];
+}
+
+/** `LIMIT` and `OFFSET` for rows that are here already. */
+export function part<T>(rows: readonly T[], [take, skip]: Range): T[] {
+  return rows.slice(skip, take === undefined ? undefined : skip + take);
 }
 
 /** Turns an answer into rows and reads the partners that aren't in it. */
@@ -60,7 +67,7 @@ async function find(executor: Executor, model: Model, args: Args, onlyOne: boole
   const alias = statement.alias();
   const shape = new RowShape(statement, model, args, alias, onlyOne);
   const distinct = args.distinct === undefined ? [] : asList<string>(args.distinct)
-    .map((name) => statement.columnOnce(`${alias}.${(model.fields.get(name) as Column).sql}`));
+    .map((name) => statement.columnOnce(alias, model.fields.get(name) as Column));
 
   let sql = `FROM ${model.table} ${alias}${statement.joins}`;
   const conditions = [statement.conditions(model, args.where, alias)];
@@ -80,10 +87,10 @@ async function find(executor: Executor, model: Model, args: Args, onlyOne: boole
   let { rows } = answer;
   if (distinct.length > 0) {
     const seen = new Set<string>();
-    rows = rows.filter((values) => {
+    rows = part(rows.filter((values) => {
       const key = JSON.stringify(distinct.map((index) => values[index]));
       return !seen.has(key) && seen.add(key);
-    }).slice(skip, take === undefined ? undefined : skip + take);
+    }), [take, skip]);
   }
   return buildRows(executor, shape, rows);
 }
@@ -95,7 +102,7 @@ function limit(statement: Statement, take: number | undefined, skip: number): st
 
 /** Reads the partners of all parents with one statement and puts them into their rows. */
 async function attach(executor: Executor, { relation, args = {}, links }: Load, parents: readonly Parent[]): Promise<void> {
-  const { target, there, isList } = relation;
+  const { target, there } = relation;
   if (args.cursor || args.distinct) unsupported(`this selection of ${relation.name}`);
   const keyOf = (values: readonly SqlText[], indexes: readonly number[]) => {
     const key = indexes.map((index) => values[index]);
@@ -108,12 +115,12 @@ async function attach(executor: Executor, { relation, args = {}, links }: Load, 
   }
 
   const [take, skip] = range(args);
-  const groups = new Map<string, SqlText[][]>();
+  let groups = new Map<string, SqlText[][]>();
   const statement = new Statement();
   const alias = statement.alias();
   const shape = new RowShape(statement, target, args, alias, false);
   if (wanted.size > 0) {
-    const ends = there.map((column) => statement.columnOnce(`${alias}.${column.sql}`));
+    const ends = there.map((column) => statement.columnOnce(alias, column));
     const keys = [...wanted.values()];
     const conditions = [
       linkConditions(statement, there, keys, alias),
@@ -123,25 +130,13 @@ async function attach(executor: Executor, { relation, args = {}, links }: Load, 
     sql += statement.orderBy(target, args.orderBy, alias);
     if (keys.length === 1) sql += limit(statement, take, skip);
     const { rows } = await executor.read(sql, statement.values);
-    for (const values of rows) {
-      const key = keyOf(values, ends)!;
-      const group = groups.get(key);
-      if (group) group.push(values);
-      else groups.set(key, [values]);
-    }
+    groups = groupedBy(rows, (values) => keyOf(values, ends)!);
     if (keys.length > 1 && (skip > 0 || take !== undefined)) {
-      for (const [key, group] of groups) groups.set(key, group.slice(skip, take === undefined ? undefined : skip + take));
+      for (const [key, group] of groups) groups.set(key, part(group, [take, skip]));
     }
   }
 
-  // Each parent gets objects of its own, even if several have the same partner.
-  const nested: Parents = new Map();
-  for (const { row, values } of parents) {
-    const group = groups.get(keyOf(values, links) ?? '') ?? [];
-    const partners = group.map((partner) => shape.read(partner, nested));
-    row[relation.name] = isList ? partners : partners[0] ?? null;
-  }
-  await attachAll(executor, nested);
+  await attachAll(executor, putPartners(relation, shape, parents, ({ values }) => groups.get(keyOf(values, links) ?? '') ?? []));
 }
 
 function linkConditions(statement: Statement, there: readonly Column[], keys: readonly (readonly SqlText[])[], alias: string): string {
@@ -169,7 +164,7 @@ export async function groupBy(executor: Executor, model: Model, args: Args): Pro
   const alias = statement.alias();
   type Read = (values: readonly SqlText[]) => unknown;
   const read = (sql: string, decode: Decode): Read => {
-    const index = statement.column(sql);
+    const index = statement.calculation(sql);
     return (values) => {
       const text = values[index];
       return text === null ? null : decode(text);
