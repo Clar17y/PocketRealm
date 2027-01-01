@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { screenBackgroundSrc, zoneImageSrc, type ExpeditionContext } from '@/lib/assets';
+import { isBroken } from '@/lib/brokenGear';
 import { PRESEASON_REALM_LABEL } from '@/lib/realmLabels';
 import {
   getActiveSeason,
@@ -423,13 +424,7 @@ export default function GamePage() {
           </div>
         ) : null}
         {/* Broken gear warning banner */}
-        {equipment.some((e) => {
-          if (!e.item) return false;
-          const maxDur = e.item.template?.maxDurability ?? 0;
-          if (maxDur <= 0) return false;
-          const cur = e.item.currentDurability ?? maxDur;
-          return cur <= 0;
-        }) && (
+        {equipment.some(({ item }) => item && isBroken(item)) && (
           <div className="mb-3 p-2 rounded-lg bg-[var(--rpg-red)]/10 border border-[var(--rpg-red)] text-[var(--rpg-red)] text-sm text-center">
             You have broken equipment! Broken gear provides no stats. Visit your inventory to repair.
           </div>

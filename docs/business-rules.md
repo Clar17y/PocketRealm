@@ -110,6 +110,10 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
   - An Attribute Reset Scroll takes off every piece that requires points, even into a full backpack
 - **Stacked items**: cannot be equipped (must be `quantity === 1`)
 - **Broken items**: equipped but contribute zero stats
+- **Jewellery sets**: two or three worn pieces of a set from `JEWELLERY_SETS` (`packages/shared/src/utils/jewellerySets.ts`) add a bonus to the stats of the gear, wherever these count. The bonus for three replaces the one for two
+  - A piece belongs to a set by its name, whatever its rarity. A broken one does not count
+  - The bonuses come from the `game_numbers` table (`JEWELLERY_SET_CONSTANTS`). At 0 a set does not exist and the website does not show it
+  - They have nothing to do with the [raid sets](#set-bonuses), which use `item_templates.set_id`
 
 ## Inventory & Loot
 
@@ -119,7 +123,7 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 - **Over-encumbrance**: blocks all major actions via `assertCanAct()`
 - **Loot overflow**: if inventory full at loot time, items go to pending loot session; player claims later via `/inventory/loot/claim`
 - **Stash**: separate storage with own capacity; deposit/withdraw including batch operations
-- **Gear drops**: every ordinary mob can drop five pieces for its own level: heavy, medium and light armor, a weapon and jewelry. Each has a chance of 0.08% per win. Rare gear, whose recipes are advanced or soulbound, isn't among them
+- **Gear drops**: every ordinary mob can drop five pieces for its own level: heavy, medium and light armor, a weapon and jewelry. From level 12 on a shield, orb or grimoire for the off-hand is the sixth. Each has a chance of 0.08% per win. Rare gear, whose recipes are advanced or soulbound, isn't among them
 
 ## Skill & XP Rules
 

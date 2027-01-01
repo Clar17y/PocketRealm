@@ -6,6 +6,7 @@ vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 
 import { findInvalidGameNumbers, ORIGINAL_GAME_NUMBERS, type GameNumberKey } from '@pocketrealm/shared';
 import { getGearDropTables } from './drops';
+import { getAllMobFamilies } from './families';
 import { ITEM_FLAVOR_TEXT } from './flavorText';
 import { IDS } from './ids';
 import { getAllItemTemplates } from './items';
@@ -58,10 +59,14 @@ describe('gear drops', () => {
   it('give every ordinary mob one piece of each kind that its own level allows', () => {
     for (const mob of mobs) {
       const gear = gearDrops.filter((drop) => drop.mob.id === mob.id).map((drop) => drop.item);
-      const kinds = gear.map((item) => item.weightClass ?? (item.slot === 'main_hand' ? 'weapon' : 'jewelry'));
+      const kinds = gear.map((item) => {
+        if (item.slot === 'main_hand' || item.slot === 'off_hand') return item.slot;
+        return item.weightClass ?? 'jewelry';
+      });
+      const offHand = mob.level >= 12 ? ['off_hand'] : [];
 
       expect(kinds, mob.name).toEqual(
-        mob.isBoss || mob.isExpeditionMob ? [] : ['heavy', 'medium', 'light', 'weapon', 'jewelry'],
+        mob.isBoss || mob.isExpeditionMob ? [] : ['heavy', 'medium', 'light', 'main_hand', 'jewelry', ...offHand],
       );
       expect(Math.max(0, ...gear.map((item) => item.requiredLevel)), mob.name).toBeLessThanOrEqual(mob.level);
     }
@@ -117,15 +122,24 @@ describe('better balance migration', () => {
     }
   });
 
-  it('gives mobs the gear drops of the seed', () => {
+  it('gives mobs the gear drops of the seed, together with the migration of the jewellery sets', () => {
+    const newerSql = readMigration('20270101220000_add_jewellery_sets');
+    const replaced = new Map([...newerSql.matchAll(/^ {2}\('([^']+)', (\d+), '([^']+)', '([^']+)'\),?$/gm)]
+      .map(([, mob, level, oldName, name]) => [`${mob} (${level}): ${oldName}`, `${mob} (${level}): ${name}`]));
+    const added = [...newerSql.matchAll(/^ {2}\('([^']+)', (\d+), '([^']+)'\),?$/gm)]
+      .map(([, mob, level, name]) => `${mob} (${level}): ${name}`);
     const rows = [...sql.matchAll(/^ {2}\('(.+?)', (\d+), ARRAY\['(.+?)'\]\),?$/gm)]
       .flatMap(([, mob, level, names]) => names.split("', '").map((name) => `${mob} (${level}): ${name}`));
 
-    expect(rows).toEqual(gearDrops.map(({ mob, item }) => `${mob.name} (${mob.level}): ${item.name}`));
+    expect(rows).toEqual(expect.arrayContaining([...replaced.keys()]));
+    expect([...rows.map((row) => replaced.get(row) ?? row), ...added].sort())
+      .toEqual(gearDrops.map(({ mob, item }) => `${mob.name} (${mob.level}): ${item.name}`).sort());
 
-    const [, dropChance, minQuantity, maxQuantity] = sql.match(/"item"\."id", ([\d.]+), (\d+), (\d+)$/m)!.map(Number);
-    for (const drop of getGearDropTables()) {
-      expect(drop).toMatchObject({ dropChance, minQuantity, maxQuantity });
+    for (const text of [sql, newerSql]) {
+      const [, dropChance, minQuantity, maxQuantity] = text.match(/"item"\."id", ([\d.]+), (\d+), (\d+)$/m)!.map(Number);
+      for (const drop of getGearDropTables()) {
+        expect(drop).toMatchObject({ dropChance, minQuantity, maxQuantity });
+      }
     }
   });
 
@@ -189,5 +203,69 @@ describe('new item values migration', () => {
     for (const [, name, text] of rows) {
       expect(ITEM_FLAVOR_TEXT[unquote(name)], name).toBe(unquote(text));
     }
+  });
+});
+
+describe('jewellery sets migration', () => {
+  const sql = readMigration('20270101220000_add_jewellery_sets');
+  const orNull = (value: string) => (value === 'NULL' ? null : value.slice(1, -1));
+
+  it('adds nine items of the seed', () => {
+    const rows = [...sql.matchAll(
+      /^ {2}\('([^']+)', '(weapon|armor)', (NULL|'\w+'), '(\w+)', (\d), '(\{.+?\})', (NULL|'\w+'), (\d+), (\d+), (\d+),\n {4}'((?:[^']|'')+)'\),?$/gm,
+    )];
+
+    expect(rows).toHaveLength(9);
+    for (const [, name, itemType, weightClass, slot, tier, baseStats, requiredSkill, requiredLevel, maxDurability, sellPrice, text] of rows) {
+      const item = itemsByKey.get(itemKey({ name, tier: Number(tier) }));
+      expect(item, name).toMatchObject({
+        itemType,
+        weightClass: orNull(weightClass),
+        slot,
+        requiredSkill: orNull(requiredSkill),
+        requiredLevel: Number(requiredLevel),
+        maxDurability: Number(maxDurability),
+        sellPrice: Number(sellPrice),
+      });
+      expect(item?.baseStats, name).toEqual(JSON.parse(baseStats));
+      expect(ITEM_FLAVOR_TEXT[name], name).toBe(unquote(text));
+    }
+  });
+
+  it('adds their recipes as the seed has them', () => {
+    const idOf = (name: string) => items.find((item) => item.name === name)!.id;
+    const familyIds = new Map(getAllMobFamilies().map((family) => [family.name, family.id]));
+    const recipes = new Map(getAllRecipes().map((recipe) => [recipe.resultTemplateId, recipe]));
+    const rows = [...sql.matchAll(/^ {2}\('([^']+)', '(\w+)', (\d+), (\d+), (\d+), (NULL|'[^']+'), '(\{.+?\})'\),?$/gm)];
+
+    expect(rows).toHaveLength(9);
+    for (const [, name, skillType, requiredLevel, turnCost, xpReward, familyName, materials] of rows) {
+      const family = orNull(familyName);
+      expect(recipes.get(idOf(name)), name).toEqual({
+        id: expect.any(String),
+        skillType,
+        requiredLevel: Number(requiredLevel),
+        resultTemplateId: idOf(name),
+        turnCost: Number(turnCost),
+        xpReward: Number(xpReward),
+        materials: Object.entries(JSON.parse(materials)).map(([material, quantity]) => ({ templateId: idOf(material), quantity })),
+        isAdvanced: family !== null,
+        soulbound: family !== null,
+        mobFamilyId: family && familyIds.get(family),
+      });
+    }
+  });
+
+  it('turns the sets on', () => {
+    expect(readNewNumbers(sql)).toEqual({
+      'JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS': 2,
+      'JEWELLERY_SET_CONSTANTS.MIGHT_BIG_BONUS': 6,
+      'JEWELLERY_SET_CONSTANTS.STONE_SMALL_BONUS': 6,
+      'JEWELLERY_SET_CONSTANTS.STONE_BIG_BONUS': 20,
+      'JEWELLERY_SET_CONSTANTS.WIND_SMALL_BONUS': 1,
+      'JEWELLERY_SET_CONSTANTS.WIND_BIG_BONUS': 4,
+      'JEWELLERY_SET_CONSTANTS.FORTUNE_SMALL_BONUS': 2,
+      'JEWELLERY_SET_CONSTANTS.FORTUNE_BIG_BONUS': 8,
+    });
   });
 });

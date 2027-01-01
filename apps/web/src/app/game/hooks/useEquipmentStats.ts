@@ -1,4 +1,8 @@
 import { useMemo } from 'react';
+import { getJewellerySetStats, type ItemStats } from '@pocketrealm/shared';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
+import { isBroken } from '@/lib/brokenGear';
+import { numStat } from '@/lib/statFormat';
 import type { GameControllerState } from '../renderers/gameScreenRenderer.types';
 
 export interface EquipmentStats {
@@ -15,43 +19,30 @@ export interface EquipmentStats {
   critDamage: number;
 }
 
+/** What the gear of a player adds, with the bonus of a jewellery set. */
 export function useEquipmentStats(equipment: GameControllerState['equipment']): EquipmentStats {
+  const gameNumbers = useGameNumbers();
+
   return useMemo(() => {
-    const stats: EquipmentStats = {
-      attack: 0,
-      defence: 0,
-      magicDefence: 0,
-      hp: 0,
-      dodge: 0,
-      accuracy: 0,
-      magicPower: 0,
-      rangedPower: 0,
-      luck: 0,
-      critChance: 0,
-      critDamage: 0,
+    const worn = equipment.flatMap(({ item }) => (item && !isBroken(item) ? [item] : []));
+    const sources: Array<Record<string, unknown> | null> = [
+      ...worn.flatMap((item) => [item.template.baseStats, item.bonusStats]),
+      { ...getJewellerySetStats(worn.map((item) => item.template.name), gameNumbers) },
+    ];
+    const sum = (stat: keyof ItemStats) => sources.reduce((total, source) => total + (numStat(source?.[stat]) ?? 0), 0);
+
+    return {
+      attack: sum('attack'),
+      defence: sum('armor'),
+      magicDefence: sum('magicDefence'),
+      hp: sum('health'),
+      dodge: sum('dodge'),
+      accuracy: sum('accuracy'),
+      magicPower: sum('magicPower'),
+      rangedPower: sum('rangedPower'),
+      luck: sum('luck'),
+      critChance: sum('critChance'),
+      critDamage: sum('critDamage'),
     };
-
-    for (const entry of equipment) {
-      const base = entry.item?.template?.baseStats as Record<string, unknown> | undefined;
-      const bonus = entry.item?.bonusStats ?? undefined;
-      for (const source of [base, bonus]) {
-        if (!source) {
-          continue;
-        }
-        if (typeof source.attack === 'number') stats.attack += source.attack;
-        if (typeof source.armor === 'number') stats.defence += source.armor;
-        if (typeof source.magicDefence === 'number') stats.magicDefence += source.magicDefence;
-        if (typeof source.health === 'number') stats.hp += source.health;
-        if (typeof source.dodge === 'number') stats.dodge += source.dodge;
-        if (typeof source.accuracy === 'number') stats.accuracy += source.accuracy;
-        if (typeof source.magicPower === 'number') stats.magicPower += source.magicPower;
-        if (typeof source.rangedPower === 'number') stats.rangedPower += source.rangedPower;
-        if (typeof source.luck === 'number') stats.luck += source.luck;
-        if (typeof source.critChance === 'number') stats.critChance += source.critChance;
-        if (typeof source.critDamage === 'number') stats.critDamage += source.critDamage;
-      }
-    }
-
-    return stats;
-  }, [equipment]);
+  }, [equipment, gameNumbers]);
 }

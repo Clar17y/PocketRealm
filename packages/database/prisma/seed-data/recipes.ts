@@ -8,6 +8,7 @@ const lth = IDS.leather;
 const pots = IDS.pots;
 const wep = IDS.wep;
 const arm = IDS.arm;
+const offHand = IDS.offHand;
 const adv = IDS.adv;
 const fam = IDS.families;
 const gems = IDS.gems;
@@ -128,6 +129,7 @@ function weaponRecipes() {
     // Tier 5
     recipe({ skillType: 'weaponsmithing', requiredLevel: 30, resultTemplateId: wep.mithrilBlade, turnCost: 70, xpReward: 110, materials: [{ itemTemplateId: proc.mithrilIngot, quantity: 6 }, { itemTemplateId: proc.petrifiedPlank, quantity: 1 }] }),
     recipe({ skillType: 'weaponsmithing', requiredLevel: 30, resultTemplateId: wep.ancientBow, turnCost: 70, xpReward: 110, materials: [{ itemTemplateId: proc.petrifiedPlank, quantity: 6 }, { itemTemplateId: lth.nagaLeather, quantity: 1 }] }),
+    recipe({ skillType: 'weaponsmithing', requiredLevel: 30, resultTemplateId: wep.ancientStaff, turnCost: 70, xpReward: 110, materials: [{ itemTemplateId: proc.petrifiedPlank, quantity: 6 }, { itemTemplateId: drop.nagaPearl, quantity: 2 }] }),
   ];
 }
 
@@ -193,6 +195,21 @@ function armorRecipes() {
     }
   }
   return recipes;
+}
+
+// ── Off-hand Recipes ─────────────────────────────────────────────────────────
+
+function offHandRecipes() {
+  return [
+    // Tier 3
+    recipe({ skillType: 'tailoring', requiredLevel: 12, resultTemplateId: offHand.faeOrb, turnCost: 30, xpReward: 45, materials: [{ itemTemplateId: lth.faeFabric, quantity: 3 }, { itemTemplateId: drop.spriteDust, quantity: 3 }] }),
+    // Tier 4
+    recipe({ skillType: 'tailoring', requiredLevel: 20, resultTemplateId: offHand.cursedGrimoire, turnCost: 45, xpReward: 70, materials: [{ itemTemplateId: lth.cursedFabric, quantity: 3 }, { itemTemplateId: drop.wraithEssence, quantity: 2 }] }),
+    // Tier 5
+    recipe({ skillType: 'tailoring', requiredLevel: 30, resultTemplateId: offHand.spectralGrimoire, turnCost: 70, xpReward: 110, materials: [{ itemTemplateId: lth.spectralFabric, quantity: 3 }, { itemTemplateId: drop.eldritchFragment, quantity: 2 }] }),
+    recipe({ skillType: 'leatherworking', requiredLevel: 30, resultTemplateId: offHand.nagaScaleBuckler, turnCost: 70, xpReward: 110, materials: [{ itemTemplateId: lth.nagaLeather, quantity: 3 }, { itemTemplateId: proc.petrifiedPlank, quantity: 1 }] }),
+    recipe({ skillType: 'armorsmithing', requiredLevel: 30, resultTemplateId: offHand.mithrilBulwark, turnCost: 70, xpReward: 110, materials: [{ itemTemplateId: proc.mithrilIngot, quantity: 4 }, { itemTemplateId: proc.petrifiedPlank, quantity: 1 }] }),
+  ];
 }
 
 // ── Gem Refining Recipes (raw gem → cut gem via refining) ───────────────────
@@ -283,6 +300,9 @@ function advancedRecipes() {
     recipe({ skillType: 'jewelcrafting', requiredLevel: 20, resultTemplateId: adv.stormCrystalCharm, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.elementals, materials: [{ itemTemplateId: drop.darkCrystal, quantity: 8 }, { itemTemplateId: proc.crystalPlank, quantity: 4 }, { itemTemplateId: proc.mithrilIngot, quantity: 3 }] }),
     recipe({ skillType: 'armorsmithing', requiredLevel: 20, resultTemplateId: adv.diamondGolemBelt, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.golems, materials: [{ itemTemplateId: drop.darkCrystal, quantity: 6 }, { itemTemplateId: drop.cutGem, quantity: 4 }, { itemTemplateId: proc.mithrilIngot, quantity: 4 }] }),
     recipe({ skillType: 'leatherworking', requiredLevel: 20, resultTemplateId: adv.goblinKingsCrown, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.goblins, materials: [{ itemTemplateId: drop.goblinGold, quantity: 8 }, { itemTemplateId: drop.cutGem, quantity: 6 }, { itemTemplateId: proc.mithrilIngot, quantity: 4 }] }),
+    recipe({ skillType: 'jewelcrafting', requiredLevel: 20, resultTemplateId: adv.golemBand, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.golems, materials: [{ itemTemplateId: drop.crystalShard, quantity: 8 }, { itemTemplateId: proc.cutStone, quantity: 4 }, { itemTemplateId: proc.darkIronIngot, quantity: 3 }] }),
+    recipe({ skillType: 'jewelcrafting', requiredLevel: 20, resultTemplateId: adv.windsongNecklace, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.harpies, materials: [{ itemTemplateId: drop.harpyFeather, quantity: 8 }, { itemTemplateId: res.windbloom, quantity: 4 }, { itemTemplateId: proc.mithrilIngot, quantity: 3 }] }),
+    recipe({ skillType: 'jewelcrafting', requiredLevel: 20, resultTemplateId: adv.cloverPendant, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.fae, materials: [{ itemTemplateId: drop.pixieWing, quantity: 8 }, { itemTemplateId: gems.cutJade, quantity: 3 }, { itemTemplateId: proc.mithrilIngot, quantity: 3 }] }),
     recipe({ skillType: 'weaponsmithing', requiredLevel: 25, resultTemplateId: wep.hydraFangSabre, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.swampBeasts, materials: [{ itemTemplateId: proc.darkIronIngot, quantity: 3 }, { itemTemplateId: drop.hydraScale, quantity: 5 }, { itemTemplateId: lth.scaleMail, quantity: 2 }] }),
     recipe({ skillType: 'weaponsmithing', requiredLevel: 25, resultTemplateId: wep.wraithBow, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.undead, materials: [{ itemTemplateId: proc.bogwoodPlank, quantity: 3 }, { itemTemplateId: drop.wraithEssence, quantity: 5 }, { itemTemplateId: lth.etherealCloth, quantity: 2 }] }),
     recipe({ skillType: 'weaponsmithing', requiredLevel: 25, resultTemplateId: wep.witchsSceptre, turnCost: 55, xpReward: 85, isAdvanced: true, soulbound: true, mobFamilyId: fam.witches, materials: [{ itemTemplateId: proc.crystalPlank, quantity: 3 }, { itemTemplateId: drop.bogHeart, quantity: 4 }, { itemTemplateId: lth.cursedFabric, quantity: 2 }] }),
@@ -319,5 +339,5 @@ function backpackRecipes() {
 // ── Export ─────────────────────────────────────────────────────────────────────
 
 export function getAllRecipes() {
-  return [...processingRecipes(), ...gemRefiningRecipes(), ...weaponRecipes(), ...armorRecipes(), ...jewelcraftingRecipes(), ...advancedRecipes(), ...bossRecipes(), ...backpackRecipes()];
+  return [...processingRecipes(), ...gemRefiningRecipes(), ...weaponRecipes(), ...armorRecipes(), ...offHandRecipes(), ...jewelcraftingRecipes(), ...advancedRecipes(), ...bossRecipes(), ...backpackRecipes()];
 }

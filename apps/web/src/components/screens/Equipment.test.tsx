@@ -8,6 +8,8 @@ vi.mock('@/hooks/useGameNumbers', () => ({
     ...ORIGINAL_GAME_NUMBERS,
     'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': 0.75,
     'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': 0.015,
+    'JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS': 2,
+    'JEWELLERY_SET_CONSTANTS.MIGHT_BIG_BONUS': 6,
   }),
 }));
 
@@ -103,5 +105,30 @@ describe('Equipment', () => {
       expect(screen.getByText(difference)).toBeTruthy();
     }
     expect(screen.queryByText('+3 Attack')).toBeNull();
+  });
+
+  it('counts the jewellery set when it compares pieces, and says what it adds to the total', () => {
+    const jewel = { rarity: 'common', itemType: 'armor' } as const;
+    const wear = (slot: string, name: string, icon?: string) => ({
+      id: slot, name: slot, item: { ...jewel, id: name, name, icon, tier: 4, durability: 1, maxDurability: 1 },
+    });
+    const own = (name: string, current: number) => ({
+      ...jewel, id: name, name, slot: 'ring', equippedSlot: null, durability: { current, max: 1 }, baseStats: { luck: 1 },
+    });
+    render(
+      <Equipment
+        slots={[wear('ring', "Death Knight's Ring", '💍'), wear('neck', 'Coven Amulet'), wear('charm', 'Spectral Lantern')]}
+        inventoryItems={[own("Warlord's Signet", 1), own('Golem Band', 1), own("Bandit's Lucky Ring", 0)]}
+        wearer={{ characterLevel: 30, attributes: DEFAULT_PLAYER_ATTRIBUTES, skills: [] }}
+        stats={stats}
+      />,
+    );
+    expect(screen.getByText('Includes +6 Power from your jewellery set.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '💍' }));
+
+    // The signet belongs to the same set, so only the other two rings cost four of the six Power
+    expect(screen.getAllByText('+1 Luck')).toHaveLength(3);
+    expect(screen.getAllByText('-4 Power')).toHaveLength(2);
+    expect(screen.getAllByText('Might set')).toHaveLength(2);
   });
 });

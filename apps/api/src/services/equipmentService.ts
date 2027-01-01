@@ -1,6 +1,6 @@
 import { Prisma, prisma } from '@pocketrealm/database';
-import type { EquipmentSlot, GameNumbers, SkillType, WornGear } from '@pocketrealm/shared';
-import { ALL_EQUIPMENT_SLOTS, ALL_SKILLS, getRequiredAttribute } from '@pocketrealm/shared';
+import type { EquipmentSlot, GameNumbers, ItemStats, SkillType, WornGear } from '@pocketrealm/shared';
+import { ALL_EQUIPMENT_SLOTS, ALL_SKILLS, getJewellerySetStats, getRequiredAttribute } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { getPlayerProgressionState, normalizePlayerAttributes } from './attributesService';
 import { cachedQuery, invalidateCache } from './cacheService';
@@ -86,11 +86,24 @@ export async function getWornSetIds(playerId: string): Promise<(string | null)[]
   return equipped.flatMap(({ item }) => (item && !isBroken(item) ? [item.template.setId] : []));
 }
 
-export async function getEquipmentStats(playerId: string): Promise<EquipmentStats> {
-  return cachedQuery(equipmentCacheKey(playerId), () => computeEquipmentStats(playerId), 600);
+interface WornStats extends EquipmentStats {
+  /** The names of all worn pieces that are not broken. Earlier versions of the server left them out of the cache. */
+  pieces?: string[];
 }
 
-async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> {
+/** What the gear of a player adds, with the bonus of a jewellery set. */
+export async function getEquipmentStats(playerId: string): Promise<EquipmentStats> {
+  const [{ pieces = [], ...stats }, numbers] = await Promise.all([
+    cachedQuery(equipmentCacheKey(playerId), () => sumWornGear(playerId), 600),
+    getGameNumbers(),
+  ]);
+
+  const setStats = getJewellerySetStats(pieces, numbers);
+  for (const stat of Object.keys(setStats) as (keyof ItemStats)[]) stats[stat] += setStats[stat] ?? 0;
+  return stats;
+}
+
+async function sumWornGear(playerId: string): Promise<WornStats> {
   const equipped = await prisma.playerEquipment.findMany({
     where: { playerId, itemId: { not: null } },
     select: {
@@ -101,6 +114,7 @@ async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> 
           bonusStats: true,
           template: {
             select: {
+              name: true,
               baseStats: true,
               maxDurability: true,
             },
@@ -110,6 +124,7 @@ async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> 
     },
   });
 
+  const pieces: string[] = [];
   let attack = 0;
   let rangedPower = 0;
   let magicPower = 0;
@@ -123,11 +138,12 @@ async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> 
   let critDamage = 0;
   let inventorySlots = 0;
 
-  for (const slot of equipped) {
-    if (isBroken(slot.item)) continue;
+  for (const { item } of equipped) {
+    if (!item || isBroken(item)) continue;
 
-    const baseStats = slot.item?.template?.baseStats as Record<string, unknown> | null | undefined;
-    const bonusStats = slot.item?.bonusStats as Record<string, unknown> | null | undefined;
+    pieces.push(item.template.name);
+    const baseStats = item.template.baseStats as Record<string, unknown> | null;
+    const bonusStats = item.bonusStats as Record<string, unknown> | null;
     const statSources = [baseStats, bonusStats];
 
     for (const stats of statSources) {
@@ -147,7 +163,7 @@ async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> 
     }
   }
 
-  return { attack, rangedPower, magicPower, accuracy, armor, magicDefence, health, dodge, luck, critChance, critDamage, inventorySlots };
+  return { pieces, attack, rangedPower, magicPower, accuracy, armor, magicDefence, health, dodge, luck, critChance, critDamage, inventorySlots };
 }
 
 /** The Luck that counts in crafting and gathering. */

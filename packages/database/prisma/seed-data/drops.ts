@@ -19,19 +19,22 @@ function dr(mobId: string, itemId: string, chancePct: number, min: number, max: 
 
 // ── Gear Drops ───────────────────────────────────────────────────────────────
 
-/** For each piece. A mob has five of them, so a win gives a piece of gear in 0.4% of the fights. */
+/** For each piece. A mob has five of them, or six from level 12 on, so a win gives a piece of gear in 0.4% or 0.48% of the fights. */
 const GEAR_DROP_CHANCE_PCT = 0.08;
 
+const isArmorOf = (weightClass: string) => (item: ItemTemplate) => item.weightClass === weightClass && item.slot !== 'off_hand';
+
 const GEAR_KINDS: ((item: ItemTemplate) => boolean)[] = [
-  (item) => item.weightClass === 'heavy',
-  (item) => item.weightClass === 'medium',
-  (item) => item.weightClass === 'light',
+  isArmorOf('heavy'),
+  isArmorOf('medium'),
+  isArmorOf('light'),
   (item) => item.slot === 'main_hand',
   (item) => ['ring', 'neck', 'charm'].includes(item.slot ?? ''),
+  (item) => item.slot === 'off_hand',
 ];
 
 /**
- * Every ordinary mob drops one piece of each kind, of the best tier that its own level allows.
+ * Every ordinary mob drops one piece of each kind, of the best tier that its own level allows. Off-hands begin at level 12.
  * The pieces take turns from mob to mob. Gear with an advanced or soulbound recipe isn't among them.
  */
 export function getGearDropTables() {
@@ -43,11 +46,11 @@ export function getGearDropTables() {
   return getAllMobTemplates()
     .filter((mob) => !mob.isBoss && !mob.isExpeditionMob)
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
-    .flatMap((mob, turn) => GEAR_KINDS.map((isKind) => {
+    .flatMap((mob, turn) => GEAR_KINDS.flatMap((isKind) => {
       const wearable = gear.filter((item) => isKind(item) && item.requiredLevel <= mob.level);
       const bestTier = Math.max(...wearable.map((item) => item.tier));
       const pieces = wearable.filter((item) => item.tier === bestTier);
-      return dr(mob.id, pieces[turn % pieces.length].id, GEAR_DROP_CHANCE_PCT, 1, 1);
+      return pieces.length > 0 ? [dr(mob.id, pieces[turn % pieces.length].id, GEAR_DROP_CHANCE_PCT, 1, 1)] : [];
     }));
 }
 
