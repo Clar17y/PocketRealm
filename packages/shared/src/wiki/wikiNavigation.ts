@@ -35,7 +35,7 @@ export const wikiNavigation: WikiNavSection[] = [
     items: [
       { label: 'Boss Encounters', href: '/wiki/bosses/encounters' },
       { label: 'Threat & Contribution', href: '/wiki/bosses/threat' },
-      { label: 'Expeditions', href: '/wiki/bosses/expeditions' },
+      { label: 'Expeditions', href: '/wiki/bosses/expeditions', aliases: ['raid', 'raids', 'companions'] },
     ],
   },
   {

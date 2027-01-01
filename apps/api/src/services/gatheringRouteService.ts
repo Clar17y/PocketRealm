@@ -159,7 +159,7 @@ export async function listResourceNodes(input: AuthenticatedRouteServiceRequest)
     const key = `${pn.resourceNode.zoneId}:${pn.resourceNode.resourceType}`;
     if (!nodeBadgeCache.has(key)) {
       nodeBadgeCache.set(key, await getEventModifiersForEntity(
-        pn.resourceNode.zoneId, { resourceType: pn.resourceNode.resourceType }
+        pn.resourceNode.zoneId, playerId, { resourceType: pn.resourceNode.resourceType }
       ));
     }
   }
@@ -303,7 +303,7 @@ export async function mineResourceNode(input: AuthenticatedRouteServiceRequest):
 
   // Apply world event resource modifiers + guild gathering yield — fetch events once
   const [cachedZoneEvents, cachedWorldEvents] = await Promise.all([
-    getActiveEventsForZone(template.zoneId),
+    getActiveEventsForZone(template.zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   const zoneModifiers = computeZoneModifiers(cachedZoneEvents, cachedWorldEvents, { resourceType: template.resourceType });

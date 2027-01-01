@@ -129,6 +129,8 @@ model Player {
   resourceNodes        PlayerResourceNode[]
   zoneDiscoveries      PlayerZoneDiscovery[]
   zoneExplorations     PlayerZoneExploration[]
+  zoneEffects          PlayerZoneEffect[]
+  roadScenes           PlayerRoadScene[]
   npcActivityReactions PlayerNpcActivityReaction[]
   pvpRating            PvpRating?
   pvpAttacks               PvpMatch[]    @relation("PvpAttacker")
@@ -167,6 +169,7 @@ model Player {
   expeditionMemberships     GuildExpeditionMember[]
   expeditionBestiaryEntries PlayerExpeditionBestiary[]
   expeditionCooldowns       ExpeditionCooldown[]
+  companionRaids            CompanionRaid[]
 
   @@unique([accountId, seasonId])
   @@index([accountId])
@@ -466,6 +469,8 @@ model Zone {
   connectionsTo      ZoneConnection[]        @relation("to_zone")
   discoveries        PlayerZoneDiscovery[]
   explorations       PlayerZoneExploration[]
+  playerEffects      PlayerZoneEffect[]
+  roadScenes         PlayerRoadScene[]
   playersHere        Player[]                @relation("current_zone")
   playersBreadcrumb  Player[]                @relation("breadcrumb_zone")
   playersHome        Player[]                @relation("home_town")
@@ -514,6 +519,67 @@ model PlayerZoneExploration {
   @@unique([playerId, zoneId])
   @@index([playerId])
   @@map("player_zone_explorations")
+}
+
+// =============================================================================
+// ROAD SCENES
+// =============================================================================
+
+/// A short scene at the end of an exploration or a journey, in which the player has to decide something.
+/// Every server reads them from here, so a new one needs no deploy. How to write one: docs/reference/road-scenes.md
+model RoadScene {
+  key         String  @id @db.VarChar(48)
+  title       String  @db.VarChar(96)
+  text        String  @db.Text
+  place       String? @db.VarChar(16) // explore | travel, or both without one
+  zones       Json    @default("[]") // names, or every wild zone without any
+  /// The decision in another scene that this one follows from
+  afterScene  String? @map("after_scene") @db.VarChar(48)
+  afterOption String? @map("after_option") @db.VarChar(32)
+  options     Json
+
+  players PlayerRoadScene[]
+
+  @@map("road_scenes")
+}
+
+/// The scenes that a player has met. One without a choice waits for it.
+model PlayerRoadScene {
+  playerId String    @map("player_id")
+  sceneKey String    @map("scene_key") @db.VarChar(48)
+  zoneId   String    @map("zone_id")
+  times    Int       @default(1)
+  metAt    DateTime  @default(now()) @map("met_at")
+  choice   String?   @db.VarChar(32)
+  chosenAt DateTime? @map("chosen_at")
+
+  player Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  scene  RoadScene @relation(fields: [sceneKey], references: [key], onDelete: Cascade)
+  zone   Zone      @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, sceneKey])
+  @@map("player_road_scenes")
+}
+
+/// What a choice changes in a zone for some hours, only for this player. Works like a world event.
+model PlayerZoneEffect {
+  playerId       String   @map("player_id")
+  zoneId         String   @map("zone_id")
+  source         String   @db.VarChar(48) // the scene, whose next effect takes the place of this one
+  title          String   @db.VarChar(128)
+  description    String   @db.Text
+  effectType     String   @map("effect_type") @db.VarChar(32)
+  effectValue    Float    @map("effect_value")
+  targetFamily   String?  @map("target_family")
+  targetResource String?  @map("target_resource") @db.VarChar(64)
+  startedAt      DateTime @default(now()) @map("started_at")
+  expiresAt      DateTime @map("expires_at")
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  zone   Zone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, zoneId, source])
+  @@map("player_zone_effects")
 }
 
 // =============================================================================
@@ -1321,6 +1387,60 @@ model ExpeditionCooldown {
   @@unique([playerId, tier])
   @@index([playerId, expiresAt])
   @@map("expedition_cooldowns")
+}
+
+/// Somebody a player can hire for a raid instead of a guild member. The migration that adds the table fills it.
+model Companion {
+  id           String @id @db.VarChar(32)
+  name         String @db.VarChar(64)
+  role         String @db.VarChar(16)
+  description  String @db.Text
+  price        Int
+  sortOrder    Int    @map("sort_order")
+  hp           Int
+  accuracy     Int
+  defence      Int
+  magicDefence Int    @map("magic_defence")
+  dodge        Int
+  damageMin    Int    @map("damage_min")
+  damageMax    Int    @map("damage_max")
+  damageType   String @map("damage_type")
+  critChance   Float  @map("crit_chance")
+  critDamage   Float  @map("crit_damage")
+  stamina      Int
+  staminaRegen Int    @map("stamina_regen")
+  mana         Int
+  manaRegen    Int    @map("mana_regen")
+  /// Ids of actions, one per round, then from the start again
+  actions      Json
+
+  @@map("companions")
+}
+
+/// A raid that one player fights with hired companions. Only the player's own requests move it on.
+model CompanionRaid {
+  id           String    @id @default(uuid())
+  playerId     String    @map("player_id")
+  themeId      String    @map("theme_id") @db.VarChar(64)
+  status       String    @default("in_progress") @db.VarChar(16)
+  attempt      Int       @default(1)
+  currentRoom  Int       @default(0) @map("current_room")
+  roundNumber  Int       @default(0) @map("round_number")
+  /// All rooms as they are at the start, so that a lost one can begin again
+  rooms        Json
+  /// The enemies who still stand in the current room
+  mobs         Json
+  party        Json
+  /// The rounds of the current room, or of the one before until somebody fights in this one
+  roundLogs    Json      @default("[]") @map("round_logs")
+  tokensEarned Int       @default(0) @map("tokens_earned")
+  startedAt    DateTime  @default(now()) @map("started_at")
+  completedAt  DateTime? @map("completed_at")
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, startedAt])
+  @@map("companion_raids")
 }
 
 // =============================================================================

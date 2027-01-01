@@ -18,6 +18,7 @@ const SEEN_KEYS = [
   'howto_equipment',
   'howto_guild',
   'howto_quests',
+  'howto_raids',
   'howto_training',
   'howto_world_events',
   'howto_zones',

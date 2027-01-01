@@ -147,6 +147,12 @@ GET    /events/zone/:zoneId
 GET    /events/:id
 ```
 
+### Road Scenes (`/road-scenes`)
+```
+GET    /road-scenes/current
+POST   /road-scenes/choose
+```
+
 ### Achievements (`/achievements`)
 ```
 GET    /achievements
@@ -264,6 +270,14 @@ POST   /expedition/:id/abandon
 PATCH  /expedition/:id/target
 PATCH  /expedition/:id/heal-target
 POST   /expedition/:id/recover
+```
+
+### Raids (`/raids`): one player with hired companions
+```
+GET    /raids
+POST   /raids
+POST   /raids/fight
+POST   /raids/abandon
 ```
 
 ### Shop (`/shop`)

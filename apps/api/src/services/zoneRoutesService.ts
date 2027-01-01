@@ -42,6 +42,7 @@ import { getCachedZones, getCachedZoneConnections, getCachedMobTemplatesByZone }
 import { buildTrackableMobFamiliesByZone } from '../services/explorationTrackingService';
 import { buildProspectableResourceNodesByZone } from '../services/resourceProspectingService';
 import { invalidateZoneIdCache } from '../services/zoneService';
+import { meetRoadScene } from '../services/roadSceneService';
 import { applyEncounterRoleModifiers } from './encounterSiteMobRoleService';
 import {
   routeJson,
@@ -336,7 +337,7 @@ async function travel(
         preparePlayerForCombat(playerId, { maxHp: hpState.maxHp, preloaded: { guildMods } }),
         getCachedMobTemplatesByZone(currentZoneId),
         getExplorationPercent(playerId, currentZoneId),
-        getActiveEventsForZone(currentZoneId),
+        getActiveEventsForZone(currentZoneId, playerId),
         getActiveWorldWideEvents(),
         prisma.mobFamilyMember.findMany({
           where: { mobTemplate: { zoneId: currentZoneId } },
@@ -739,6 +740,12 @@ async function travel(
   const travelStateUpdates = await buildStateUpdates(playerId, travelStateFields);
   await mergeLootIntoStateUpdates(playerId, allTravelNewItemIds, allTravelUpdatedItemIds, travelStateUpdates);
   travelStateUpdates.currentZoneId = destinationId;
+
+  const wildZone = [destinationZone, currentZone].find(({ zoneType }) => zoneType === 'wild');
+  const roadScene = wildZone
+    ? await meetRoadScene(playerId, { place: 'travel', zone: wildZone, turns: guildReducedCost }, gameNumbers)
+    : null;
+
   return routeJson({
     zone: { id: destinationZone.id, name: destinationZone.name, zoneType: destinationZone.zoneType },
     turns: await getTurnSnapshot(),
@@ -751,6 +758,7 @@ async function travel(
     newDiscoveries,
     tax: taxInfoFromResult(taxResult),
     ...(travelPendingLootSessionId ? { pendingLootSessionId: travelPendingLootSessionId } : {}),
+    ...(roadScene ? { roadScene } : {}),
     stateUpdates: travelStateUpdates,
   });
 }

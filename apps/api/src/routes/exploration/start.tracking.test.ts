@@ -180,6 +180,7 @@ vi.mock('../../services/buffService', () => ({
   getCombatBuffsWithUses: vi.fn().mockResolvedValue({ buffs: { damageBoost: 0, defenceBoost: 0, durabilityShield: 0 }, uses: { damage: 0, defence: 0, durability: 0 } }),
 }));
 vi.mock('../../services/gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
+vi.mock('../../services/roadSceneService', () => ({ meetRoadScene: vi.fn() }));
 vi.mock('@pocketrealm/game-engine', () => ({
   getScaledZoneExitChance: vi.fn(() => 0.01),
   simulateExploration: vi.fn(() => []),
@@ -255,6 +256,7 @@ import { getCachedResourceNodesByZone, getCachedZoneMobFamilies } from '../../se
 import { buildTrackableMobFamiliesByZone } from '../../services/explorationTrackingService';
 import { processExplorationOutcomes, type ExplorationOutcomeContext } from '../../services/explorationOutcomeService';
 import { getGameNumbers } from '../../services/gameNumbersService';
+import { meetRoadScene } from '../../services/roadSceneService';
 import { spendPlayerTurnsTx } from '../../services/turnBankService';
 import { simulateExploration } from '@pocketrealm/game-engine';
 import {
@@ -263,6 +265,7 @@ import {
   ORIGINAL_GAME_NUMBERS,
   RESOURCE_PROSPECTING_CONSTANTS,
   TUTORIAL_STEP_EXPLORE,
+  type RoadSceneData,
 } from '@pocketrealm/shared';
 import { addExplorationTurns, getExplorationPercent } from '../../services/zoneExplorationService';
 import { getUndiscoveredNeighborZones } from '../../services/zoneDiscoveryService';
@@ -597,6 +600,31 @@ describe('POST /exploration/start tracking contract', () => {
     expect(next).not.toHaveBeenCalled();
     expect(vi.mocked(getGameNumbers).mock.invocationCallOrder[0])
       .toBeLessThan(vi.mocked(spendPlayerTurnsTx).mock.invocationCallOrder[0]!);
+  });
+
+  it('lets the player meet a road scene at the end, unless the exploration was cut short', async () => {
+    const roadScene = { key: 'kettle' } as RoadSceneData;
+    vi.mocked(meetRoadScene).mockResolvedValueOnce(roadScene);
+    const explore = async () => {
+      const res = mockRes();
+      await findHandler('post', '/start')({
+        player: { playerId: 'p1', username: 'TestPlayer' },
+        body: { zoneId: ZONE_ID, turns: 500, tier: 1 },
+      }, res, vi.fn());
+      return res.json.mock.calls[0][0];
+    };
+
+    expect(await explore()).toMatchObject({ aborted: false, roadScene });
+    expect(meetRoadScene).toHaveBeenCalledExactlyOnceWith(
+      'p1',
+      { place: 'explore', zone: expect.objectContaining({ id: ZONE_ID, name: 'Test Zone' }), turns: 500 },
+      NUMBERS,
+    );
+
+    const outcomes = await mockProcessExplorationOutcomes.mock.results[0]!.value;
+    mockProcessExplorationOutcomes.mockResolvedValue({ ...outcomes, aborted: true, abortedAtTurn: 100 });
+    expect(await explore()).not.toHaveProperty('roadScene');
+    expect(meetRoadScene).toHaveBeenCalledTimes(1);
   });
 
   it('passes prospecting rate options and skill context to outcome processing', async () => {

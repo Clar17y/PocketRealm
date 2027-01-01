@@ -1,6 +1,7 @@
 export { fetchApi, readJwtPayload, refreshTokens, checkApiReady, ensureFreshAccessToken } from './core';
 export { getGameBootstrap } from './game';
 export { getGameNumbers } from './gameNumbers';
+export { chooseInRoadScene, getWaitingRoadScene } from './roadScenes';
 export type { ApiRequestOptions, ApiResponse, TaxInfo } from './core';
 
 export { getDiscordLinkStatus, claimDiscordLinkCode, normalizeDiscordLinkStatus } from './discord';

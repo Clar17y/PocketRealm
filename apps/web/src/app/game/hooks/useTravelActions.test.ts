@@ -11,17 +11,21 @@ const apiMock = vi.hoisted(() => ({
 vi.mock('@/lib/api', () => apiMock);
 
 function buildHook({
-  pendingLootSession = { sessionId: 'session-1', sessionIds: ['session-1', 'session-2'] },
+  pendingLootSession = { sessionId: 'session-1', sessionIds: ['session-1', 'session-2'] } as Parameters<typeof useTravelActions>[0]['pendingLootSession'],
   reloadPendingLootSession = vi.fn().mockResolvedValue(undefined),
 } = {}) {
   const clearPendingLootSession = vi.fn();
   const setActionError = vi.fn();
+  const meetRoadScene = vi.fn();
 
   const hook = renderHook(() => useTravelActions({
     hpStateRef: { current: { currentHp: 100, maxHp: 100 } } as never,
     activeZoneId: 'zone-a',
     zones: [{ id: 'zone-a', name: 'Town', zoneType: 'town' }, { id: 'zone-b', name: 'Forest', zoneType: 'wilds' }],
-    zoneConnections: [{ fromId: 'zone-a', toId: 'zone-b', explorationThreshold: 0 }],
+    zoneConnections: [
+      { fromId: 'zone-a', toId: 'zone-b', explorationThreshold: 0 },
+      { fromId: 'zone-b', toId: 'zone-c', explorationThreshold: 0 },
+    ],
     runAction: async (_name, fn) => { await fn(); },
     pushLog: vi.fn(),
     setTurns: vi.fn(),
@@ -38,6 +42,7 @@ function buildHook({
     pendingLootQueueRef: { current: [] },
     activateNextQueuedLoot: vi.fn().mockResolvedValue(undefined),
     logDurabilityWarnings: vi.fn(),
+    meetRoadScene,
   }));
 
   return {
@@ -45,6 +50,7 @@ function buildHook({
     clearPendingLootSession,
     reloadPendingLootSession,
     setActionError,
+    meetRoadScene,
   };
 }
 
@@ -80,6 +86,7 @@ function buildHookWithManagedPendingLoot({
       pendingLootQueueRef,
       activateNextQueuedLoot,
       logDurabilityWarnings: vi.fn(),
+      meetRoadScene: vi.fn(),
     });
 
     return {
@@ -206,5 +213,44 @@ describe('useTravelActions', () => {
     expect(apiMock.travelToZone).toHaveBeenCalledWith('zone-b');
     expect(hook.pendingLootQueueRef.current).toContain('session-3');
     expect(hook.activateNextQueuedLoot).toHaveBeenCalledTimes(1);
+  });
+
+  const hop = (id: string, more: object) => ({
+    data: {
+      turns: { currentTurns: 9 },
+      zone: { id, name: id, zoneType: 'wilds' },
+      events: [],
+      aborted: false,
+      refundedTurns: 0,
+      travelCost: 50,
+      stateUpdates: {},
+      ...more,
+    },
+  });
+
+  it('shows a road scene of the first stop at the end of the whole route', async () => {
+    apiMock.travelToZone
+      .mockResolvedValueOnce(hop('zone-b', { roadScene: { key: 'toll' } }))
+      .mockResolvedValueOnce(hop('zone-c', {}));
+    const hook = buildHook({ pendingLootSession: null });
+
+    await act(async () => { await hook.result.current.handleTravelToZone('zone-c'); });
+    await act(async () => { await hook.result.current.handleTravelPlaybackComplete(); });
+    expect(apiMock.travelToZone).toHaveBeenCalledTimes(2);
+    expect(hook.meetRoadScene).not.toHaveBeenCalled();
+
+    await act(async () => { await hook.result.current.handleTravelPlaybackComplete(); });
+    expect(hook.meetRoadScene.mock.calls).toEqual([[{ key: 'toll' }]]);
+  });
+
+  it('shows the road scene also when the second stop fails', async () => {
+    apiMock.travelToZone
+      .mockResolvedValueOnce(hop('zone-b', { travelCost: 0, roadScene: { key: 'toll' } }))
+      .mockResolvedValueOnce({ error: { message: 'Not enough turns', code: 'INSUFFICIENT_TURNS' } });
+    const hook = buildHook({ pendingLootSession: null });
+
+    await act(async () => { await hook.result.current.handleTravelToZone('zone-c'); });
+    expect(hook.setActionError).toHaveBeenCalledWith('Not enough turns');
+    expect(hook.meetRoadScene.mock.calls).toEqual([[{ key: 'toll' }]]);
   });
 });

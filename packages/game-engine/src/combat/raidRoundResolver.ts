@@ -84,8 +84,8 @@ export function resolveRaidRound(
   // Merge boss action definitions for mob lookups
   const mobActionDefs: Record<string, ActionDefinition> = { ...BOSS_ACTION_DEFINITIONS };
 
-  // Player action definitions (from first participant, all share the same pool)
-  const playerActionDefs = (input.participants[0]?.actionDefinitions ?? {}) as Record<string, ActionDefinition>;
+  // Names for the round log. Each participant brings only the actions that they have unlocked
+  const playerActionDefs: Record<string, ActionDefinition> = Object.assign({}, ...input.participants.map(p => p.actionDefinitions));
 
   // Mutable copies of participant state
   const pState = input.participants.map(p => ({

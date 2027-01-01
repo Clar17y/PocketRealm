@@ -40,6 +40,25 @@ export interface PersistenceResult {
   cacheOverflow: PendingLootItem[];
 }
 
+/** A camp that the player has found, as a row of its table. */
+export function toEncounterSiteRow(
+  playerId: string,
+  zoneId: string,
+  site: Omit<PendingEncounterSiteDiscovery, 'turnOccurred'>,
+) {
+  return {
+    id: randomUUID(),
+    playerId,
+    zoneId,
+    mobFamilyId: site.mobFamilyId,
+    name: site.siteName,
+    size: site.size,
+    mobs: { mobs: site.mobs } as unknown as Prisma.InputJsonValue,
+    totalRooms: new Set(site.mobs.map((m) => m.room)).size,
+    discoveredAt: new Date(),
+  };
+}
+
 export async function persistExplorationResults(params: {
   playerId: string;
   zoneId: string;
@@ -105,17 +124,7 @@ export async function persistExplorationResults(params: {
       sizeName: discovery.sizeName,
     }));
 
-    const siteRows = pendingSites.map((discovery) => ({
-      id: randomUUID(),
-      playerId,
-      zoneId,
-      mobFamilyId: discovery.mobFamilyId,
-      name: discovery.siteName,
-      size: discovery.size,
-      mobs: { mobs: discovery.mobs } as unknown as Prisma.InputJsonValue,
-      totalRooms: new Set(discovery.mobs.map((m) => m.room)).size,
-      discoveredAt: new Date(),
-    }));
+    const siteRows = pendingSites.map((discovery) => toEncounterSiteRow(playerId, zoneId, discovery));
     if (siteRows.length > 0) {
       await tx.encounterSite.createMany({ data: siteRows });
     }

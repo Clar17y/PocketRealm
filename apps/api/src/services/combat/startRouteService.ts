@@ -153,7 +153,7 @@ async function fight(input: AuthenticatedRouteServiceRequest): Promise<RouteServ
       const baseMob = toMobTemplate(mob!);
       const [combatPrep, zoneCombatZoneEvents, zoneCombatWorldEvents, zoneMobFamilyRow] = await Promise.all([
         preparePlayerForCombat(playerId, { requestedAttackSkill, maxHp: hpState.maxHp }),
-        getActiveEventsForZone(zoneId),
+        getActiveEventsForZone(zoneId, playerId),
         getActiveWorldWideEvents(),
         prisma.mobFamilyMember.findFirst({
           where: { mobTemplateId: baseMob.id },
