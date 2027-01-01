@@ -216,13 +216,13 @@ MONSTERS = [
         'attack': 'chopping down to the left with the axe'}),
     ('Bandit Enforcer', 'humanoid', 'a mountain of a man, very fat, bald and pale, bare arms and chest covered with dark blue wave tattoos, a black leather apron, a spiked iron ball on a long chain', {
         'attack': 'the iron ball flies to the left on its stretched chain'}),
-    ('Bandit Captain', 'humanoid', 'a tall elegant woman with long copper red hair, a wide black hat with a big white feather, a long dark blue coat with golden buttons, a slim long rapier, the other hand on the hip', {
+    ('Bandit Captain', 'humanoid', 'a tall elegant woman with long copper red hair and a scar from jaw to temple, a wide black hat with a big white feather, a long dark blue coat with golden buttons, a slim long rapier, the other hand on the hip', {
         'attack': 'in a deep lunge to the left with the rapier'}),
     ('Highway Bandit', 'humanoid', 'a lean man with a black mask over the eyes, a black three-cornered hat, a long dark grey riding coat with a high collar, tall boots, a short blunderbuss with a wide brass funnel', {
         'attack': 'firing to the left, a big orange flash at the muzzle'}),
     ('Bandit Archer', 'humanoid', 'a very tall slim dark-skinned man with a high knot of black hair tied with a white band, a sleeveless ochre yellow tunic and wide trousers, a longbow taller than himself', {
         'attack': 'shooting: the bow fully bent, the arrow just leaving to the left'}),
-    ('Bandit Lieutenant', 'humanoid', 'a stern broad-shouldered woman with short blond hair, chain mail down to the knees under a yellow and black tabard, a long halberd', {
+    ('Bandit Lieutenant', 'humanoid', 'a stern broad-shouldered woman with a thick golden blond braid around her head like a crown, chain mail down to the knees under a yellow and black tabard, a long halberd', {
         'attack': 'thrusting the halberd to the left'}),
     ('Bandit Warlord', 'humanoid', 'a giant in plate armour patched together from plates of different metals, a closed helmet with two long bull horns, a brown bear fur on the shoulders instead of a cape, a two-handed war hammer', {
         'attack': 'the hammer comes down to the left'}),
@@ -329,7 +329,7 @@ MONSTERS = [
 DONE = ['Young Wolf']
 # Creatures that already have a new picture: the first reference shows them
 DRAWN = {
-    'Goblin': 'goblin-4a:0', 'Skeleton': 'skeleton-4a:0',
+    'Goblin': 'goblin-4a:0',
     'Dire Wolf': 'raw/dire-wolf-1:2', 'Venomous Spider': 'raw2/venomous_spider:1', 'Bat Swarm Lord': 'raw2/bat_swarm_lord:1',
     'Shard Elemental': 'raw2/shard_elemental:1', 'Tentacle Horror': 'raw2/tentacle_horror:1',
     'Eldritch Abomination': 'raw2/eldritch_abomination:1', 'Ooze': 'OOZE',

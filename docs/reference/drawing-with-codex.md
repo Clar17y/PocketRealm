@@ -41,6 +41,20 @@ A new monster needs a line in `MONSTERS` of `texts.py`: its kind of body, what i
 where the general text does not fit. Only mention body parts that it has: a harpy has no hands, and a naga no legs. Describe
 a small creature as an animal or a plant, "as big as a cat", never as a child.
 
+## Monsters that look like people
+
+The first set had one bandit in many clothes: he was the style picture of every human, and all humanoids shared ten affix
+texts, so every swift one wore a scarf and held two knives. Since then:
+
+- The style pictures are a wolf and a mushroom. Codex copies the face, the pose and the weapon of any person it sees.
+- Each has an idea of its own for each affix, in `people.py`. Only the colours of an affix are the same for all, because
+  players tell the affixes by them: grey iron is tough, bright blue is swift, violet with bright green is venomous.
+- The line in `MONSTERS` names a build, an age, a headgear, a weapon and one strong colour that no other has.
+- Their sheets b, c and d (`PEOPLE_SHEETS`) show four variants without the word "same", so that they get other poses. The
+  last two figures of sheet d are second tries. To take one, name it in `BETTER` of `sprites.py`.
+- After cutting, lay all figures with one affix side by side. Two with the same outline are one too many.
+- `mobFlavorText.ts` describes clothes and weapons. A new look needs a new text there, and a migration for the live rows.
+
 ## What goes wrong
 
 - Magenta shines through everything that is see-through. So ghosts are opaque too, in pale blue.

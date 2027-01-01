@@ -90,7 +90,7 @@ PEOPLE = {
         'swift': 'he shoots while he flies sideways through the air with both legs stretched out, a bright blue headband, three arrows with bright blue feathers on the string at once',
         'ferocious': 'bare-headed with red stripes across face and arms, a bow made of two black horns, the arrow on it burns with a big red flame',
         'venomous': 'in a violet tunic, his bow is made of two violet scorpion tails, and bright green venom drips from the arrow',
-        'shaman': 'he hovers cross-legged in the air and draws a bow of ribs with an arrow of solid cyan light, a glowing cyan third eye on the forehead',
+        'shaman': 'his long black hair is open and floats upwards, he hovers above the ground and draws a bow of ribs with an arrow of solid cyan light, four more cyan arrows float in a half circle around him',
         'ancient': 'a very old man with a white beard split into two braids, a white knot of hair with a peacock feather, and a golden bow from which leaves and moss grow',
         'spectral': 'six arrows are stuck in his back, he still aims his bow at the left, his trousers end in curling wisps',
     },
