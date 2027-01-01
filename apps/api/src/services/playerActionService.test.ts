@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockPrisma } from '../__test__/setup';
 import { afterCommit, atOnce, isInMemory, togetherAfterCommit } from '../utils/actionEffects';
+import { invalidateGuildModifiersForPlayer } from './guildUpgradeService';
 import { inOneGo } from './playerActionService';
+
+vi.mock('./guildUpgradeService', () => ({ invalidateGuildModifiersForPlayer: vi.fn() }));
 
 const conflict = Object.assign(new Error('Somebody else has changed the rows'), { code: 'P2034' });
 
@@ -92,6 +95,16 @@ describe('inOneGo', () => {
 
     expect(result).toBe(3);
     expect(events).toEqual(['saved', 'message 3']);
+  });
+
+  it('forgets the bonuses of the guild that a lost attempt may have cached, before it starts again', async () => {
+    let attempts = 0;
+    keepRowsInMemory(() => { if (++attempts === 1) throw conflict; });
+    vi.mocked(invalidateGuildModifiersForPlayer).mockImplementationOnce(async (playerId) => { events.push(`forgets the bonuses of ${playerId}`); });
+
+    await inOneGo('p1', async () => { events.push('work'); });
+
+    expect(events).toEqual(['work', 'forgets the bonuses of p1', 'work']);
   });
 
   it.each([

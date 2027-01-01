@@ -4,6 +4,7 @@ import { isInMemory, runAction } from '../utils/actionEffects';
 import { hasPrismaErrorCode } from '../utils/prismaErrors';
 import { findActiveExpeditionMembership } from './expeditionLockoutService';
 import { getGameNumbers, readStaticDataRevision } from './gameNumbersService';
+import { invalidateGuildModifiersForPlayer } from './guildUpgradeService';
 import { inBackpack } from './inventoryService';
 import { turnBankChanged } from './turnBankService';
 
@@ -69,6 +70,8 @@ export async function inOneGo<T>(playerId: string, work: () => Promise<T>): Prom
         return await runAction(playerId, () => prisma.$inMemory!(planFor(playerId), work));
       } catch (error) {
         if (!hasPrismaErrorCode(error, 'P2034')) throw error;
+        // This attempt may have cached bonuses of the guild that are as old as its rows.
+        await invalidateGuildModifiersForPlayer(playerId);
         if (attempt === MOST_ATTEMPTS) throw stateChanged(error.meta?.modelName);
       }
     }
