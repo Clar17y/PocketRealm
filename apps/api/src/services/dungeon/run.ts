@@ -27,8 +27,11 @@ import { getResourceState } from '../resourceService';
 import { getDungeonFloor, loadDungeonMobs } from './floors';
 import { describeDungeonLoot, type DungeonLoot } from './loot';
 
-/** Every server keeps a fight in a form of its own. So a fight goes on where it began. */
-const THIS_SERVER = 'typescript';
+/**
+ * Every server keeps a fight in a form of its own. So a fight goes on where it began. It can wait there through updates:
+ * if this server can no longer play the fights of an older version, their form needs a new name.
+ */
+const FIGHT_FORM = 'typescript';
 
 /** What a player can change between two rounds. So it is not kept with a fight, but read again for each of them. */
 type Moves = Pick<RaidParticipant, 'template' | 'actionDefinitions' | 'availablePotions'>;
@@ -86,7 +89,7 @@ export async function findDungeonRun(playerId: string): Promise<DungeonRun | nul
 }
 
 async function resumeFight(playerId: string, stored: StoredFight | null): Promise<DungeonFight | null> {
-  if (stored?.server !== THIS_SERVER) return null;
+  if (stored?.server !== FIGHT_FORM) return null;
   const { participant } = stored;
   const [{ playerTemplate, actionDefinitions }, availablePotions] = await Promise.all([
     fetchFreshTemplateData(playerId, participant.maxHp),
@@ -97,7 +100,7 @@ async function resumeFight(playerId: string, stored: StoredFight | null): Promis
 
 function storeFight({ participant, ...fight }: DungeonFight): StoredFight {
   const { template: _template, actionDefinitions: _actions, availablePotions: _potions, ...fighter } = participant;
-  return { ...fight, server: THIS_SERVER, participant: fighter };
+  return { ...fight, server: FIGHT_FORM, participant: fighter };
 }
 
 /** The player's run, if it is in one of these states. */

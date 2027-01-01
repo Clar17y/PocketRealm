@@ -338,6 +338,24 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       expect(currentDurability).toBeLessThan(maxDurability!);
     });
 
+    // A fight from before an update goes on after it. So a new field in this list has to be optional. If older fights can't go on
+    // without it, give FIGHT_FORM a new name: then their players can at least leave.
+    it('is saved with the same fields as by the last version', async () => {
+      await startDungeonFight(player());
+      await playDungeonRound(player(), { action: 'defend' });
+
+      const { fight } = await prisma.dungeonRun.findUniqueOrThrow({ where: { playerId } });
+
+      const { participant, mobs, ...rest } = fight as { participant: object; mobs: object[] };
+      expect([rest, participant, mobs[0]!].map((part) => Object.keys(part).sort().join(' '))).toEqual([
+        'attackSkill byHand guildXpBoost initialMobs maximums mobFamilyName potionsConsumed round rounds server threatTable '
+          + 'turnCost xpContributions xpReward',
+        'activeEffects healTargetPlayerId hp mana manaRegenPerRound maxHp maxMana maxStamina playerId stamina '
+          + 'staminaRegenPerRound stats targetMobId templateRound username',
+        'actionTemplate activeEffects hp id maxHp mobTemplateId name prefix role stats',
+      ]);
+    });
+
     it('can only go on where it began', async () => {
       await startDungeonFight(player());
       await prisma.dungeonRun.update({ where: { playerId }, data: { fight: { server: 'rattle' } } });

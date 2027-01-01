@@ -53,7 +53,8 @@ All three are new. Nothing was added to an existing table, because Rattle and Bl
   one entry per item.
 - `fight`: `null`, or a fight by hand between two rounds. TypeScript keeps it in a form of its own, Rattle and Blood share another.
   `server` names the form: `typescript` or `rattle`. A server that doesn't know it shows the run without the fight, refuses `round`
-  and `fight` with `DUNGEON_FIGHT_ELSEWHERE`, and lets the player `leave`.
+  and `fight` with `DUNGEON_FIGHT_ELSEWHERE`, and lets the player `leave`. The same happens to a fight that an older version of the
+  server has saved, if the new one can't play it any more. TypeScript gives such a form a new name.
 - `step` goes up by one with every change. A change or the end of a run names the run and the step that it has read
   (`… WHERE id = $1 AND step = $2`). If no row matches, another request was faster: `DUNGEON_CHANGED`, and nothing is saved.
   The player is locked first, as everywhere. Rattle and Blood read the run only after that, so there `player_id` names it as well.
