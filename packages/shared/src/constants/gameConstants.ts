@@ -1718,6 +1718,8 @@ export const EXPEDITION_CONSTANTS = {
   BOSS_PHASE_THRESHOLDS: [0.50, 0.25] as const,
   SOULBOUND_DURABILITY_MULTIPLIER: 2,
   MAX_ATTEMPTS: 3,
+  /** That one player can hire for a raid. Together with the player they are as many as a guild needs. */
+  MAX_COMPANIONS: 4,
   MAX_TOTAL_SUMMONS: 8,
   AUTO_RESOLVE_TOKEN_BONUS_PERCENT: 0.25,
   AUTO_RESOLVE_MAX_ROUNDS: 100,

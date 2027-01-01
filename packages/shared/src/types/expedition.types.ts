@@ -194,6 +194,12 @@ export interface ExpeditionMemberData {
   signedUpAt: string;
 }
 
+/** What every member of a raid party has, a hired companion too. */
+export type RaidMemberData = Omit<
+  ExpeditionMemberData,
+  'targetMobId' | 'healTargetPlayerId' | 'tokensEarned' | 'signedUpAt'
+>;
+
 // --- Round Log (detailed action-level breakdown) ---
 
 export interface SplashCascadeAttempt {
