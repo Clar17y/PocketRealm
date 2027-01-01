@@ -5,7 +5,6 @@ import { getDungeonLootLoss } from '@pocketrealm/game-engine';
 import { ENCOUNTER_SITE_CONSTANTS } from '@pocketrealm/shared';
 import type { CombatTemplateData, DungeonRunView } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
-import { PixelCard } from '@/components/PixelCard';
 import { MoveGrid } from '@/components/combat/MoveGrid';
 import { CombatActionButtons, CombatRoundLog, TemplateQuickSwitch } from '@/components/common/combat';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -55,6 +54,13 @@ export function DungeonRun({
   const cannotBegin = disabled || isRecovering || turns < turnCost;
   const fight = run?.fight;
   const target = stage && findTarget(stage, targetId);
+  const hint = {
+    ready: `This floor costs ${turnCost} turns.`,
+    fighting: fight
+      ? 'Tap a monster to target it.'
+      : 'This fight began on another PocketRealm website. Finish it there, or run away.',
+    choosing: '',
+  }[run?.state ?? 'choosing'];
 
   const templateSwitch = (
     <TemplateQuickSwitch
@@ -101,7 +107,7 @@ export function DungeonRun({
     ),
     fighting: run && (
       <>
-        {fight ? (
+        {fight && (
           <>
             <MoveGrid
               unlockedActions={unlockedActions}
@@ -122,10 +128,6 @@ export function DungeonRun({
                 : `Your template still earns ${TEMPLATE_BONUS}. A move or a target of your own gives that up.`}
             </p>
           </>
-        ) : (
-          <PixelCard className="text-sm text-[var(--rpg-text-primary)]">
-            This fight began on another PocketRealm website. Finish it there, or run away.
-          </PixelCard>
         )}
         <CombatActionButtons
           actions={[
@@ -156,7 +158,7 @@ export function DungeonRun({
           <DungeonStage
             stage={stage}
             shownRounds={shown}
-            hint={run?.state === 'fighting' ? 'Tap a monster to target it.' : `This floor costs ${turnCost} turns.`}
+            hint={hint}
             targetId={target?.mobId}
             onSetTarget={fight && !disabled ? setTargetId : undefined}
           />
