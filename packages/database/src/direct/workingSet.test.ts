@@ -716,26 +716,19 @@ describe.skipIf(!isLocal)('a work in memory', () => {
     expect(await work).toMatchObject([{ gold: 300 }, { currentTurns: 1000 }]);
   });
 
-  it('can start again at once if somebody else has failed to load their rows right before', async () => {
+  it('doesn\'t mind if somebody else on the same connection fails to load their rows', async () => {
     const address = new URL(url);
     // One of them is for changes, so all others share the other one.
     address.searchParams.set('connection_limit', '2');
     const crowded = createDirectClient(address.href, new PrismaClient()) as Required<DatabaseClient>;
     const ask = () => crowded.turnBank.findMany({ where: { playerId: ann } });
     const load = (own: MemoryPlan['own'] = {}) => crowded.$inMemory({ own: { ...own, turnBank: { playerId: ann } } }, ask);
-    const start = (own?: MemoryPlan['own']) => load(own).catch((error: { code: string }) => (error.code === 'P2034' ? load(own) : error));
-    let answers: Promise<unknown[]> | undefined;
-    await others.$transaction(async (db) => {
-      await db.$executeRaw`LOCK TABLE guild_members IN ACCESS EXCLUSIVE MODE`;
-      // All of them rely on the first one to prepare the statement about the turn bank, but its transaction fails before that.
-      // The third one has to wait for the table, so it notices that only after the second one has started again.
-      answers = Promise.allSettled([load({ player: { gold: 2 ** 40 } }), start(), start({ guildMember: { playerId: ann } }), ask()]);
-      await vi.waitFor(async () => expect(await waitingFor(db)).toHaveLength(1));
-    });
-    const [failed, ...found] = await answers!;
-    await crowded.$disconnect();
+    // All three have the same statement about the turn bank. The transaction of the first one fails before it is prepared.
+    const [failed, ...found] = await Promise.allSettled([load({ player: { gold: 2 ** 40 } }), load(), ask()]);
     expect(failed).toMatchObject({ reason: { message: expect.stringContaining('out of range') } });
-    expect(found).toMatchObject(Array(3).fill({ value: [{ currentTurns: 1000 }] }));
+    expect(found).toMatchObject(Array(2).fill({ value: [{ currentTurns: 1000 }] }));
+    expect(await Promise.all([ask(), load()])).toMatchObject(Array(2).fill([{ currentTurns: 1000 }]));
+    await crowded.$disconnect();
   });
 
   it('asks everything else that it will need together with the rows', async () => {

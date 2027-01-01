@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { acceptedValues, type Values } from './conditions';
 import type { Answer, Connection, Pool } from './connection';
-import { isConflict, isPreparedOtherwise, unsupported, UnsupportedQuery, writeConflict } from './errors';
+import { isConflict, unsupported, UnsupportedQuery, writeConflict } from './errors';
 import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor, type TransactionLimits } from './executor';
 import { Memory, Table } from './memory';
 import { type Column, type Model, models, reachedByDeletion, type Relation } from './model';
@@ -143,10 +143,7 @@ export class WorkingSet implements Executor {
       ...atOneMoment(reader, () => [...load(own, 'own'), ...load(shared, 'shared')]),
       copies && this.copies.get(copies).then((tables) => tables.forEach((table) => this.memory.add(table))),
       ...questions.map((ask) => ask()),
-    ]).catch((error: unknown) => {
-      // The rows of a second attempt would be newer than the copies and the answers, so everything has to start again.
-      throw isPreparedOtherwise(error) ? writeConflict() : error;
-    });
+    ]);
     // The transaction would have begun without the checks that follow here.
     if (this.transaction) unsupported('changes in the questions of a plan');
     if (owner) this.first.push({ text: `SELECT 1 FROM ${models.get(owner[0])!.table} WHERE id=$1 FOR NO KEY UPDATE`, values: [owner[1]] });
