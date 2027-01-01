@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockPrisma } from '../__test__/setup';
 import {
+  createStarterSite,
   ensureStarterDiscoveries,
   ensureStarterEncounterAndNodes,
   discoverZonesFromTown,
@@ -473,6 +474,33 @@ describe('ensureStarterEncounterAndNodes', () => {
             { slot: 0, mobTemplateId: 'mob-field-mouse', role: 'trash', prefix: null, status: 'alive', room: 1 },
           ],
         },
+      },
+    });
+  });
+
+  it('creates a site with several mobs in one room, or none if the zone lacks one of them', async () => {
+    mockPrisma.zoneMobFamily.findFirst.mockResolvedValue({
+      mobFamilyId: 'fam-1',
+      mobFamily: { name: 'Rodents', siteNounSmall: 'Burrow' },
+    });
+    mockPrisma.mobTemplate.findFirst.mockImplementation(
+      async ({ where }: { where: { zoneId: string; name: string } }) => (
+        where.zoneId === 'wild-1' ? { id: `mob-${where.name}` } : null
+      ),
+    );
+
+    await createStarterSite(mockPrisma as never, 'p1', 'wild-1', ['Mouse', 'Rat']);
+    await createStarterSite(mockPrisma as never, 'p1', 'wild-2', ['Mouse', 'Rat']);
+
+    expect(mockPrisma.encounterSite.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.encounterSite.create.mock.calls[0][0].data).toMatchObject({
+      playerId: 'p1',
+      zoneId: 'wild-1',
+      mobs: {
+        mobs: [
+          { slot: 0, mobTemplateId: 'mob-Mouse', room: 1 },
+          { slot: 1, mobTemplateId: 'mob-Rat', room: 1 },
+        ],
       },
     });
   });

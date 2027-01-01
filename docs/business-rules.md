@@ -395,14 +395,16 @@ The tier 1 themes of the guild expeditions, for one player with hired companions
 
 ## Tutorial System
 
-Linear 9-step tutorial tracked by `tutorialStep` on Player (default 0).
+Linear tutorial tracked by `tutorialStep` on Player (default 0). The numbers are in `packages/shared/src/constants/tutorialConstants.ts`, the texts in `apps/web/src/lib/tutorial.ts`.
 
-Steps: 0 Welcome → 1 Explore → 2 Combat → 3 Gather → 4 Travel → 5 Refine → 6 Craft → 7 Equip → 8 Done → 9 Completed
+Steps: 0 Welcome → 1 Starter weapon → 2 First fight → 3 Equip → 4 Skill points → 5 Save template → 6 Explore → 7 Attribute points → 8 Gather → 9 Travel → 10 Refine → 11 Craft → 12 Done → 13 Completed
 
-- Active when `0 <= step < 9`; step -1 = skipped
-- Each step has a banner, dialog, optional tab pulse, and optional screen navigation
-- Advancement via `PATCH /player/tutorial`
-- Tutorial is client-driven; no server-side action guards based on step
+- Active when `0 <= step < 13`; step -1 = skipped
+- Steps 0 and 1 are one window in which the player picks a weapon. `POST /player/starter-weapon` equips it, creates a ready-made template if the player has none, puts headgear into the bag, places the first fight in the current zone and sets the step to 2. At any other step it only gives the weapon. Plan, headgear and monsters are in `STARTER_LOADOUT`, and every server hands out the same
+- The first fight is two Field Mice and a Forest Rat. In 3,000 simulated fights per weapon the ready-made plan won at least 99.7% and kept 58 to 74% of the health, with the original `game_numbers` and with the newer rules for attributes alike. `firstFight.test.ts` in `packages/database` fails if a change to combat, to the starter gear or to these monsters spoils that
+- Each step has a banner, and optionally a dialog, a tab pulse and a screen that opens by itself
+- Advancement via `PATCH /player/tutorial`, one step at a time or to -1. Equip, Skill points and Attribute points pass by themselves when nothing is left to do
+- At step 6 the server guides the exploration (100 turns, one ambush). Otherwise the tutorial is client-driven; no server-side action guards based on step
 
 ## Player Preferences
 

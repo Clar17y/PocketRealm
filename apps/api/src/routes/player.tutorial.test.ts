@@ -49,7 +49,7 @@ function isValidTutorialAdvance(currentStep: number, requestedStep: number): boo
 
 describe('tutorial step validation', () => {
   it('accepts valid forward step (current + 1)', () => {
-    expect(isValidTutorialAdvance(TUTORIAL_STEP_COMBAT, TUTORIAL_STEP_GATHER)).toBe(true);
+    expect(isValidTutorialAdvance(TUTORIAL_STEP_COMBAT, TUTORIAL_STEP_EQUIP)).toBe(true);
   });
 
   it('accepts skip (-1)', () => {
@@ -108,7 +108,7 @@ describe('PATCH /tutorial handler', () => {
     mockPrisma.player.findUnique.mockResolvedValue({ tutorialStep: TUTORIAL_STEP_COMBAT });
     mockPrisma.player.update.mockResolvedValue({});
 
-    const req = { player: { playerId: 'p1' }, body: { step: TUTORIAL_STEP_GATHER } } as any;
+    const req = { player: { playerId: 'p1' }, body: { step: TUTORIAL_STEP_EQUIP } } as any;
     const res = mockRes();
     const next = vi.fn();
 
@@ -117,9 +117,9 @@ describe('PATCH /tutorial handler', () => {
 
     expect(mockPrisma.player.update).toHaveBeenCalledWith({
       where: { id: 'p1' },
-      data: { tutorialStep: TUTORIAL_STEP_GATHER },
+      data: { tutorialStep: TUTORIAL_STEP_EQUIP },
     });
-    expect(res.json).toHaveBeenCalledWith({ tutorialStep: TUTORIAL_STEP_GATHER });
+    expect(res.json).toHaveBeenCalledWith({ tutorialStep: TUTORIAL_STEP_EQUIP });
   });
 
   it('grants achievement when completing tutorial (step 9)', async () => {

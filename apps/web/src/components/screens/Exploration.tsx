@@ -6,6 +6,7 @@ import { PixelButton } from '@/components/PixelButton';
 import { Slider } from '@/components/ui/Slider';
 import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { ActivityLockBanner } from '@/components/common/ActivityLockBanner';
+import { DifficultyStars } from '@/components/common/DifficultyStars';
 import { ResourceStatusBar } from '../common/ResourceStatusBar';
 import { LowHpWarningDialog } from '../common/LowHpWarningDialog';
 import { Info, Loader2, Mountain, Play } from 'lucide-react';
@@ -33,7 +34,7 @@ interface ExplorationProps {
   currentZone: {
     name: string;
     description: string;
-    minLevel: number;
+    difficulty: number;
     imageSrc?: string;
   };
   explorationProgress: {
@@ -292,8 +293,8 @@ export function Exploration({ currentZone, explorationProgress, trackableMobFami
               {currentZone.description}
             </p>
             <div className="inline-flex items-center gap-1 text-xs bg-[var(--rpg-background)] px-2 py-1 rounded">
-              <span className="text-[var(--rpg-text-secondary)]">Min Level:</span>
-              <span className="text-[var(--rpg-gold)] font-pixel text-[8px]">{currentZone.minLevel}</span>
+              <span className="text-[var(--rpg-text-secondary)]">Difficulty:</span>
+              <DifficultyStars difficulty={currentZone.difficulty} size={12} />
             </div>
           </div>
         </div>
