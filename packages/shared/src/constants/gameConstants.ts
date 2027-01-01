@@ -1085,8 +1085,11 @@ export const DUNGEON_CONSTANTS = {
   /** Percent of the loot that a defeat costs */
   DEFEAT_LOOT_LOSS_PERCENT: 50,
 
-  /** How deep a computer player gets in a week: this, plus two dice from 0 to `dice` */
-  BOT_DEPTH: { lowest: 4, dice: 6 },
+  /**
+   * How deep a computer player gets in a week: this, plus half the product of two dice from 0 to `dice`. Most turn back
+   * early and a few get far, so the first places need a good hero, potions and some luck.
+   */
+  BOT_DEPTH: { lowest: 4, dice: 7 },
 
   /** Places that the weekly ranking shows */
   RANKING_SIZE: 20,

@@ -352,7 +352,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
 
       const { lowest, dice } = DUNGEON_CONSTANTS.BOT_DEPTH;
       expect(ranking).toHaveLength(DUNGEON_CONSTANTS.RANKING_SIZE);
-      expect(ranking.every(({ isBot, depth }) => isBot && depth >= lowest && depth <= lowest + 2 * dice)).toBe(true);
+      expect(ranking.every(({ isBot, depth }) => isBot && depth >= lowest && depth <= lowest + (dice * dice) / 2)).toBe(true);
       expect(ownRank?.rank).toBe(DUNGEON_CONSTANTS.RANKING_SIZE + 2);
       expect(await getDungeonRanking(WEEK, playerId, seasonId)).toEqual({ ranking, ownRank });
     });

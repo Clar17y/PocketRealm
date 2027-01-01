@@ -158,7 +158,8 @@ The 20 deepest of a week in the player's own realm, and the player's own place. 
 first is ahead. The record of a run counts for the week of the run.
 
 Computer players don't really go down. Their depth and the moment when they get there follow from their id and the week:
-4 floors plus two dice from 0 to 6, and most of them are there early in the week. The statement is in
+4 floors plus half the product of two dice from 0 to 7, rounded down, and most of them are there early in the week. So of 90 computer
+players about one is at floor 27 and the twentieth at floor 15. The statement is in
 `apps/api/src/services/dungeon/ranking.ts`. All servers use it word for word, so that all show the same.
 
 ## Requests

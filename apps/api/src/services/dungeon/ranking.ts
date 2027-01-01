@@ -35,7 +35,7 @@ export async function getDungeonRanking(
       UNION ALL
       SELECT
         p."id",
-        ${BOT_DEPTH.lowest}::int + get_byte(h."hash", 0) % ${sides}::int + get_byte(h."hash", 1) % ${sides}::int,
+        ${BOT_DEPTH.lowest}::int + (get_byte(h."hash", 0) % ${sides}::int) * (get_byte(h."hash", 1) % ${sides}::int) / 2,
         ${week}::date + interval '7 days' * (((get_byte(h."hash", 2) * 256 + get_byte(h."hash", 3)) / 65536.0) ^ 2)::float8
       FROM "players" p
       CROSS JOIN LATERAL (SELECT decode(md5(p."id" || ':' || ${week}), 'hex') AS "hash") h
