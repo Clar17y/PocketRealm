@@ -98,7 +98,7 @@ export function useBestiary(isAuthenticated: boolean, activeScreen: Screen) {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated && (activeScreen === 'bestiary' || activeScreen === 'combat')) {
+    if (isAuthenticated && ['bestiary', 'combat', 'training'].includes(activeScreen)) {
       void loadBestiary(activeScreen === 'bestiary');
     }
   }, [isAuthenticated, activeScreen, loadBestiary]);
