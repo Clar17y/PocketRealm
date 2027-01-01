@@ -19,6 +19,7 @@ vi.mock('./inventoryService', async (importOriginal) => {
 
 import { mockPrisma } from '../__test__/setup';
 import { redis } from '../redis';
+import { runAction } from '../utils/actionEffects';
 import { getInventoryState } from './inventoryService';
 import { storePendingLoot, getPendingLoot, claimPendingLoot } from './pendingLootService';
 import type { PendingLootItem } from './pendingLootService';
@@ -65,6 +66,12 @@ describe('storePendingLoot', () => {
       'EX',
       600 // INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS
     );
+  });
+
+  it('fails with the action if Redis does, because the loot would be lost', async () => {
+    mockRedis.set.mockRejectedValue(new Error('Connection is closed'));
+
+    await expect(runAction('p1', () => storePendingLoot('p1', sampleLoot))).rejects.toThrow('Connection is closed');
   });
 });
 

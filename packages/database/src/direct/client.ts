@@ -8,7 +8,7 @@ import { checkUnique, count, findMany, findOne, groupBy } from './read';
 import { FIELD_ARGUMENTS, FIND_ARGUMENTS, FIND_ONE_ARGUMENTS, type Row } from './rows';
 import { type Args, checkArguments } from './statement';
 import { encodeRaw, rawDecoder, rawType } from './values';
-import { Copies, type MemoryPlan, Outside, warnAboutLateChange, WorkingSet } from './workingSet';
+import { Copies, type MemoryPlan, Outside, WorkingSet } from './workingSet';
 import { create, createMany, createManyAndReturn, remove, removeMany, update, updateMany, upsert } from './write';
 
 export type { MemoryPlan } from './workingSet';
@@ -204,21 +204,7 @@ class DirectClient extends Session {
       for (const query of work) results.push(await query.run(executor));
       return results;
     };
-    const current = this.current.getStore();
-    if (current instanceof WorkingSet) {
-      if (current.isOpen) {
-        if (isolationLevel) unsupported('an isolation level for a part of a work in memory, except in $atOnce');
-        try {
-          return await run(current);
-        } catch (error) {
-          current.fail(error);
-          throw error;
-        }
-      }
-      warnAboutLateChange('a transaction');
-    }
-    const executor = current instanceof Outside ? current : super.executor;
-    return executor.atomic(run, typeof work === 'function' ? { isolationLevel, maxWait, timeout } : { isolationLevel });
+    return this.executor.atomic(run, typeof work === 'function' ? { isolationLevel, maxWait, timeout } : { isolationLevel });
   }
 
   /**

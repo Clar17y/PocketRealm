@@ -1,11 +1,11 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { acceptedValues, type Values } from './conditions';
 import type { Answer, Pool } from './connection';
-import { isConflict, UnsupportedQuery, writeConflict } from './errors';
+import { isConflict, unsupported, UnsupportedQuery, writeConflict } from './errors';
 import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor, type TransactionLimits } from './executor';
 import { Memory, Table } from './memory';
 import { type Column, type Model, models, reachedByDeletion, type Relation } from './model';
-import { stepsToSave } from './save';
+import { checkNumber, type Step, stepsToSave } from './save';
 import { isArgs, Statement } from './statement';
 import type { SqlText } from './values';
 
@@ -30,6 +30,11 @@ export interface MemoryPlan {
    * item can wear it, so the `playerEquipment` of every `item` in memory is there too.
    */
   readonly closed?: { readonly [Name in Accessor]?: string };
+  /**
+   * Own rows whose number decides about new ones. For example, a backpack has only so many slots. If somebody else has changed
+   * their number in the meantime, the work fails with P2034, too.
+   */
+  readonly counted?: Rows;
   /** Tables that hardly ever change. The process keeps copies of them as long as the version stays the same. */
   readonly copies?: { readonly version: () => Promise<number>; readonly tables: readonly Accessor[] };
   /** Everything else that the work will ask. The answers come together with the rows, and the work finds them there. */
@@ -72,16 +77,16 @@ export class Copies {
 
 /** The values that make up the conditions, or nothing if there are other conditions. */
 function plainValues(model: Model, where: unknown): ReadonlyMap<Column, string> | undefined {
+  if (!isArgs(where) || Object.values(where).some(isArgs)) return undefined;
   const accepted = [...acceptedValues(model, where)];
-  const isPlain = isArgs(where) && accepted.length === Object.keys(where).length && accepted.every(([, texts]) => texts.length === 1);
-  return isPlain ? new Map(accepted.map(([column, [text]]) => [column, text])) : undefined;
+  return accepted.length === Object.keys(where).length ? new Map(accepted.map(([column, [text]]) => [column, text])) : undefined;
 }
 
-const modelsByTable = new Map([...models.values()].map((model) => [model.table.split('"')[3], model]));
+const modelsByTable = new Map([...models.values()].map((model) => [model.table.split('"')[3].toLowerCase(), model]));
 
-/** The tables that a statement names. */
+/** The tables that a statement names. Without quotes, SQL doesn't care about capitals. */
 function modelsIn(text: string): Model[] {
-  return [...new Set(text.match(/\w+/g))].flatMap((word) => modelsByTable.get(word) ?? []);
+  return [...new Set(text.toLowerCase().match(/\w+/g))].flatMap((word) => modelsByTable.get(word) ?? []);
 }
 
 /** Whether a statement only asks something, as opposed to a change or a lock. */
@@ -105,11 +110,12 @@ export function warnAboutLateChange(change: string): void {
 export class WorkingSet implements Executor {
   /** Later calls belong to nobody any more and go to the database as usual. */
   isOpen = true;
-  private readonly memory = new Memory();
+  private memory = new Memory();
   private readonly outside: Executor;
   private readonly answers = new Map<string, { readonly about: readonly Model[]; readonly answer: Promise<Answer> }>();
   private transaction: Promise<TransactionExecutor> | undefined;
-  private owner: MemoryPlan['owner'];
+  /** What the transaction begins with. */
+  private readonly first: Step[] = [];
   /** The changes that are on their way to the database. */
   private readonly sent: Promise<unknown>[] = [];
   private failure: unknown;
@@ -118,8 +124,7 @@ export class WorkingSet implements Executor {
     this.outside = new PoolExecutor(pool);
   }
 
-  async load({ owner, own, shared = {}, closed = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
-    this.owner = owner;
+  async load({ owner, own, shared = {}, closed = {}, counted = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
     const load = (rows: Rows, use: 'own' | 'shared') => Object.entries(rows).map(async ([name, where]) => {
       const model = models.get(name)!;
       const relation = model.fields.get(closed[name as Accessor] ?? '') as Relation | undefined;
@@ -131,6 +136,11 @@ export class WorkingSet implements Executor {
       copies && this.copies.get(copies).then((tables) => tables.forEach((table) => this.memory.add(table))),
       ...questions.map((ask) => ask()),
     ]);
+    if (owner) this.first.push({ text: `SELECT 1 FROM ${models.get(owner[0])!.table} WHERE id=$1 FOR NO KEY UPDATE`, values: [owner[1]] });
+    for (const [name, where] of Object.entries(counted)) {
+      const model = models.get(name)!;
+      this.first.push(checkNumber(model, where, this.memory.count(model, { where })));
+    }
   }
 
   /** Answers a call from memory if that is possible. A call that fails changes nothing. */
@@ -155,20 +165,27 @@ export class WorkingSet implements Executor {
   async save(): Promise<void> {
     if (this.failure === undefined && (this.transaction || this.memory.age > 0)) {
       await this.afterChanges((inside) => {
-        this.isOpen = false;
+        this.close();
         return inside.commit();
       });
       // PostgreSQL doesn't call it an error if it has to undo everything instead. The changes know better.
       await Promise.all(this.sent);
     }
-    this.isOpen = false;
+    this.close();
     if (this.failure !== undefined) throw this.failure;
   }
 
   async discard(): Promise<void> {
-    this.isOpen = false;
+    this.close();
     const inside = await this.transaction?.catch(() => undefined);
     await inside?.rollback();
+  }
+
+  /** A timer that the work has set can keep this set for a long time, but doesn't need the rows. */
+  private close(): void {
+    this.isOpen = false;
+    this.memory = new Memory();
+    this.answers.clear();
   }
 
   // -------------------------------------------------------------------------
@@ -191,8 +208,19 @@ export class WorkingSet implements Executor {
     });
   }
 
-  async atomic<T>(work: (inside: Executor) => Promise<T>): Promise<T> {
-    return work(this);
+  /** Nobody can take back only the changes of this part. If it fails, nothing is saved, even if the rest doesn't care. */
+  async atomic<T>(work: (inside: Executor) => Promise<T>, limits?: TransactionLimits): Promise<T> {
+    if (!this.isOpen) {
+      warnAboutLateChange('a transaction');
+      return this.outside.atomic(work, limits);
+    }
+    if (limits?.isolationLevel) unsupported('an isolation level for a part of a work in memory, except in $atOnce');
+    try {
+      return await work(this);
+    } catch (error) {
+      this.fail(error);
+      throw error;
+    }
   }
 
   /** The memory doesn't know what this statement has done. */
@@ -210,7 +238,10 @@ export class WorkingSet implements Executor {
     }
   }
 
-  /** The same question gets the same answer until the work changes something about it. */
+  /**
+   * The same question gets the same answer until the work changes something about it. But raw SQL, which comes as a `write`,
+   * can also ask for the time.
+   */
   private async ask(text: string, values: SqlText[], how: 'read' | 'write'): Promise<Answer> {
     const about = modelsIn(text);
     const { touched } = this.memory;
@@ -220,7 +251,7 @@ export class WorkingSet implements Executor {
     if (known) return known.answer;
     const { transaction, outside } = this;
     const answer = transaction ? transaction.then((inside) => this.send(inside, text, values)) : outside[how](text, values);
-    this.answers.set(question, { about, answer });
+    if (how === 'read') this.answers.set(question, { about, answer });
     return answer;
   }
 
@@ -229,7 +260,7 @@ export class WorkingSet implements Executor {
     this.transaction ??= this.begin();
     const inside = await this.transaction;
     const { changed, touched } = this.memory;
-    for (const { text, values } of stepsToSave([...changed])) this.sendAhead(inside, text, values);
+    this.sendAhead(inside, stepsToSave([...changed]));
     this.forgetAnswers(touched);
     this.memory.settle();
     return goOn(inside);
@@ -237,16 +268,13 @@ export class WorkingSet implements Executor {
 
   private async begin(): Promise<TransactionExecutor> {
     const inside = await openTransaction(this.pool, { timeout: MOST_OPEN_MS });
-    if (this.owner) {
-      const [table, id] = this.owner;
-      this.sendAhead(inside, `SELECT 1 FROM ${models.get(table)!.table} WHERE id=$1 FOR NO KEY UPDATE`, [id]);
-    }
+    this.sendAhead(inside, this.first);
     return inside;
   }
 
-  /** The next statement doesn't have to wait for the answer to this one. */
-  private sendAhead(inside: TransactionExecutor, text: string, values: SqlText[]): void {
-    this.sent.push(this.send(inside, text, values).catch(() => undefined));
+  /** The next statement doesn't have to wait for the answers to these. */
+  private sendAhead(inside: TransactionExecutor, steps: readonly Step[]): void {
+    this.sent.push(...steps.map(({ text, values }) => this.send(inside, text, values).catch(() => undefined)));
   }
 
   /** After a failure PostgreSQL refuses all other statements of the transaction, so the first one gives the reason. */

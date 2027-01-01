@@ -224,6 +224,27 @@ describe('incrementContractProgress', () => {
     expect(db.guildContract.update).toHaveBeenCalledTimes(1);
   });
 
+  it('counts progress for the week in which it was made', async () => {
+    storedContract(0, 100);
+    const [sunday, monday] = [new Date('2026-03-01T23:59:59.990Z'), new Date('2026-03-02T00:00:00.010Z')];
+
+    await runAction('p1', async () => {
+      vi.setSystemTime(sunday);
+      await incrementContractProgress(GUILD_ID, 'kill_count', 5);
+      vi.setSystemTime(monday);
+      await incrementContractProgress(GUILD_ID, 'kill_count', 7);
+    });
+
+    expect(db.guildContract.findFirst.mock.calls).toMatchObject([
+      [{ where: { weekStartedAt: { gte: getWeekStart(sunday), lte: sunday }, expiresAt: { gt: sunday } } }],
+      [{ where: { weekStartedAt: { gte: getWeekStart(monday), lte: monday }, expiresAt: { gt: monday } } }],
+    ]);
+    expect(db.guildContract.update.mock.calls).toMatchObject([
+      [{ data: { currentValue: { increment: 5 } } }],
+      [{ data: { currentValue: { increment: 7 } } }],
+    ]);
+  });
+
   it('does nothing for zero or negative amount', async () => {
     await incrementContractProgress(GUILD_ID, 'kill_count', 0);
     expect(db.guildContract.findFirst).not.toHaveBeenCalled();

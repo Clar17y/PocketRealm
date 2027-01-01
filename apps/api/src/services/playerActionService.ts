@@ -4,6 +4,7 @@ import { isInMemory, runAction } from '../utils/actionEffects';
 import { hasPrismaErrorCode } from '../utils/prismaErrors';
 import { findActiveExpeditionMembership } from './expeditionLockoutService';
 import { getGameNumbers } from './gameNumbersService';
+import { inBackpack } from './inventoryService';
 import { turnBankChanged } from './turnBankService';
 
 /** How often an action is tried if somebody else changes the same rows in the meantime. */
@@ -39,6 +40,7 @@ function planFor(playerId: string): MemoryPlan {
     },
     shared: { guild: { members: { some: ofPlayer } } },
     closed: { playerEquipment: 'item', combatTemplateSlot: 'template' },
+    counted: { item: inBackpack(playerId) },
     copies: {
       // Each of these tables needs a trigger that raises this number (see the migration `add_game_numbers`).
       version: async () => (await getGameNumbers()).STATIC_DATA_REVISION,

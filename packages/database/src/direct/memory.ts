@@ -264,6 +264,8 @@ export class Memory {
       if ([...model.uniques.values()].some((key) => key.includes(column))) askDatabase();
     }
     const reasons = columnsIn(model, where);
+    // Only the database knows whether a row that others change all the time still meets a condition.
+    if (table.use === 'shared' && reasons.some((column) => !model.key.includes(column))) askDatabase();
     for (const row of rows) {
       row.reasons ??= new Set();
       for (const column of reasons) row.reasons.add(column);
@@ -351,7 +353,8 @@ function wholeRow({ model, complete }: Table, data: Args, select: unknown): Valu
 function changedValues(before: Values, changes: readonly Change[]): Values {
   const values = [...before];
   for (const { column, operation, operand } of changes) {
-    values[column.index] = operation === 'set' ? asStored(column, operand) : calculated(column, before[column.index], operation, operand!);
+    const after = operation === 'set' ? operand : calculated(column, before[column.index], operation, operand!);
+    values[column.index] = asStored(column, after);
   }
   return values;
 }

@@ -4,7 +4,6 @@ import { INVENTORY_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { redis } from '../redis';
 import { getInventoryState } from './inventoryService';
-import { afterCommit } from '../utils/actionEffects';
 import { pendingLootArraySchema, safeParseRedisJson } from '../utils/jsonColumnSchemas';
 import { lockPlayers } from '../utils/rowLocks';
 
@@ -46,11 +45,15 @@ function aggregateOverflow(items: PendingLootItem[]): PendingLootItem[] {
   return result;
 }
 
+/**
+ * Happens at once, because an action must not be saved without its loot. If the action isn't saved, nobody learns the id, and
+ * the loot expires.
+ */
 export async function storePendingLoot(playerId: string, items: PendingLootItem[]): Promise<string> {
   const sessionId = randomUUID();
   const key = lootKey(playerId, sessionId);
   const aggregated = aggregateOverflow(items);
-  await afterCommit(() => redis.set(key, JSON.stringify(aggregated), 'EX', INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS));
+  await redis.set(key, JSON.stringify(aggregated), 'EX', INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS);
   return sessionId;
 }
 
