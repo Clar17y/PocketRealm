@@ -60,6 +60,7 @@ vi.mock('./expeditionCombatCache', () => ({
 }));
 vi.mock('./attributesService', () => ({
   getPlayerProgressionState: vi.fn().mockResolvedValue({
+    characterLevel: 15,
     attributes: { vitality: 5, strength: 5, dexterity: 5, intelligence: 5, luck: 5, evasion: 5 },
   }),
 }));

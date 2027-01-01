@@ -139,7 +139,11 @@ async function resolveBossRoundInner(
   if (options.requireDue && !isBossEncounterDue(encounter)) {
     return null;
   }
-  const { 'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': signupCost } = await getGameNumbers();
+  const numbers = await getGameNumbers();
+  const {
+    'WORLD_EVENT_CONSTANTS.BOSS_SIGNUP_TURN_COST': signupCost,
+    'WORLD_EVENT_CONSTANTS.BOSS_DAMAGE_MULTIPLIER': damageMultiplier,
+  } = numbers;
 
   const nextRound = encounter.roundNumber + 1;
   const signups = await prisma.bossParticipant.findMany({
@@ -188,6 +192,7 @@ async function resolveBossRoundInner(
           attributes: progression.attributes,
         },
         equipStats,
+        numbers,
       );
 
       return {
@@ -227,8 +232,8 @@ async function resolveBossRoundInner(
       magicDefence: mob.magicDefence,
       dodge: mob.evasion,
       evasion: 0,
-      damageMin: mob.damageMin,
-      damageMax: mob.damageMax,
+      damageMin: Math.round(mob.damageMin * damageMultiplier),
+      damageMax: Math.round(mob.damageMax * damageMultiplier),
       speed: 0,
       damageType: mob.damageType === 'magic' ? 'magic' : 'physical',
     },
@@ -250,6 +255,7 @@ async function resolveBossRoundInner(
     boss: bossState,
     participants,
     threatTable,
+    numbers,
   };
   const result = resolveBossRoundEngine(input);
 

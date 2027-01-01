@@ -6,6 +6,7 @@ import { TRAINING_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { getEquipmentStats } from './equipmentService';
 import { getPlayerProgressionState } from './attributesService';
+import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { getMainHandAttackSkill, getSkillLevel, buildPerActionScaling, type AttackSkill } from './combatStatsService';
 import { toMobTemplate } from '../utils/routeHelpers.js';
@@ -71,7 +72,7 @@ export async function simulateFight(
   const mainHandAttackSkill = await getMainHandAttackSkill(playerId);
   const attackSkill: AttackSkill = mainHandAttackSkill ?? 'melee';
 
-  const [hpState, attackLevel, progression, equipmentStats, playerTemplate, resourceState, skillPointState] = await Promise.all([
+  const [hpState, attackLevel, progression, equipmentStats, playerTemplate, resourceState, skillPointState, numbers] = await Promise.all([
     getHpState(playerId),
     getSkillLevel(playerId, attackSkill),
     getPlayerProgressionState(playerId),
@@ -79,6 +80,7 @@ export async function simulateFight(
     getActiveTemplate(playerId),
     getResourceState(playerId),
     getSkillPoints(playerId),
+    getGameNumbers(),
   ]);
 
   const playerStats = buildPlayerCombatStats(
@@ -86,6 +88,7 @@ export async function simulateFight(
     hpState.maxHp,
     { attackStyle: attackSkill, skillLevel: attackLevel, attributes: progression.attributes },
     equipmentStats,
+    numbers,
   );
 
   const perActionScaling = await buildPerActionScaling(playerId, {

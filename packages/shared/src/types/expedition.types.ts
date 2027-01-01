@@ -1,3 +1,4 @@
+import type { GameNumbers } from '../constants/gameNumbers';
 import type { BossActiveEffect } from './worldEvent.types';
 import type { BossTargetMode, BossTemplateAction } from './bossTemplate.types';
 import type { CombatantStats, CombatPotion, PotionConsumed } from './combat.types';
@@ -48,6 +49,7 @@ export interface RaidRoundInput {
   participants: RaidParticipant[];
   threatTable: RaidThreatEntry[];
   roundNumber: number;
+  numbers: GameNumbers;
   environmentalDotPercent?: number;
   summonPool?: ExpeditionMobState[];
   splashCascade?: boolean;
@@ -271,6 +273,8 @@ export interface MobActionLogEntry {
     damageTaken: number;
     blocked: boolean;
     dodged: boolean;
+    /** The player dodged an attack that always hits, so it only did a part of its damage. */
+    glanced?: boolean;
     knockedOut: boolean;
     hitChance?: number;
     hitRollValue?: number;

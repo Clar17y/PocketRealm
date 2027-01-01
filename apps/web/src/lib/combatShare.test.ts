@@ -211,6 +211,16 @@ describe('formatEncounterSiteShareText', () => {
                 knockedOut: false,
                 damageRoll: 8,
               },
+              {
+                playerId: 'friend',
+                username: 'Friend',
+                damageTaken: 2,
+                blocked: false,
+                dodged: false,
+                glanced: true,
+                knockedOut: false,
+                damageRoll: 8,
+              },
             ],
           },
         ],
@@ -243,6 +253,7 @@ describe('formatEncounterSiteShareText', () => {
     expect(text).toContain('Room: 1/3');
     expect(text).toContain('R1 Hero -> Goblin: HIT 7 dmg (roll 9 raw)');
     expect(text).toContain('R1 Goblin -> Hero: 5 dmg (roll 8 raw)');
+    expect(text).toContain('R1 Goblin -> Friend: GLANCED 2 dmg (roll 8 raw)');
     expect(text).toContain('XP: 25');
   });
 

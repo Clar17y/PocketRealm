@@ -31,9 +31,7 @@
 - Item selling with bulk sell support
 
 ### HP & Resources
-- Base HP + vitality scaling (5 HP per vitality)
-- Passive regen: 0.4 HP/second
-- Rest: spend turns for HP recovery
+- Base HP + Vitality and level, passive regen and rest: see "Stat rules" in `game-constants.md`
 - Knockout/recovery state with turn cost to exit
 - Stamina and mana as secondary resources
 

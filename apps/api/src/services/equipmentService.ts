@@ -2,7 +2,7 @@ import { Prisma, prisma } from '@pocketrealm/database';
 import type { EquipmentSlot, GameNumbers, SkillType, WornGear } from '@pocketrealm/shared';
 import { ALL_EQUIPMENT_SLOTS, ALL_SKILLS, getRequiredAttribute } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { normalizePlayerAttributes } from './attributesService';
+import { getPlayerProgressionState, normalizePlayerAttributes } from './attributesService';
 import { cachedQuery, invalidateCache } from './cacheService';
 import { getGameNumbers } from './gameNumbersService';
 
@@ -148,6 +148,15 @@ async function computeEquipmentStats(playerId: string): Promise<EquipmentStats> 
   }
 
   return { attack, rangedPower, magicPower, accuracy, armor, magicDefence, health, dodge, luck, critChance, critDamage, inventorySlots };
+}
+
+/** The Luck that counts in crafting and gathering. */
+export async function getProfessionLuck(playerId: string, numbers: GameNumbers): Promise<number> {
+  const [equipmentStats, progression] = await Promise.all([
+    getEquipmentStats(playerId),
+    getPlayerProgressionState(playerId),
+  ]);
+  return equipmentStats.luck + progression.attributes.luck * numbers['CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK'];
 }
 
 export async function equipItem(

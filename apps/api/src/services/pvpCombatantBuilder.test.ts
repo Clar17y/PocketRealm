@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
 
 // ── Mocks ────────────────────────────────────────────────────────────
@@ -34,6 +35,10 @@ vi.mock('./equipmentService', () => ({
   getEquipmentStats: vi.fn(),
 }));
 
+vi.mock('./gameNumbersService', () => ({
+  getGameNumbers: vi.fn(),
+}));
+
 vi.mock('./hpService', () => ({
   getHpState: vi.fn(),
 }));
@@ -63,6 +68,7 @@ import { buildPlayerTemplateCombatant } from './combatOrchestrationService';
 import { getSkillLevels, getMainHandAttackSkill, buildPerActionScaling } from './combatStatsService';
 import { getActiveTemplate } from './combatTemplateService';
 import { getEquipmentStats } from './equipmentService';
+import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { getResourceState } from './resourceService';
 import { getSkillPoints } from './skillPointService';
@@ -80,6 +86,7 @@ const mockGetMainHandAttackSkill = vi.mocked(getMainHandAttackSkill);
 const mockBuildPerActionScaling = vi.mocked(buildPerActionScaling);
 const mockGetActiveTemplate = vi.mocked(getActiveTemplate);
 const mockGetEquipmentStats = vi.mocked(getEquipmentStats);
+const mockGetGameNumbers = vi.mocked(getGameNumbers);
 const mockGetHpState = vi.mocked(getHpState);
 const mockGetResourceState = vi.mocked(getResourceState);
 const mockGetSkillPoints = vi.mocked(getSkillPoints);
@@ -156,6 +163,7 @@ const FAKE_COMBATANT = { id: PLAYER_ID, name: USERNAME, stats: fakeCombatStats()
 
 function setupDefaultMocks() {
   mockGetEquipmentStats.mockResolvedValue(fakeEquipmentStats() as any);
+  mockGetGameNumbers.mockResolvedValue(ORIGINAL_GAME_NUMBERS);
   mockGetActiveTemplate.mockResolvedValue(FAKE_TEMPLATE as any);
   mockGetSkillPoints.mockResolvedValue(fakeSkillPoints());
   mockNormalizePlayerAttributes.mockReturnValue(fakeAttributes() as any);
@@ -179,6 +187,7 @@ function setupDefaultMocks() {
   mockGetResourceState.mockResolvedValue(fakeResourceState() as any);
 
   mockPrisma.player.findUniqueOrThrow.mockResolvedValue({
+    characterLevel: 12,
     attributes: { vitality: 5, strength: 10, dexterity: 8, intelligence: 6, luck: 3, evasion: 4 },
   });
 }
@@ -290,7 +299,7 @@ describe('pvpCombatantBuilder', () => {
 
       expect(mockPrisma.player.findUniqueOrThrow).toHaveBeenCalledWith({
         where: { id: PLAYER_ID },
-        select: { attributes: true },
+        select: { characterLevel: true, attributes: true },
       });
       expect(mockNormalizePlayerAttributes).toHaveBeenCalled();
     });
@@ -358,6 +367,7 @@ describe('pvpCombatantBuilder', () => {
         120, 120, // hp, maxHp (defender ghost: both are maxHp)
         expect.objectContaining({ attackStyle: 'melee', skillLevel: 10 }),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -371,6 +381,7 @@ describe('pvpCombatantBuilder', () => {
         120, 120,
         expect.objectContaining({ attackStyle: 'ranged', skillLevel: 20 }),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -384,6 +395,7 @@ describe('pvpCombatantBuilder', () => {
         120, 120,
         expect.objectContaining({ attackStyle: 'magic', skillLevel: 25 }),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -399,6 +411,7 @@ describe('pvpCombatantBuilder', () => {
         150, 150,
         expect.anything(),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -455,6 +468,7 @@ describe('pvpCombatantBuilder', () => {
         75, 120, // currentHp from state, maxHp from calculation
         expect.anything(),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -595,9 +609,10 @@ describe('pvpCombatantBuilder', () => {
       await buildPvpCombatant(PLAYER_ID, USERNAME, false);
 
       expect(mockCalculateMaxHp).toHaveBeenCalledWith({
+        characterLevel: 12,
         vitalityLevel: 15,
         equipmentHealthBonus: expect.any(Number),
-      });
+      }, ORIGINAL_GAME_NUMBERS);
     });
 
     it('passes equipment health bonus to calculateMaxHp', async () => {
@@ -607,6 +622,7 @@ describe('pvpCombatantBuilder', () => {
 
       expect(mockCalculateMaxHp).toHaveBeenCalledWith(
         expect.objectContaining({ equipmentHealthBonus: 50 }),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -641,6 +657,7 @@ describe('pvpCombatantBuilder', () => {
         expect.anything(),
         expect.anything(),
         equip,
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -657,6 +674,7 @@ describe('pvpCombatantBuilder', () => {
         expect.anything(),
         expect.objectContaining({ attributes: attrs }),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -672,6 +690,7 @@ describe('pvpCombatantBuilder', () => {
         expect.anything(),
         expect.objectContaining({ attackStyle: 'melee' }),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
     });
 
@@ -689,6 +708,7 @@ describe('pvpCombatantBuilder', () => {
         expect.anything(),
         expect.objectContaining({ skillLevel: 0 }),
         expect.anything(),
+        ORIGINAL_GAME_NUMBERS,
       );
       expect(mockCalculateStaminaRegenPerRound).toHaveBeenCalledWith(0, 0, 0);
       expect(mockCalculateManaRegenPerRound).toHaveBeenCalledWith(0);

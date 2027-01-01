@@ -10,7 +10,7 @@ import type {
   ExpeditionMobState,
   CombatPotion,
 } from '@pocketrealm/shared';
-import { COMBAT_ACTION_CONSTANTS, ENCOUNTER_SITE_ROLE_CONSTANTS, HIT_CURVE_CONSTANTS } from '@pocketrealm/shared';
+import { COMBAT_ACTION_CONSTANTS, ENCOUNTER_SITE_ROLE_CONSTANTS, HIT_CURVE_CONSTANTS, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { resolveRaidRound } from './raidRoundResolver';
 import type { RaidRoundRng } from './raidRoundResolver';
 import { calculateHitChance } from './damageCalculator';
@@ -81,6 +81,7 @@ function makeInput(overrides: Partial<RaidRoundInput> = {}): RaidRoundInput {
     participants,
     threatTable: overrides.threatTable ?? initThreatTable(participants.map(p => p.playerId)),
     roundNumber: overrides.roundNumber ?? 1,
+    numbers: overrides.numbers ?? ORIGINAL_GAME_NUMBERS,
     environmentalDotPercent: overrides.environmentalDotPercent,
     summonPool: overrides.summonPool,
     splashCascade: overrides.splashCascade,
@@ -2407,6 +2408,51 @@ describe('resolveRaidRound', () => {
       const withered = effects.find(e => e.stat === 'defence');
       expect(withered).toBeDefined();
       expect(withered!.modifier).toBe(-8);
+    });
+
+    describe('glancing blows', () => {
+      const HALF_DAMAGE = { ...ORIGINAL_GAME_NUMBERS, 'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5 };
+
+      function takeEarthquake(rng: RaidRoundRng, numbers = HALF_DAMAGE, actionId = 'boss_earthquake') {
+        const result = resolveRaidRound(
+          makeInput({
+            participants: [makeParticipant({ hp: 200, maxHp: 200, template: [{ actionId: 'rest', sortOrder: 0 }] })],
+            mobs: [makeMob({ stats: makeStats({ damageMin: 20, damageMax: 20 }), actionTemplate: [{ actionId, targetMode: 'aoe' }] })],
+            numbers,
+          }),
+          rng,
+        );
+        const { damageTaken, activeEffectsAfter } = result.participantResults[0];
+        return { damageTaken, activeEffectsAfter, target: result.roundLog.phases.mobActions[0].targets[0] };
+      }
+
+      it('does half its damage when the player dodges an attack that always hits', () => {
+        const hit = takeEarthquake(alwaysHitRng);
+        const dodged = takeEarthquake(alwaysMissRng);
+
+        expect(hit.target).toMatchObject({ dodged: false, damageTaken: hit.damageTaken });
+        expect(hit.target.glanced).toBeUndefined();
+        expect(dodged.damageTaken).toBe(Math.floor(hit.damageTaken / 2));
+        expect(dodged.target).toMatchObject({ dodged: false, glanced: true, damageTaken: dodged.damageTaken, hitRollValue: 1 });
+      });
+
+      it('still applies the effect of the attack', () => {
+        const dodged = takeEarthquake(alwaysMissRng, HALF_DAMAGE, 'boss_wither');
+
+        expect(dodged.target.glanced).toBe(true);
+        expect(dodged.activeEffectsAfter).toContainEqual(expect.objectContaining({ stat: 'defence', modifier: -8 }));
+      });
+
+      it('rolls no dodge with the original numbers', () => {
+        let rolls = 0;
+        const countingRng: RaidRoundRng = { ...alwaysMissRng, rollHitChance: () => { rolls++; return 1; } };
+
+        const { target } = takeEarthquake(countingRng, ORIGINAL_GAME_NUMBERS);
+
+        expect(rolls).toBe(0);
+        expect(target.glanced).toBeUndefined();
+        expect(target.hitChance).toBeUndefined();
+      });
     });
   });
 

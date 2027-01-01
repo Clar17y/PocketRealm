@@ -10,8 +10,7 @@ import { COMBAT_CONSTANTS, COMBAT_ACTION_CONSTANTS, EXPEDITION_CONSTANTS, mobDis
 import type { CombatParticipantState } from './combatHelpers';
 import { getEffectiveStatValue } from './combatHelpers';
 import { getSingleTarget } from './threatSystem';
-import { resolveHitCheck, calculateAvoidScore, applyDefenceReduction } from './damageCalculator';
-import type { HitResolution } from './damageCalculator';
+import { resolveHitCheck, calculateAvoidScore, calculateGlancingBlowDamage, applyDefenceReduction } from './damageCalculator';
 import type { CombatMode } from '@pocketrealm/shared';
 import type { RaidRoundRng } from './raidPlayerPhase';
 import { actionLabel } from './raidPlayerPhase';
@@ -220,42 +219,43 @@ export function resolveMobActions(params: {
           continue;
         }
 
-        // Hit resolution: normal attacks can be dodged, boss specials (alwaysHits) cannot
-        let hitResult: HitResolution | undefined;
-        if (!mActionDef.alwaysHits) {
-          hitResult = resolveHitCheck({
+        // Hit resolution: normal attacks can be dodged, boss specials (alwaysHits) at most glance off
+        const rollsToHit = !mActionDef.alwaysHits || input.numbers['COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE'] < 1;
+        const hitResult = rollsToHit
+          ? resolveHitCheck({
             combatMode,
             hitScore: mobHitScore,
             avoidScore: playerAvoidScore,
             hitRollValue: roll.rollHitChance(),
-          });
+          })
+          : undefined;
+        const isDodged = hitResult !== undefined && !hitResult.didHit;
 
-          if (!hitResult.didHit) {
-            // Apply alwaysApplies effects even on dodge (symmetrical with player miss path)
-            if (mActionDef.effect?.alwaysApplies && mActionDef.effect.isDebuff && targetState.hp > 0 && targetIdx >= 0) {
-              const newEffect: BossActiveEffect = {
-                name: mActionDef.effect.name,
-                stat: mActionDef.effect.stat,
-                modifier: mActionDef.effect.modifier,
-                roundsRemaining: mActionDef.effect.duration,
-              };
-              if (!newPlayerEffects.has(targetIdx)) newPlayerEffects.set(targetIdx, []);
-              newPlayerEffects.get(targetIdx)!.push(newEffect);
-            }
-            mobLogEntry.targets.push({
-              playerId: targetId,
-              username: getUsername(targetId),
-              damageTaken: 0,
-              blocked: false,
-              dodged: true,
-              knockedOut: false,
-              hitChance: hitResult.hitChance,
-              hitRollValue: hitResult.hitRollValue,
-              mobHitScore,
-              playerAvoidScore,
-            });
-            continue;
+        if (isDodged && !mActionDef.alwaysHits) {
+          // Apply alwaysApplies effects even on dodge (symmetrical with player miss path)
+          if (mActionDef.effect?.alwaysApplies && mActionDef.effect.isDebuff && targetState.hp > 0 && targetIdx >= 0) {
+            const newEffect: BossActiveEffect = {
+              name: mActionDef.effect.name,
+              stat: mActionDef.effect.stat,
+              modifier: mActionDef.effect.modifier,
+              roundsRemaining: mActionDef.effect.duration,
+            };
+            if (!newPlayerEffects.has(targetIdx)) newPlayerEffects.set(targetIdx, []);
+            newPlayerEffects.get(targetIdx)!.push(newEffect);
           }
+          mobLogEntry.targets.push({
+            playerId: targetId,
+            username: getUsername(targetId),
+            damageTaken: 0,
+            blocked: false,
+            dodged: true,
+            knockedOut: false,
+            hitChance: hitResult.hitChance,
+            hitRollValue: hitResult.hitRollValue,
+            mobHitScore,
+            playerAvoidScore,
+          });
+          continue;
         }
 
         const mobDamageRange = getMobDamageRange(mob);
@@ -301,6 +301,8 @@ export function resolveMobActions(params: {
           damage = Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, damage);
         }
 
+        if (isDodged) damage = calculateGlancingBlowDamage(damage, input.numbers);
+
         targetState.damageTaken += damage;
         targetState.hp = Math.max(0, targetState.hp - damage);
         mobResult.damageDealt += damage;
@@ -318,6 +320,7 @@ export function resolveMobActions(params: {
           damageTaken: damage,
           blocked: false,
           dodged: false,
+          ...(isDodged && { glanced: true }),
           knockedOut: targetState.hp <= 0,
           hitChance: hitResult?.hitChance,
           hitRollValue: hitResult?.hitRollValue,

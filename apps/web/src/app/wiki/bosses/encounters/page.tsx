@@ -3,6 +3,7 @@ import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
+import { GameRule } from '@/components/wiki/GameRule';
 import { WORLD_EVENT_CONSTANTS } from '@pocketrealm/shared';
 
 const { Const, Comment } = FormulaBlock;
@@ -116,6 +117,17 @@ export default function BossEncountersPage() {
           before and can use Defend or Ward to mitigate.
         </li>
       </ul>
+      <GameRule name="WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS">
+        <p>
+          Dodge and Evasion help against all of them: you can dodge every attack
+          that isn&rsquo;t sure to hit.
+          <GameRule name="COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE" off={1}>
+            {' '}An attack that is sure to hit deals only{' '}
+            <GameNumber name="COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE" percent />{' '}
+            of its damage if you would have dodged it.
+          </GameRule>
+        </p>
+      </GameRule>
 
       <h2>Knockout &amp; Recovery</h2>
       <p>

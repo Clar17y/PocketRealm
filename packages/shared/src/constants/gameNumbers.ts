@@ -1,10 +1,12 @@
 import {
+  CHARACTER_CONSTANTS,
   COMBAT_CONSTANTS,
   EQUIPMENT_CONSTANTS,
   EXPEDITION_CONSTANTS,
   EXPEDITION_SET_CONSTANTS,
   EXPLORATION_CONSTANTS,
   GATHERING_CONSTANTS,
+  HP_CONSTANTS,
   PVP_CONSTANTS,
   SPAR_CONSTANTS,
   WORLD_EVENT_CONSTANTS,
@@ -25,6 +27,8 @@ const PERCENT_RULE = { lowest: 0, highest: 100, whole: true } as const;
 const SMALL_TURN_COST_RULE = { lowest: 1, highest: 1_000, whole: true } as const;
 const TURN_COST_RULE = { lowest: 1, highest: 10_000, whole: true } as const;
 const DISCOVERY_CHANCE_RULE = { lowest: 0, highest: 0.01, whole: false } as const;
+const HP_PER_POINT_RULE = { lowest: 0, highest: 20, whole: true } as const;
+const SHARE_RULE = { lowest: 0, highest: 1, whole: false } as const;
 
 /**
  * Numbers that servers read from the `game_numbers` table while they run, so changing one needs no deploy.
@@ -135,6 +139,44 @@ export const GAME_NUMBER_RULES = {
     lowest: 0,
     highest: 100,
     whole: true,
+  },
+  'HP_CONSTANTS.HP_PER_VITALITY': {
+    original: HP_CONSTANTS.HP_PER_VITALITY,
+    ...HP_PER_POINT_RULE,
+  },
+  'HP_CONSTANTS.HP_PER_LEVEL': {
+    original: HP_CONSTANTS.HP_PER_LEVEL,
+    ...HP_PER_POINT_RULE,
+  },
+  'HP_CONSTANTS.REST_HEAL_SHARE': {
+    original: HP_CONSTANTS.REST_HEAL_SHARE,
+    ...SHARE_RULE,
+  },
+  'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': {
+    original: CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK,
+    lowest: 0,
+    highest: 0.05,
+    whole: false,
+  },
+  'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': {
+    original: CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK,
+    ...SHARE_RULE,
+  },
+  'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': {
+    original: COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE,
+    ...SHARE_RULE,
+  },
+  'WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS': {
+    original: WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS,
+    lowest: 0,
+    highest: 1,
+    whole: true,
+  },
+  'WORLD_EVENT_CONSTANTS.BOSS_DAMAGE_MULTIPLIER': {
+    original: WORLD_EVENT_CONSTANTS.BOSS_DAMAGE_MULTIPLIER,
+    lowest: 0,
+    highest: 10,
+    whole: false,
   },
   /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
   STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },

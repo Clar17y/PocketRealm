@@ -89,7 +89,8 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
       }
 
       const explorationProgress = await getExplorationPercent(playerId, zoneId);
-      const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCost } = await getGameNumbers();
+      const gameNumbers = await getGameNumbers();
+      const turnCost = gameNumbers['COMBAT_CONSTANTS.ENCOUNTER_TURN_COST'];
 
       let mob: PrismaMobTemplate | null = null;
 
@@ -173,7 +174,8 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
           skillLevel: attackLevel,
           attributes: progression.attributes,
         },
-        equipmentStats
+        equipmentStats,
+        gameNumbers,
       );
 
       applyGuildCombatModifiers(playerStats, guildMods);

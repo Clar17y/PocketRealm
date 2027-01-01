@@ -20,7 +20,8 @@ import {
   rollBonusStatsForRarity,
 } from '@pocketrealm/game-engine';
 import { AppError } from '../../middleware/errorHandler';
-import { getEquipmentStats } from '../../services/equipmentService';
+import { getProfessionLuck } from '../../services/equipmentService';
+import { getGameNumbers } from '../../services/gameNumbersService';
 import { consumeItemsByTemplateTx, getTotalQuantityByTemplate, getInventoryState } from '../../services/inventoryService';
 import { fetchItemDTOs, fetchSkillDTOs, fetchCharacterProgression, fetchInventoryMeta, fetchMaterialTotals, buildInventoryStateUpdates } from '../../services/stateUpdateHelpers';
 import { grantSkillXp } from '../../services/xpService';
@@ -145,14 +146,14 @@ export async function craftItem(input: AuthenticatedRouteServiceRequest): Promis
       const itemType: ItemType = isItemType(recipe.resultTemplate.itemType)
         ? recipe.resultTemplate.itemType
         : 'resource';
-      const equipStats = await getEquipmentStats(playerId);
+      const luck = await getProfessionLuck(playerId, await getGameNumbers());
       const guildMods = await getPlayerGuildModifiers(playerId);
       const hasChampion = await getHasActivePremiumEntitlement(prisma, playerId);
       const championMultiplier = hasChampion ? PREMIUM_CONSTANTS.BONUS_MULTIPLIER : 1;
       const combinedCritBonus = guildMods.craftingCrit + shopCraftingCrit;
       const effectiveLuck = combinedCritBonus > 0
-        ? equipStats.luck + Math.floor(combinedCritBonus / CRAFTING_CONSTANTS.LUCK_CRIT_BONUS_PER_POINT)
-        : equipStats.luck;
+        ? luck + Math.floor(combinedCritBonus / CRAFTING_CONSTANTS.LUCK_CRIT_BONUS_PER_POINT)
+        : luck;
       const templateBaseStats = recipe.resultTemplate.baseStats as ItemStats | null | undefined;
       const templateSlot = (recipe.resultTemplate.slot as EquipmentSlot | null) ?? undefined;
 

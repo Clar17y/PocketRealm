@@ -163,9 +163,10 @@ export async function getExpeditionFighter(playerId: string, numbers: GameNumber
   ]);
   const setBonuses = getExpeditionSetBonuses(wornSetIds, numbers);
   const maxHp = calculateMaxHp({
+    characterLevel: progression.characterLevel,
     vitalityLevel: progression.attributes.vitality,
     equipmentHealthBonus: equipmentStats.health,
-  });
+  }, numbers);
 
   return { equipmentStats, progression, setBonuses, maxHp: maxHp + percentOf(maxHp, setBonuses.maxHpPercent) };
 }

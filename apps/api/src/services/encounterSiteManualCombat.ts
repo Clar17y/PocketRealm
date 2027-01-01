@@ -283,7 +283,8 @@ export async function startManualEncounterRoom(
     throw new AppError(400, 'Cannot fight with 0 HP. Rest to recover health.', 'NO_HP');
   }
   await assertInZone(playerId, site.zoneId);
-  const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCostPerMob } = await getGameNumbers();
+  const numbers = await getGameNumbers();
+  const turnCostPerMob = numbers['COMBAT_CONSTANTS.ENCOUNTER_TURN_COST'];
 
   const decayed = await applyEncounterSiteDecayAndPersist({
     id: site.id,
@@ -340,6 +341,7 @@ export async function startManualEncounterRoom(
     username,
     hpState.currentHp,
     hpState.maxHp,
+    numbers,
   );
 
   const turnCostCharged = roomMobs.length * turnCostPerMob;
@@ -454,6 +456,7 @@ export async function resolveManualEncounterRound(
     participants: [state.participant],
     threatTable: state.threatTable,
     roundNumber: state.roundNumber,
+    numbers: await getGameNumbers(),
     splashCascade: true,
   };
 

@@ -110,7 +110,8 @@ export async function autoResolveEncounterRoom(
   siteId: string,
   username: string,
 ): Promise<AutoResolveEncounterResult> {
-  const { 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': turnCostPerMob } = await getGameNumbers();
+  const numbers = await getGameNumbers();
+  const turnCostPerMob = numbers['COMBAT_CONSTANTS.ENCOUNTER_TURN_COST'];
 
   // Clear any stale manual session — player chose to auto-resolve instead of continuing manually
   await deleteCombatSession(playerId, siteId);
@@ -196,10 +197,11 @@ export async function autoResolveEncounterRoom(
     username,
     hpState.currentHp,
     hpState.maxHp,
+    numbers,
   );
 
   // Run combat loop in memory
-  const combatResult = resolveEncounterRoomCombat(participant, expeditionMobs, undefined, attackSkill);
+  const combatResult = resolveEncounterRoomCombat(participant, expeditionMobs, numbers, undefined, attackSkill);
 
   // Determine which slots were cleared
   const clearedSlotsByMobId = new Map<string, number>(); // mobId -> slot

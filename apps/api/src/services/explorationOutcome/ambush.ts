@@ -78,6 +78,7 @@ export async function processAmbushOutcome(args: {
     combatBuffs,
     progression,
     equipmentStats,
+    gameNumbers,
     mobTemplates,
     zoneFamilies,
     zoneTiers,
@@ -204,6 +205,7 @@ export async function processAmbushOutcome(args: {
       attributes: progression.attributes,
     },
     equipmentStats,
+    gameNumbers,
   );
 
   const mobBuffs = {
