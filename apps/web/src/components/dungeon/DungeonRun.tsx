@@ -133,7 +133,7 @@ export function DungeonRun({
             <p>
               {fight.byHand
                 ? 'You fight by hand, so this floor pays its ordinary loot.'
-                : `Your template still earns ${TEMPLATE_BONUS}. A move or a target of your own gives that up.`}
+                : `Your template still earns ${TEMPLATE_BONUS}. A move, a target or another template gives that up.`}
             </p>
           )}
           {run.state === 'ready' && turns < turnCost && (

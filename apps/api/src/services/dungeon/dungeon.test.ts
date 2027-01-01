@@ -297,6 +297,25 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       expect(log.result).toMatchObject({ mode: 'manual', roundsResolved: 3 + rest.rounds.length });
     });
 
+    it('counts another template in the middle of it as a decision of the player', async () => {
+      const useTemplate = async (actionId: string) => {
+        await prisma.combatTemplate.updateMany({ where: { playerId }, data: { isActive: false } });
+        await prisma.combatTemplate.create({
+          data: { playerId, name: actionId, isActive: true, slots: { create: { sortOrder: 0, actionId } } },
+        });
+      };
+      await startDungeonFight(player());
+      await useTemplate('defend');
+
+      const first = await playDungeonRound(player(), {});
+      const second = await playDungeonRound(player(), {});
+      await useTemplate('light_attack');
+      const rest = await finishDungeonFight(player());
+
+      expect(first.rounds).toMatchObject([{ log: { phases: { playerAttacks: [] } } }]);
+      expect([first, second, rest].map(({ byHand }) => byHand)).toEqual([false, false, true]);
+    });
+
     it('announces strong attacks, which the template can react to', async () => {
       // Whatever the damage: one point can be less than one percent of the HP.
       const condition = { conditionType: 'physical_announced', threshold: 0 } as const;
@@ -382,7 +401,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       const { participant, mobs, ...rest } = fight as { participant: object; mobs: object[] };
       expect([rest, participant, mobs[0]!].map((part) => Object.keys(part).sort().join(' '))).toEqual([
         'attackSkill byHand guildXpBoost initialMobs maximums mobFamilyName potionsConsumed round rounds server telegraphs '
-          + 'threatTable turnCost xpContributions xpReward',
+          + 'template threatTable turnCost xpContributions xpReward',
         'activeEffects healTargetPlayerId hp mana manaRegenPerRound maxHp maxMana maxStamina playerId stamina '
           + 'staminaRegenPerRound stats targetMobId templateRound username',
         'actionTemplate activeEffects hp id maxHp mobTemplateId name prefix role stats',
