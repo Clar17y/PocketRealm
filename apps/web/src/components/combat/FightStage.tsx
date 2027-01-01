@@ -54,8 +54,8 @@ const POP_TONE: Record<StagePop['tone'], string> = {
   damage: 'text-2xl text-white',
   critical: 'text-2xl text-[#ffd76a]',
   heal: 'text-2xl text-[#8fe07a]',
-  // Small, so it needs a dark ground in front of light clothes.
-  note: 'rounded bg-black/70 px-1 py-0.5 text-sm text-[#8fd3e8]',
+  // Small, so it needs a dark ground in front of light clothes. A long name takes a second line.
+  note: 'w-max max-w-full whitespace-normal rounded bg-black/70 px-1 py-0.5 text-center text-sm leading-none text-[#8fd3e8]',
 };
 
 /** Where numbers that rise at the same time start, right and down from the middle of the figure. */
