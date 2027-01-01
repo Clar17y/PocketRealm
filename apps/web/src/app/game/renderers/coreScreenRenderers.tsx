@@ -8,6 +8,7 @@ import { Dashboard } from '@/components/screens/Dashboard';
 import { Exploration } from '@/components/screens/Exploration';
 import { ZoneMap } from '@/components/screens/ZoneMap';
 import { Bestiary } from '@/components/screens/Bestiary';
+import { RaidsScreen } from '@/components/screens/RaidsScreen';
 import { Rest } from '@/components/screens/Rest';
 import { VexScreen } from '@/components/screens/VexScreen';
 import { WorldEvents } from '@/components/screens/WorldEvents';
@@ -16,13 +17,13 @@ import { calculateEfficiency, xpForLevel } from '@pocketrealm/game-engine';
 import { itemImageSrc, monsterImageSrc, skillIconSrc, zoneImageSrc } from '@/lib/assets';
 import { titleCaseFromSnake } from '@/lib/format';
 import { hasActivePremium } from '@/lib/premium';
-import { TUTORIAL_STEP_EXPLORE } from '@/lib/tutorial';
+import { TUTORIAL_STEP_COMBAT, TUTORIAL_STEP_EXPLORE } from '@/lib/tutorial';
 import { isMobKnown } from '../combatHelpers';
 import type { Screen } from '../gameController.types';
 import { CombatScreen } from '../screens/CombatScreen';
 import { ArenaScreen } from '../screens/ArenaScreen';
 import { SKILL_META } from '../pageConstants';
-import type { GameControllerState, GameScreenPlayer } from './gameScreenRenderer.types';
+import type { GameControllerState, GameScreenPlayer, GameScreenRendererProps } from './gameScreenRenderer.types';
 
 interface SharedCoreRendererProps {
   gc: GameControllerState;
@@ -135,7 +136,7 @@ export function ExploreScreenRenderer({ gc }: { gc: GameControllerState }) {
       currentZone={{
         name: gc.currentZone?.name ?? 'Unknown',
         description: gc.currentZone?.description ?? 'Select a zone from Map.',
-        minLevel: Math.max(1, (gc.currentZone?.difficulty ?? 1) * 5),
+        difficulty: gc.currentZone?.difficulty ?? 1,
         imageSrc: gc.currentZone?.name && gc.currentZone.name !== '???' ? zoneImageSrc(gc.currentZone.name) : undefined,
       }}
       explorationProgress={gc.currentZone?.exploration ? {
@@ -346,6 +347,7 @@ export function CombatScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       staminaState={gc.staminaState}
       manaState={gc.manaState}
       advanceTutorial={gc.advanceTutorial}
+      isFirstFight={gc.tutorialStep === TUTORIAL_STEP_COMBAT}
       activeEncounterSiteId={gc.activeEncounterSiteId}
       onActiveEncounterSiteIdChange={gc.setActiveEncounterSiteId}
     />
@@ -365,6 +367,24 @@ export function ArenaScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       onNotificationsChanged={() => void gc.loadPvpNotificationCount()}
       onNavigate={(screen) => gc.setActiveScreen(screen as Screen)}
       combatSpeedMs={gc.combatLogSpeedMs}
+    />
+  );
+}
+
+export function RaidsScreenRenderer({ gc, player, setExpeditionContext }: SharedCoreRendererProps & {
+  setExpeditionContext: GameScreenRendererProps['setExpeditionContext'];
+}) {
+  return (
+    <RaidsScreen
+      playerId={player?.id ?? null}
+      characterLevel={gc.characterProgression.characterLevel}
+      gold={gc.gold}
+      turns={gc.turns}
+      isRecovering={gc.hpState.isRecovering}
+      onTurnsChange={gc.setTurns}
+      onStateUpdates={(updates) => void gc.handleStateUpdates(updates)}
+      onItemPurchased={() => void gc.refreshInventory()}
+      onSceneChange={setExpeditionContext}
     />
   );
 }

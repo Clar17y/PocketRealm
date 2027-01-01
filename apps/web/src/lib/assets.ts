@@ -62,6 +62,7 @@ const itemNameOverrides: Record<string, string> = {
   'arcanist_wraps': 'cursed_gloves',
   'arcanist_trousers': 'cursed_pants',
   'arcanist_slippers': 'cursed_slippers',
+  'goblin_hoarders_crown': 'goblin_kings_crown',
 };
 
 export function itemImageSrc(itemName: string, itemType: string): string {
@@ -85,8 +86,13 @@ export function monsterImageSrc(monsterName: string): string {
   return `/assets/monsters/monster_${key}-pixelated-128.webp`;
 }
 
+/** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */
+export function heroGearSrc(itemName: string): string {
+  return `/assets/hero/hero_${slugify(itemName)}.webp`;
+}
+
 const SCREEN_BACKGROUNDS = new Set([
-  'arena', 'casino', 'equipment', 'forge', 'guild', 'inventory', 'training',
+  'arena', 'arena_fight', 'casino', 'equipment', 'forge', 'guild', 'inventory', 'training',
 ]);
 
 const CRAFTING_SKILLS = new Set([
@@ -99,14 +105,17 @@ export interface ExpeditionContext {
   isBossRoom: boolean;
 }
 
+export function raidBackgroundSrc({ theme, isBossRoom }: ExpeditionContext): string {
+  return `/assets/screens/screen_expedition_${theme}${isBossRoom ? '_boss' : ''}.webp`;
+}
+
 export function screenBackgroundSrc(
   screen: string,
   activeCraftingSkill?: string,
   expeditionContext?: ExpeditionContext,
 ): string | undefined {
-  if (screen === 'guild' && expeditionContext) {
-    const suffix = expeditionContext.isBossRoom ? '_boss' : '';
-    return `/assets/screens/screen_expedition_${expeditionContext.theme}${suffix}.webp`;
+  if ((screen === 'guild' || screen === 'raids') && expeditionContext) {
+    return raidBackgroundSrc(expeditionContext);
   }
   if (screen === 'crafting' && activeCraftingSkill && CRAFTING_SKILLS.has(activeCraftingSkill)) {
     return `/assets/screens/screen_${activeCraftingSkill}.webp`;

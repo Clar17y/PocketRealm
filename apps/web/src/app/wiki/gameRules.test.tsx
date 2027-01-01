@@ -47,8 +47,8 @@ describe('wiki text about rules that a number switches on', () => {
     [HealthPage, 'regenPerSecond = maxHP * 0.48%', 'regenPerSecond = 0.4 + vitalityLevel * 0.04'],
     [HealthPage, 'healed per turn scales with max HP.', 'healed per turn scales with Vitality.'],
     [HealthPage, 'healPerTurn = maxHP * 2.4%', 'healPerTurn = 2 + vitalityLevel * 0.2'],
-    [CriticalHitsPage, '+ equipmentCritChance + luckAttribute × 1.5%, 0, 1)', '+ equipmentCritChance, 0, 1)'],
-    [CriticalHitsPage, 'Each point of the Luck attribute adds 1.5%.', 'as a bonus stat.'],
+    [CriticalHitsPage, '+ equipmentCritChance + luck × 1.5%, 0, 1)', '+ equipmentCritChance, 0, 1)'],
+    [CriticalHitsPage, 'Each point of Luck, from the attribute or from equipment, adds 1.5%.', 'as a bonus stat.'],
     [CraftingCritsPage, 'luck is the Luck on your equipped gear plus 1 per point of your Luck attribute.', 'luck is the Luck on your equipped gear.'],
     [GatheringPage, 'luck is the Luck on your equipped gear plus 1 per point of your Luck attribute.', 'luck is the Luck on your equipped gear.'],
   ])('%o says what applies now', (Page, whenOn, whenOff) => {

@@ -99,6 +99,12 @@ export function getRoomTokens(roomType: ExpeditionRoomType, tier: number): numbe
   return EXPEDITION_CONSTANTS.TOKENS_PER_ROOM[roomType] * (EXPEDITION_CONSTANTS.TOKEN_TIER_MULTIPLIER[tier - 1] ?? 1);
 }
 
+/** What each member gets on top for clearing all rooms. */
+export function getCompletionTokens(roomTypes: ExpeditionRoomType[], tier: number): number {
+  const roomTokens = roomTypes.reduce((sum, roomType) => sum + getRoomTokens(roomType, tier), 0);
+  return Math.floor(roomTokens * EXPEDITION_CONSTANTS.COMPLETION_BONUS_MULTIPLIER);
+}
+
 /** With an expedition, the tokens also count as earned in it. */
 export async function addTokens(playerIds: string[], amount: number, expeditionId?: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
@@ -153,13 +159,7 @@ export async function awardCompletionBonus(
   roomTypes: ExpeditionRoomType[],
   expeditionId?: string,
 ): Promise<number> {
-  // Sum the token value of every room
-  const totalRoomTokens = roomTypes.reduce((sum, roomType) => sum + getRoomTokens(roomType, tier), 0);
-
-  const bonusTokens = Math.floor(
-    totalRoomTokens * EXPEDITION_CONSTANTS.COMPLETION_BONUS_MULTIPLIER,
-  );
-
+  const bonusTokens = getCompletionTokens(roomTypes, tier);
   if (bonusTokens <= 0) return 0;
 
   await addTokens(members.map((m) => m.playerId), bonusTokens, expeditionId);

@@ -24,7 +24,7 @@ import {
   type RoundContext,
   type TemplateCombatState,
 } from '../templateCombatTypes';
-import { applyActionEffect } from '../templateEffects';
+import { applyActionEffect, applyAttackPercent } from '../templateEffects';
 import { actionToCombatAction, applyActionDefenceReduction } from './shared';
 
 export function executeOffensiveAction(
@@ -64,8 +64,6 @@ export function executeOffensiveAction(
 
     // Re-apply buff/debuff modifiers from active effects (these were lost when
     // per-action stats replaced the pre-computed effective stats).
-    // Also collect attackPercent in the same pass for application below.
-    let attackPercentModifier = 0;
     for (const effect of state.activeEffects) {
       if (effect.target !== actorKey) {
         continue;
@@ -79,8 +77,6 @@ export function executeOffensiveAction(
         baseDamageMin += effect.modifier;
       } else if (effect.stat === 'damageMax') {
         baseDamageMax += effect.modifier;
-      } else if (effect.stat === 'attackPercent') {
-        attackPercentModifier += effect.modifier;
       }
     }
 
@@ -91,23 +87,11 @@ export function executeOffensiveAction(
 
     baseDamageMin = Math.max(1, baseDamageMin);
     baseDamageMax = Math.max(baseDamageMin, baseDamageMax);
-
-    if (attackPercentModifier !== 0) {
-      baseDamageMin = Math.max(1, Math.floor(baseDamageMin * (1 + attackPercentModifier)));
-      baseDamageMax = Math.max(baseDamageMin, Math.floor(baseDamageMax * (1 + attackPercentModifier)));
-    }
-  } else {
-    let attackPercentModifier = 0;
-    for (const effect of state.activeEffects) {
-      if (effect.target === actorKey && effect.stat === 'attackPercent') {
-        attackPercentModifier += effect.modifier;
-      }
-    }
-    if (attackPercentModifier !== 0) {
-      baseDamageMin = Math.max(1, Math.floor(baseDamageMin * (1 + attackPercentModifier)));
-      baseDamageMax = Math.max(baseDamageMin, Math.floor(baseDamageMax * (1 + attackPercentModifier)));
-    }
   }
+
+  const { damageMin, damageMax } = applyAttackPercent(
+    { damageMin: baseDamageMin, damageMax: baseDamageMax }, state.activeEffects, actorKey,
+  );
 
   const attackRoll = hitOverride === 'guaranteed_hit' ? 20 : rollD20();
   const accuracyBonus = baseAccuracy + (action.accuracyModifier ?? 0);
@@ -177,7 +161,7 @@ export function executeOffensiveAction(
   const landHit = () => {
     const actionMultiplier = action.damageMultiplier ?? 1;
     const rawDamage = Math.floor(
-      rollDamage(baseDamageMin, baseDamageMax) * actionMultiplier * interactionDamageMultiplier,
+      rollDamage(damageMin, damageMax) * actionMultiplier * interactionDamageMultiplier,
     );
 
     const critical = isCriticalHit(actorStats.critChance ?? 0);

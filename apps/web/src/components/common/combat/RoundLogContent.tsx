@@ -7,6 +7,12 @@ import { RoundLogAttackRow } from './RoundLogAttackRow';
 import { handleKeyActivate } from '@/lib/utils';
 import { RoleAwareMobName } from './RoleAwareMobName';
 
+/** What a monster suffers instead of a move of its own. */
+const LOST_MOVES: Record<string, string> = {
+  pinned: 'is pinned and loses a move',
+  staggered: 'is staggered and loses a move',
+};
+
 function MobTargetRow({ target }: { target: MobActionLogEntry['targets'][number] }) {
   const [expanded, setExpanded] = useState(false);
   const hasDetail = target.hitChance !== undefined || target.blocked || target.damageRoll !== undefined;
@@ -84,7 +90,7 @@ export function RoundLogContent({ log, playerId }: RoundLogContentProps) {
           <p className="text-xs text-[var(--rpg-text-secondary)] font-bold mb-0.5">Defences</p>
           {log.phases.defences.map((d, j) => (
             <div key={j} className="text-xs ml-2 text-[var(--rpg-blue-light)]">
-              {d.username}: {d.actionLabel}
+              {d.username}: <span className="capitalize">{d.actionLabel}</span>
             </div>
           ))}
         </div>
@@ -96,7 +102,7 @@ export function RoundLogContent({ log, playerId }: RoundLogContentProps) {
           <p className="text-xs text-[var(--rpg-text-secondary)] font-bold mb-0.5">Healing</p>
           {log.phases.healing.map((h, j) => (
             <div key={j} className="text-xs ml-2 text-[var(--rpg-green-light)]">
-              {h.username}: {h.actionLabel} → {h.targetUsername} +{h.amountHealed} HP
+              {h.username}: <span className="capitalize">{h.actionLabel}</span> → {h.targetUsername} +{h.amountHealed} HP
             </div>
           ))}
         </div>
@@ -117,8 +123,14 @@ export function RoundLogContent({ log, playerId }: RoundLogContentProps) {
             >
               <div className="flex items-center gap-1 flex-wrap">
                 <RoleAwareMobName name={ma.mobName} className="text-[var(--rpg-red)] font-bold" />
-                <span className="text-[var(--rpg-text-secondary)]">uses</span>
-                <span className="text-[var(--rpg-text-primary)]">{ma.actionLabel}</span>
+                {ma.actionId in LOST_MOVES ? (
+                  <span className="text-[var(--rpg-blue-light)]">{LOST_MOVES[ma.actionId]}</span>
+                ) : (
+                  <>
+                    <span className="text-[var(--rpg-text-secondary)]">uses</span>
+                    <span className="text-[var(--rpg-text-primary)]">{ma.actionLabel}</span>
+                  </>
+                )}
                 {ma.wasTelegraphed && (
                   <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--rpg-gold)]/20 text-[var(--rpg-gold)]">
                     TELEGRAPHED

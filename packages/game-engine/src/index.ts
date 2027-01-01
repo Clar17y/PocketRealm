@@ -9,6 +9,7 @@ export * from './combat/mobTemplateConverter';
 export * from './combat/threatSystem';
 export * from './combat/bossContribution';
 export * from './combat/conditionEvaluator';
+export { announceMoves } from './combat/raidMobPhase';
 export { resolveRaidRound } from './combat/raidRoundResolver';
 export type { RaidRoundRng } from './combat/raidRoundResolver';
 export { resolveParticipantActions, resolveSupportiveActions, applyResourceCosts } from './combat/combatHelpers';
@@ -41,6 +42,7 @@ export * from './gathering/gatheringCrit';
 export * from './crafting/craftingCrit';
 
 // Items
+export * from './items/bonusStats';
 export * from './items/itemRarity';
 
 // Resources

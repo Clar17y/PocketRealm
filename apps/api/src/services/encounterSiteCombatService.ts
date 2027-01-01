@@ -1,4 +1,5 @@
 import { Prisma, prisma } from '@pocketrealm/database';
+import { announceMoves } from '@pocketrealm/game-engine';
 import {
   makeEncounterMobId,
   parseEncounterMobSlot,
@@ -80,6 +81,8 @@ export interface AutoResolveEncounterResult {
   outcome: 'cleared' | 'defeated' | 'site_cleared';
   roundsResolved: number;
   rounds: import('./encounterSiteCombatCore').RoundSnapshot[];
+  /** What the monsters announced for the first round */
+  telegraphs: import('@pocketrealm/shared').MobTelegraphEntry[];
   initialMobs: Array<{ mobId: string; slot: number; name: string; prefix: string | null; role: EncounterMobRole; hp: number; maxHp: number }>;
   playerHpAfter: number;
   playerStaminaAfter: number;
@@ -157,6 +160,7 @@ export async function autoResolveEncounterRoom(
       outcome: 'site_cleared' as const,
       roundsResolved: 0,
       rounds: [],
+      telegraphs: [],
       initialMobs: [],
       playerHpAfter: 0,
       playerStaminaAfter: 0,
@@ -202,6 +206,7 @@ export async function autoResolveEncounterRoom(
   );
 
   // Run combat loop in memory
+  const telegraphs = announceMoves(expeditionMobs, 1, participant);
   const combatResult = resolveEncounterRoomCombat(participant, expeditionMobs, numbers, undefined, attackSkill);
 
   // Determine which slots were cleared
@@ -396,6 +401,7 @@ export async function autoResolveEncounterRoom(
     outcome: finalOutcome,
     roundsResolved: combatResult.roundsResolved,
     rounds: combatResult.rounds,
+    telegraphs,
     initialMobs: toInitialMobSnapshot(expeditionMobs),
     playerHpAfter: combatResult.playerHpAfter,
     playerStaminaAfter: combatResult.playerStaminaAfter,

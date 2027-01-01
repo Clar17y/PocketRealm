@@ -22,8 +22,9 @@ export const wikiNavigation: WikiNavSection[] = [
       { label: 'Hit Chance', href: '/wiki/combat/hit-chance' },
       { label: 'Critical Hits', href: '/wiki/combat/critical-hits' },
       { label: 'Actions & Abilities', href: '/wiki/combat/actions' },
+      { label: 'Combat Templates', href: '/wiki/combat/templates', aliases: ['reactions'] },
       { label: 'Buffs, Debuffs & DoTs', href: '/wiki/combat/buffs-debuffs' },
-      { label: 'Defensive Mechanics', href: '/wiki/combat/defensive-mechanics' },
+      { label: 'Defensive Mechanics', href: '/wiki/combat/defensive-mechanics', aliases: ['announced attack', 'counter', 'ward'] },
       { label: 'Mob Prefixes', href: '/wiki/combat/mob-prefixes' },
     ],
   },
@@ -34,7 +35,7 @@ export const wikiNavigation: WikiNavSection[] = [
     items: [
       { label: 'Boss Encounters', href: '/wiki/bosses/encounters' },
       { label: 'Threat & Contribution', href: '/wiki/bosses/threat' },
-      { label: 'Expeditions', href: '/wiki/bosses/expeditions' },
+      { label: 'Expeditions', href: '/wiki/bosses/expeditions', aliases: ['raid', 'raids', 'companions'] },
     ],
   },
   {

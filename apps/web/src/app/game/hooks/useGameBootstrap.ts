@@ -13,13 +13,12 @@ import {
   getZoneEvents,
   getZones,
   respecSkillPoints,
-  updateTutorialStep,
   type SkillPointState,
   type WorldEventResponse,
   type ProspectableResourceNodeResponse,
   type CraftingRecipeResponse,
 } from '@/lib/api';
-import { TUTORIAL_COMPLETED, TUTORIAL_STEP_SKILL_POINTS } from '@/lib/tutorial';
+import { TUTORIAL_COMPLETED } from '@/lib/tutorial';
 import type {
   CombatTemplateData,
   InventoryItemDTO,
@@ -110,7 +109,6 @@ interface LoadedPlayerData extends ServerSettingsPayload, Record<string, unknown
 }
 
 interface UseGameBootstrapOptions {
-  tutorialStep: number;
   activeZoneIdRef: MutableRefObject<string | null>;
   playerCreatedAtRef: MutableRefObject<string | null>;
   hasLoadedOnceRef: MutableRefObject<boolean>;
@@ -185,7 +183,6 @@ interface GameBootstrapPayload {
 }
 
 export function useGameBootstrap({
-  tutorialStep,
   activeZoneIdRef,
   playerCreatedAtRef,
   hasLoadedOnceRef,
@@ -241,17 +238,10 @@ export function useGameBootstrap({
 
   const handleAllocateSkillPoint = useCallback(async (nodeId: string) => {
     const response = await allocateSkillPoint(nodeId);
-    if (!response.data) return;
-
-    setSkillPointState(response.data);
-
-    if (tutorialStep === TUTORIAL_STEP_SKILL_POINTS && response.data.availablePoints === 0) {
-      const nextResponse = await updateTutorialStep(TUTORIAL_STEP_SKILL_POINTS + 1);
-      if (nextResponse.data) {
-        setTutorialStep(nextResponse.data.tutorialStep);
-      }
+    if (response.data) {
+      setSkillPointState(response.data);
     }
-  }, [setSkillPointState, setTutorialStep, tutorialStep]);
+  }, [setSkillPointState]);
 
   const handleRespecSkillPoints = useCallback(async () => {
     const response = await respecSkillPoints();

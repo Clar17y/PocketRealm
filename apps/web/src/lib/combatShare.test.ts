@@ -91,6 +91,19 @@ describe('formatCombatShareText', () => {
     expect(text).toContain('Gold Coin x10');
   });
 
+  it('says which attack a monster announced', () => {
+    const text = formatCombatShareText({
+      outcome: 'victory',
+      log: [
+        { round: 2, actor: 'combatantB', action: 'announce', actionName: 'Heavy Blow', combatantAHpAfter: 90, combatantBHpAfter: 40 },
+        { round: 2, actor: 'combatantB', action: 'attack', actionName: 'Heavy Blow', damage: 20, combatantAHpAfter: 70, combatantBHpAfter: 40 },
+      ],
+      rewards: { xp: 50, loot: [] },
+    });
+
+    expect(text).toContain('R2 Mob prepares Heavy Blow\nR2 Mob 20 dmg | You 70/90 | Mob 40/40');
+  });
+
   it('handles evaded attacks', () => {
     const input: CombatShareInput = {
       outcome: 'victory',
@@ -257,7 +270,7 @@ describe('formatEncounterSiteShareText', () => {
     expect(text).toContain('XP: 25');
   });
 
-  it('includes defensive actions from encounter room logs', () => {
+  it('includes moves without a target from encounter room logs', () => {
     const round: ExpeditionRoundLog = {
       round: 2,
       roomIndex: 0,
@@ -272,7 +285,17 @@ describe('formatEncounterSiteShareText', () => {
             actionLabel: 'Defend',
           },
         ],
-        mobActions: [],
+        mobActions: [
+          {
+            mobId: 'mob-1',
+            mobName: 'Goblin',
+            actionId: 'staggered',
+            actionLabel: 'Staggered',
+            targetMode: 'single_target',
+            wasTelegraphed: false,
+            targets: [],
+          },
+        ],
         healing: [],
         effectTicks: [],
         outcome: {
@@ -294,6 +317,7 @@ describe('formatEncounterSiteShareText', () => {
     });
 
     expect(text).toContain('R2 Hero: Defend');
+    expect(text).toContain('R2 Goblin: Staggered');
   });
 
   it('includes live encounter chest materials and recipe in share text', () => {

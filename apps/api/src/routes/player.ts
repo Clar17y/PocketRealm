@@ -15,7 +15,7 @@ import {
 import { trackAchievements } from '../utils/routeHelpers.js';
 import { asyncHandler } from '../utils/asyncHandler';
 import { getActiveBuffs } from '../services/buffService';
-import { claimStarterWeapon } from '../services/ownedItemService';
+import { claimStarterWeapon } from '../services/starterKitService';
 import { clearStaleEncounterSiteLockout } from '../services/expeditionLockoutService';
 
 export const playerRouter = Router();
@@ -288,15 +288,15 @@ const starterWeaponSchema = z.object({
 
 /**
  * POST /api/v1/player/starter-weapon
- * Claim a starter weapon from Kessa Ironweld. One-time only.
+ * Claim a starter weapon from Kessa Ironweld. One-time only. At the start of the tutorial it leads to the first fight.
  */
 playerRouter.post('/starter-weapon', asyncHandler(async (req, res) => {
   const playerId = req.player!.playerId;
   const { weaponType } = starterWeaponSchema.parse(req.body);
 
-  const itemId = await claimStarterWeapon(playerId, weaponType);
+  const { itemId, tutorialStep } = await claimStarterWeapon(playerId, weaponType);
 
-  res.json({ success: true, itemId, weaponType });
+  res.json({ success: true, itemId, weaponType, tutorialStep });
 }));
 
 // GET /api/v1/player/buffs — list active buffs

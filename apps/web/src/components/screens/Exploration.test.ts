@@ -17,7 +17,7 @@ function renderExploration(props: Partial<React.ComponentProps<typeof Exploratio
   const onStartExploration = vi.fn();
 
   const view = render(React.createElement(Exploration, {
-    currentZone: { name: 'Forest Edge', description: 'Trees', minLevel: 1 },
+    currentZone: { name: 'Forest Edge', description: 'Trees', difficulty: 2 },
     explorationProgress: {
       turnsExplored: 7500,
       turnsToExplore: 30000,
@@ -46,6 +46,12 @@ const skills = [
 ];
 
 describe('Exploration', () => {
+  it('shows how difficult the zone is', () => {
+    renderExploration();
+
+    expect(screen.getByText('2 of 5 stars')).toBeTruthy();
+  });
+
   it('shows the unlock message when no families are trackable', () => {
     renderExploration();
 
@@ -215,7 +221,7 @@ describe('Exploration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Interior' }));
 
     rerender(React.createElement(Exploration, {
-      currentZone: { name: 'Cavern Mouth', description: 'Stone', minLevel: 1 },
+      currentZone: { name: 'Cavern Mouth', description: 'Stone', difficulty: 1 },
       explorationProgress: {
         turnsExplored: 500,
         turnsToExplore: 30000,

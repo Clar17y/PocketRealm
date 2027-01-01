@@ -169,6 +169,7 @@ model Player {
   expeditionMemberships     GuildExpeditionMember[]
   expeditionBestiaryEntries PlayerExpeditionBestiary[]
   expeditionCooldowns       ExpeditionCooldown[]
+  companionRaids            CompanionRaid[]
 
   @@unique([accountId, seasonId])
   @@index([accountId])
@@ -1389,6 +1390,60 @@ model ExpeditionCooldown {
   @@map("expedition_cooldowns")
 }
 
+/// Somebody a player can hire for a raid instead of a guild member. The migration that adds the table fills it.
+model Companion {
+  id           String @id @db.VarChar(32)
+  name         String @db.VarChar(64)
+  role         String @db.VarChar(16)
+  description  String @db.Text
+  price        Int
+  sortOrder    Int    @map("sort_order")
+  hp           Int
+  accuracy     Int
+  defence      Int
+  magicDefence Int    @map("magic_defence")
+  dodge        Int
+  damageMin    Int    @map("damage_min")
+  damageMax    Int    @map("damage_max")
+  damageType   String @map("damage_type")
+  critChance   Float  @map("crit_chance")
+  critDamage   Float  @map("crit_damage")
+  stamina      Int
+  staminaRegen Int    @map("stamina_regen")
+  mana         Int
+  manaRegen    Int    @map("mana_regen")
+  /// Ids of actions, one per round, then from the start again
+  actions      Json
+
+  @@map("companions")
+}
+
+/// A raid that one player fights with hired companions. Only the player's own requests move it on.
+model CompanionRaid {
+  id           String    @id @default(uuid())
+  playerId     String    @map("player_id")
+  themeId      String    @map("theme_id") @db.VarChar(64)
+  status       String    @default("in_progress") @db.VarChar(16)
+  attempt      Int       @default(1)
+  currentRoom  Int       @default(0) @map("current_room")
+  roundNumber  Int       @default(0) @map("round_number")
+  /// All rooms as they are at the start, so that a lost one can begin again
+  rooms        Json
+  /// The enemies who still stand in the current room
+  mobs         Json
+  party        Json
+  /// The rounds of the current room, or of the one before until somebody fights in this one
+  roundLogs    Json      @default("[]") @map("round_logs")
+  tokensEarned Int       @default(0) @map("tokens_earned")
+  startedAt    DateTime  @default(now()) @map("started_at")
+  completedAt  DateTime? @map("completed_at")
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, startedAt])
+  @@map("companion_raids")
+}
+
 // =============================================================================
 // FRIENDS & SOCIAL
 // =============================================================================
@@ -1778,10 +1833,33 @@ enum ConditionType {
   any_magic_dot
 }
 
+/// A reaction can ask about the enemies, too.
+enum ReactionConditionType {
+  resource_below
+  resource_above
+  has_buff
+  has_debuff
+  no_buff
+  no_debuff
+  any_debuff
+  any_magic_dot
+  physical_announced
+  magic_announced
+  enemies_at_least
+  target_hp_below
+}
+
 enum ResourceType {
   hp
   stamina
   mana
+}
+
+/// Whom an attack on one enemy hits.
+enum Aim {
+  weakest
+  strongest
+  announcing
 }
 
 model CombatTemplate {
@@ -1792,8 +1870,9 @@ model CombatTemplate {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  player Player               @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  slots  CombatTemplateSlot[]
+  player    Player                   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  slots     CombatTemplateSlot[]
+  reactions CombatTemplateReaction[]
 
   @@index([playerId, isActive])
   @@map("combat_templates")
@@ -1810,10 +1889,40 @@ model CombatTemplateSlot {
   effectName    String?        @map("effect_name")
   thenActionId  String?        @map("then_action_id")
 
-  template CombatTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  template CombatTemplate         @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  aim      CombatTemplateSlotAim?
 
   @@index([templateId, sortOrder])
   @@map("combat_template_slots")
+}
+
+/// A slot without one aims at the weakest enemy. This is no column of the slot, because the Rattle and Blood servers
+/// only start if the tables that they know have not changed.
+model CombatTemplateSlotAim {
+  slotId String @id @map("slot_id")
+  aim    Aim
+
+  slot CombatTemplateSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  @@map("combat_template_slot_aims")
+}
+
+/// Checked before the slots in every round. The first one that applies replaces the action of the slot.
+model CombatTemplateReaction {
+  id            String                @id @default(uuid())
+  templateId    String                @map("template_id")
+  sortOrder     Int                   @map("sort_order")
+  conditionType ReactionConditionType @map("condition_type")
+  resource      ResourceType?
+  threshold     Int?
+  effectName    String?               @map("effect_name")
+  actionId      String                @map("action_id")
+  aim           Aim?
+
+  template CombatTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sortOrder])
+  @@map("combat_template_reactions")
 }
 
 // =============================================================================

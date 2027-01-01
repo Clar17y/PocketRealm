@@ -15,6 +15,7 @@ import type {
   ExpeditionMemberData,
   ExpeditionCooldownInfo,
   CombatTemplateData,
+  RaidMemberData,
 } from '@pocketrealm/shared';
 import { PreviousAttemptsSection } from './ExpeditionHistory';
 
@@ -92,7 +93,7 @@ export function MemberList({
   myHealTargetPlayerId,
   amKnockedOut,
 }: {
-  members: ExpeditionMemberData[];
+  members: RaidMemberData[];
   playerId?: string | null;
   showResources?: boolean;
   actionLoading?: boolean;

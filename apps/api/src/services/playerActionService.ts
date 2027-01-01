@@ -32,6 +32,8 @@ function planFor(playerId: string, hasFights: boolean): MemoryPlan {
         skillPointAllocation: ofPlayer,
         combatTemplate: ofPlayer,
         combatTemplateSlot: { template: ofPlayer },
+        combatTemplateSlotAim: { slot: { template: ofPlayer } },
+        combatTemplateReaction: { template: ofPlayer },
         playerBuff: ofPlayer,
         shopItem: { buffs: { some: ofPlayer } },
         playerZoneExploration: ofPlayer,
@@ -43,7 +45,12 @@ function planFor(playerId: string, hasFights: boolean): MemoryPlan {
       }),
     },
     shared: { guild: { members: { some: ofPlayer } } },
-    closed: { playerEquipment: 'item', combatTemplateSlot: 'template' },
+    closed: {
+      playerEquipment: 'item',
+      combatTemplateSlot: 'template',
+      combatTemplateSlotAim: 'slot',
+      combatTemplateReaction: 'template',
+    },
     guarded: { item: inBackpack(playerId) },
     copies: {
       // Each of these tables needs a trigger that raises this number (see the migration `add_game_numbers`).

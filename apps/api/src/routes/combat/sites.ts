@@ -20,6 +20,7 @@ import {
   applyEncounterSiteDecayInMemory,
   applyEncounterSiteDecayAndPersist,
   countEncounterSiteState,
+  getAllAliveMobsInRoom,
   parseEncounterSiteMobs,
 } from '../../services/combat/helpers';
 import { getGameNumbers } from '../../services/gameNumbersService';
@@ -183,15 +184,14 @@ export function registerSiteRoutes(router: Router): void {
         });
 
         const currentRoomNumber = site.currentRoom ?? 1;
-        const currentRoomMobs = decayed.mobs
-          .filter(m => (m.room ?? 1) === currentRoomNumber && m.status === 'alive')
-          .map(m => ({
-            slot: m.slot,
-            mobTemplateId: m.mobTemplateId,
-            role: m.role,
-            prefix: m.prefix ?? null,
-            status: m.status,
-          }));
+        // In the order in which they will stand in the fight.
+        const currentRoomMobs = getAllAliveMobsInRoom(decayed.mobs, currentRoomNumber).map(m => ({
+          slot: m.slot,
+          mobTemplateId: m.mobTemplateId,
+          role: m.role,
+          prefix: m.prefix ?? null,
+          status: m.status,
+        }));
 
         activeSites.push({
           encounterSiteId: site.id,
@@ -399,6 +399,7 @@ export function registerSiteRoutes(router: Router): void {
         res.json({
           outcome: result.outcome,
           rounds: result.rounds,
+          telegraphs: result.telegraphs,
           initialMobs: result.initialMobs,
           chestReward: await mapChestRewardDTO(result.completionRewards),
           ...(result.pendingLootSessionId ? { pendingLootSessionId: result.pendingLootSessionId } : {}),
@@ -470,6 +471,7 @@ export function registerSiteRoutes(router: Router): void {
         },
         roundNumber: result.roundNumber,
         roundLogs: result.roundLogs,
+        telegraphs: result.telegraphs,
       });
   }));
 

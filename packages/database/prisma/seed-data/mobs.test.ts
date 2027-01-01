@@ -55,6 +55,7 @@ describe('mob seed starter combat targets', () => {
       magicDefence: starterOffHand?.baseStats.magicDefence ?? 0,
       health: starterOffHand?.baseStats.health ?? 0,
       dodge: starterOffHand?.baseStats.dodge ?? 0,
+      luck: starterOffHand?.baseStats.luck ?? 0,
       critChance: starterOffHand?.baseStats.critChance ?? 0,
       critDamage: starterOffHand?.baseStats.critDamage ?? 0,
     },

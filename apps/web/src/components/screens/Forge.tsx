@@ -5,7 +5,17 @@ import { ITEM_RARITY_CONSTANTS } from '@pocketrealm/shared';
 import type { NpcKey } from '@pocketrealm/shared/constants/npcDialogue';
 import { NpcDialogueBanner } from '@/components/common/NpcDialogueBanner';
 import { useNpcDialogue } from '@/hooks/useNpcDialogue';
-import { calculateCraftingTurnDiscount, calculateForgeUpgradeSuccessChance, getForgeRerollCost, getForgeUpgradeCost, getNextRarity } from '@pocketrealm/game-engine';
+import {
+  calculateCraftingTurnDiscount,
+  calculateForgeUpgradeSuccessChance,
+  getBonusRange,
+  getBonusStats,
+  getForgeRerollCost,
+  getForgeUpgradeCost,
+  getNextRarity,
+  getPossibleBonuses,
+  type BonusGear,
+} from '@pocketrealm/game-engine';
 import { Anvil, HelpCircle, Sparkles, TrendingUp } from 'lucide-react';
 import { PixelCard } from '@/components/PixelCard';
 import { PixelButton } from '@/components/PixelButton';
@@ -15,7 +25,7 @@ import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { ActivityLog } from '@/components/ActivityLog';
 import { inflateCost } from '@/lib/taxCalc';
 import type { ActivityLogEntry } from '@/app/game/gameController.types';
-import { statEntries, prettyStatName, formatStats, formatStatValue } from '@/lib/statFormat';
+import { statEntries, prettyStatName, formatStatRange, formatStats, formatStatValue } from '@/lib/statFormat';
 import { ForgeTutorial } from '@/components/common/ForgeTutorial';
 import { ItemIcon } from '@/components/common/ItemIcon';
 import { ScreenContainer } from '../common/ScreenContainer';
@@ -97,7 +107,7 @@ function SacrificePicker({
   );
 }
 
-interface ForgeItem {
+interface ForgeItem extends BonusGear {
   id: string;
   templateId: string;
   name: string;
@@ -105,7 +115,6 @@ interface ForgeItem {
   rarity: Rarity;
   type: string;
   equippedSlot: string | null;
-  baseStats?: Record<string, unknown>;
   bonusStats?: Record<string, unknown> | null;
   recipeSkillLevel: number | null;   // null = no recipe owned → full price
   recipeRequiredLevel: number | null;
@@ -134,6 +143,17 @@ function titleCaseRarity(rarity: Rarity): string {
 
 function formatBonusSummary(stats: Record<string, unknown> | null | undefined): string {
   return formatStats(stats) || 'No bonus stats';
+}
+
+/** Everything that a bonus roll can give an item, such as "Attack +2 to 4, Accuracy +1 to 3" */
+function formatPossibleBonuses(item: ForgeItem): string {
+  return getPossibleBonuses(item)
+    .map((bonus) => {
+      const stats = getBonusStats(bonus, item);
+      const name = prettyStatName(stats.length === 1 ? stats[0]! : bonus);
+      return `${name} ${formatStatRange(bonus, getBonusRange(bonus, item))}`;
+    })
+    .join(', ');
 }
 
 export function Forge({
@@ -388,6 +408,11 @@ export function Forge({
               </div>
             </div>
           )}
+
+          <div className="text-xs text-[var(--rpg-text-secondary)]">
+            Possible bonuses: <span className="text-[var(--rpg-text-primary)]">{formatPossibleBonuses(selected)}</span>.
+            Each comes once before any comes twice.
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="border border-[var(--rpg-border)] rounded p-3 bg-[var(--rpg-surface)] space-y-2">

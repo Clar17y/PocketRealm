@@ -1,6 +1,6 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import { rollBonusStatsForRarity, rollDropRarity } from '@pocketrealm/game-engine';
-import type { EquipmentSlot, ItemStats, ItemType, LootDrop } from '@pocketrealm/shared';
+import type { ItemStats, ItemType, LootDrop } from '@pocketrealm/shared';
 import { randomIntInclusive } from '../utils/random';
 import { cachedQuery } from './cacheService';
 import { getGameNumbers } from './gameNumbersService';
@@ -122,14 +122,11 @@ export async function rollAndGrantLootWithCapacity(
     const itemType = entry.itemTemplate.itemType as ItemType;
     const isEquipment = itemType === 'weapon' || itemType === 'armor';
     const maxDurability = isEquipment ? entry.itemTemplate.maxDurability : null;
-    const templateBaseStats = entry.itemTemplate.baseStats as ItemStats | null | undefined;
-    const templateSlot = entry.itemTemplate.slot as EquipmentSlot | null;
+    const gear = { ...entry.itemTemplate, baseStats: entry.itemTemplate.baseStats as ItemStats | null };
 
     for (let i = 0; i < quantity; i++) {
       const rarity = isEquipment ? rollDropRarity(mobLevel, dropChanceMultiplier) : 'common';
-      const bonusStats = isEquipment
-        ? rollBonusStatsForRarity({ itemType, rarity, baseStats: templateBaseStats, slot: templateSlot })
-        : null;
+      const bonusStats = isEquipment ? rollBonusStatsForRarity(gear, rarity) : null;
 
       if (slotsUsed >= capacity) {
         overflow.push({

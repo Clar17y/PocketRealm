@@ -1,11 +1,4 @@
-import {
-  ITEM_RARITY_CONSTANTS,
-  type EquipmentSlot,
-  type ItemRarity,
-  type ItemStats,
-  type ItemType,
-} from '@pocketrealm/shared';
-import { getEligibleBonusStats, rollBonusStat } from '../crafting/craftingCrit';
+import { ITEM_RARITY_CONSTANTS, type ItemRarity } from '@pocketrealm/shared';
 import { clamp, randomUnit } from '../utils/math';
 
 export interface RarityWeights {
@@ -14,15 +7,6 @@ export interface RarityWeights {
   rare: number;
   epic: number;
   legendary: number;
-}
-
-export interface RollBonusStatsForRarityInput {
-  itemType: ItemType;
-  rarity: ItemRarity;
-  baseStats: ItemStats | null | undefined;
-  slot?: EquipmentSlot | null;
-  statRolls?: number[];
-  bonusPercentRolls?: number[];
 }
 
 export function getBonusSlotCount(rarity: ItemRarity): number {
@@ -130,36 +114,4 @@ export function rollRarityByWeights(weights: RarityWeights, roll?: number): Item
 export function rollDropRarity(mobLevel: number, dropChanceMultiplier: number, roll?: number): ItemRarity {
   const weights = calculateDropRarityWeights(mobLevel, dropChanceMultiplier);
   return rollRarityByWeights(weights, roll);
-}
-
-function takeRoll(rolls: number[] | undefined, index: number): number | undefined {
-  if (!rolls) return undefined;
-  const value = rolls[index];
-  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-  return value;
-}
-
-export function rollBonusStatsForRarity(input: RollBonusStatsForRarityInput): ItemStats | null {
-  const slotCount = getBonusSlotCount(input.rarity);
-  if (slotCount <= 0) return null;
-
-  const statPool = getEligibleBonusStats(input.itemType, input.baseStats, input.slot);
-  if (statPool.length === 0) return null;
-
-  const targetSlots = slotCount;
-  const result: ItemStats = {};
-
-  for (let i = 0; i < targetSlots; i++) {
-    const rolled = rollBonusStat(statPool, input.baseStats, {
-      statRoll: takeRoll(input.statRolls, i),
-      bonusPercentRoll: takeRoll(input.bonusPercentRolls, i),
-    });
-
-    if (!rolled) break;
-    const prev = result[rolled.stat];
-    const prevValue = typeof prev === 'number' && Number.isFinite(prev) ? prev : 0;
-    result[rolled.stat] = prevValue + rolled.value;
-  }
-
-  return Object.keys(result).length > 0 ? result : null;
 }

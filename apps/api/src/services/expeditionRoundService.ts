@@ -21,6 +21,7 @@ import { getRoundInterval, getExpeditionFighter, cleanupExpeditionBots, loadExpe
 import { addTokens, getRoomTokens } from './expeditionLootService';
 import { handleRoomCleared, handleWipe, startExpedition, updateActiveExpedition, type SeenExpedition } from './expeditionTransitionService';
 import { getGameNumbers } from './gameNumbersService';
+import { fightRaidRounds, updateRoomMobs } from './raidFight';
 import { roundTimerRegistry } from './roundTimerRegistry';
 
 type DueExpeditionRef = {
@@ -40,7 +41,7 @@ type RecruitingExpeditionForResolution = DueExpeditionRef & {
 // Shared Helpers: Summon Pool & Room Mob State
 // ---------------------------------------------------------------------------
 
-async function buildSummonPool(themeId: string | null, seasonId: string | null): Promise<ExpeditionMobState[]> {
+export async function buildSummonPool(themeId: string | null, seasonId: string | null): Promise<ExpeditionMobState[]> {
   const themeInCode = EXPEDITION_THEMES_BY_ID.get(themeId ?? '');
   if (!themeInCode) return [];
 
@@ -59,7 +60,7 @@ async function buildSummonPool(themeId: string | null, seasonId: string | null):
   }));
 }
 
-async function recordExpeditionKills(
+export async function recordExpeditionKills(
   themeId: string,
   playerIds: string[],
   mobsBefore: ExpeditionMobState[],
@@ -85,27 +86,6 @@ async function recordExpeditionKills(
       ),
     ),
   );
-}
-
-function buildUpdatedRoomMobs(
-  currentRoomDef: ExpeditionRoomDefinition,
-  mobsAfter: ExpeditionMobState[],
-  rooms: ExpeditionRoomDefinition[],
-  currentRoom: number,
-): ExpeditionRoomDefinition[] {
-  const updatedRooms = [...rooms];
-  const existingMobIds = new Set(currentRoomDef.mobs.map(m => m.id));
-  const updatedMobs = currentRoomDef.mobs.map(mob => {
-    const afterMob = mobsAfter.find(m => m.id === mob.id);
-    return afterMob
-      ? { ...mob, hp: afterMob.hp, activeEffects: afterMob.activeEffects, actionTemplate: afterMob.actionTemplate }
-      : { ...mob, hp: 0 };
-  });
-  for (const afterMob of mobsAfter) {
-    if (!existingMobIds.has(afterMob.id)) updatedMobs.push(afterMob);
-  }
-  updatedRooms[currentRoom] = { ...currentRoomDef, mobs: updatedMobs };
-  return updatedRooms;
 }
 
 type MemberAfterRound = {
@@ -151,13 +131,13 @@ type BuildParticipantInput = {
   player?: { username: string };
 };
 
-async function fetchCombatDataForSnapshot(
-  member: BuildParticipantInput,
+export async function fetchCombatDataForSnapshot(
+  playerId: string,
   numbers: GameNumbers,
 ): Promise<ExpeditionCombatSnapshot> {
-  const { equipmentStats, progression, setBonuses, maxHp } = await getExpeditionFighter(member.playerId, numbers);
+  const { equipmentStats, progression, setBonuses, maxHp } = await getExpeditionFighter(playerId, numbers);
 
-  const prep = await preparePlayerForCombat(member.playerId, {
+  const prep = await preparePlayerForCombat(playerId, {
     maxHp,
     preloaded: { equipmentStats, progression },
   });
@@ -182,7 +162,7 @@ async function fetchCombatDataForSnapshot(
   };
 }
 
-async function buildParticipantFromSnapshot(
+export async function buildParticipantFromSnapshot(
   member: BuildParticipantInput,
   snapshot: ExpeditionCombatSnapshot,
   numbers: GameNumbers,
@@ -211,12 +191,7 @@ async function buildParticipantFromSnapshot(
     targetMobId: member.targetMobId ?? null,
     healTargetPlayerId: member.healTargetPlayerId ?? null,
     stats,
-    template: fresh.playerTemplate.map(s => ({
-      actionId: s.actionId,
-      condition: s.condition,
-      thenActionId: s.thenActionId ?? undefined,
-      sortOrder: s.sortOrder,
-    })),
+    template: fresh.playerTemplate,
     actionDefinitions: fresh.actionDefinitions,
     // Gear that came off since the last room no longer carries HP
     hp: Math.min(member.currentHp, snapshot.maxHp),
@@ -243,7 +218,7 @@ async function fetchAndStoreSnapshots(
   const snapshots = await Promise.all(
     aliveMembers.map(async m => ({
       playerId: m.playerId,
-      snapshot: await fetchCombatDataForSnapshot(m, numbers),
+      snapshot: await fetchCombatDataForSnapshot(m.playerId, numbers),
     })),
   );
   // Fire-and-forget Redis writes
@@ -260,7 +235,7 @@ async function buildRaidParticipant(
   numbers: GameNumbers,
 ): Promise<RaidParticipant> {
   const snapshot = await getCombatSnapshot(expeditionId, roomIndex, member.playerId)
-    ?? await fetchCombatDataForSnapshot(member, numbers);
+    ?? await fetchCombatDataForSnapshot(member.playerId, numbers);
   return buildParticipantFromSnapshot(member, snapshot, numbers);
 }
 
@@ -459,7 +434,7 @@ export async function resolveExpeditionRound(
 
   const result = resolveRaidRound(input);
 
-  const updatedRooms = buildUpdatedRoomMobs(currentRoomDef, result.mobsAfter, rooms, expedition.currentRoom);
+  const updatedRooms = updateRoomMobs(rooms, expedition.currentRoom, result.mobsAfter);
 
   const roundLog: ExpeditionRoundLog = {
     ...result.roundLog,
@@ -583,75 +558,20 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
 
   const summonPool = await buildSummonPool(expedition.themeId, expedition.guild.seasonId);
 
-  let mobs = currentRoomDef.mobs.filter(m => m.hp > 0);
-  let threatTable = initThreatTable(aliveMembers.map(m => m.playerId));
-  const allRoundLogs: ExpeditionRoundLog[] = [];
-  const potionsByPlayer = new Map<string, PotionConsumed[]>();
-  const damageByPlayer = new Map<string, number>();
-  const healingByPlayer = new Map<string, number>();
-  const isDeadByPlayer = new Map<string, boolean>();
-  let roundNumber = 0;
+  const { mobs, fighters, threatTable, roundNumber, roundLogs } = fightRaidRounds({
+    room: currentRoomDef,
+    participants,
+    threatTable: initThreatTable(aliveMembers.map(m => m.playerId)),
+    roundNumber: 0,
+    summonPool,
+    numbers,
+  }, EXPEDITION_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS);
 
-  while (roundNumber < EXPEDITION_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS) {
-    roundNumber++;
-
-    const survivingMobs = mobs.filter(m => m.hp > 0);
-    if (survivingMobs.length === 0) break;
-
-    const alivePlayers = participants.filter(p => p.hp > 0);
-    if (alivePlayers.length === 0) break;
-
-    const input: RaidRoundInput = {
-      mobs: survivingMobs,
-      participants: alivePlayers,
-      threatTable,
-      roundNumber,
-      numbers,
-      environmentalDotPercent: currentRoomDef.environmentalDotPercent,
-      summonPool: summonPool.map(s => ({ ...s, activeEffects: [] })),
-    };
-
-    const result = resolveRaidRound(input);
-
-    for (const pr of result.participantResults) {
-      const p = participants.find(pp => pp.playerId === pr.playerId);
-      if (!p) continue;
-
-      p.hp = pr.hpAfter;
-      p.stamina = pr.staminaAfter;
-      p.mana = pr.manaAfter;
-      p.templateRound = pr.templateRoundAfter;
-      p.activeEffects = pr.activeEffectsAfter as typeof p.activeEffects;
-
-      for (const consumed of pr.potionsConsumed) {
-        const idx = p.availablePotions.findIndex(pot => pot.templateId === consumed.templateId);
-        if (idx >= 0) p.availablePotions.splice(idx, 1);
-      }
-
-      if (pr.potionsConsumed.length > 0) {
-        const existing = potionsByPlayer.get(pr.playerId) ?? [];
-        existing.push(...pr.potionsConsumed);
-        potionsByPlayer.set(pr.playerId, existing);
-      }
-
-      damageByPlayer.set(pr.playerId, (damageByPlayer.get(pr.playerId) ?? 0) + pr.damageDealt);
-      healingByPlayer.set(pr.playerId, (healingByPlayer.get(pr.playerId) ?? 0) + pr.healingDone);
-      isDeadByPlayer.set(pr.playerId, pr.isDead);
-    }
-
-    mobs = result.mobsAfter;
-    threatTable = result.threatTableAfter;
-
-    allRoundLogs.push({ ...result.roundLog, roomIndex: expedition.currentRoom });
-
-    if (result.roomCleared || result.allPlayersDead) break;
-  }
-
-  const outcome = mobs.filter(m => m.hp > 0).length === 0 ? 'cleared' : 'wiped';
+  const outcome = mobs.length === 0 ? 'cleared' : 'wiped';
   // Both sides can still stand after the last round that is allowed. Then the next one keeps its time as well.
-  const isUndecided = outcome === 'wiped' && participants.some(p => p.hp > 0);
+  const isUndecided = outcome === 'wiped' && fighters.some(f => f.hp > 0);
 
-  const updatedRooms = buildUpdatedRoomMobs(currentRoomDef, mobs, rooms, expedition.currentRoom);
+  const updatedRooms = updateRoomMobs(rooms, expedition.currentRoom, mobs);
 
   const saved = await saveRound(
     expedition,
@@ -659,32 +579,29 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
     {
       roundNumber,
       roomDefinitions: JSON.parse(JSON.stringify(updatedRooms)),
-      roundSummaries: JSON.parse(JSON.stringify(allRoundLogs)),
+      roundSummaries: JSON.parse(JSON.stringify(roundLogs)),
       nextRoundAt: isUndecided ? postponedTo : null,
     },
-    participants.map(p => {
-      const threatEntry = threatTable.find(t => t.playerId === p.playerId);
-      const totalDamage = damageByPlayer.get(p.playerId) ?? 0;
-      const totalHealing = healingByPlayer.get(p.playerId) ?? 0;
-      const isKnockedOut = isDeadByPlayer.get(p.playerId) ?? p.hp <= 0;
+    fighters.map(f => {
+      const isKnockedOut = f.hp <= 0;
 
       return {
-        playerId: p.playerId,
-        potionsConsumed: potionsByPlayer.get(p.playerId) ?? [],
+        playerId: f.playerId,
+        potionsConsumed: f.potionsConsumed,
         data: {
-          currentHp: p.hp,
-          maxHp: p.maxHp,
-          currentStamina: p.stamina,
-          currentMana: p.mana,
-          totalDamage: { increment: totalDamage },
-          totalHealing: { increment: totalHealing },
-          roomDamage: { increment: totalDamage },
-          roomHealing: { increment: totalHealing },
+          currentHp: f.hp,
+          maxHp: f.maxHp,
+          currentStamina: f.stamina,
+          currentMana: f.mana,
+          totalDamage: { increment: f.damageDealt },
+          totalHealing: { increment: f.healingDone },
+          roomDamage: { increment: f.damageDealt },
+          roomHealing: { increment: f.healingDone },
           isKnockedOut,
           ...(isKnockedOut ? { targetMobId: null } : {}),
-          templateRound: p.templateRound,
-          activeEffects: JSON.parse(JSON.stringify(p.activeEffects)),
-          threatValue: threatEntry?.threat ?? 0,
+          templateRound: f.templateRound,
+          activeEffects: JSON.parse(JSON.stringify(f.activeEffects)),
+          threatValue: threatTable.find(t => t.playerId === f.playerId)?.threat ?? 0,
         },
       };
     }),
@@ -696,9 +613,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
   const { themeId } = expedition;
   if (themeId) {
     const initialMobs = currentRoomDef.mobs.filter(m => m.hp > 0);
-    const survivorIds = aliveMembers
-      .filter(m => !isDeadByPlayer.get(m.playerId))
-      .map(m => m.playerId);
+    const survivorIds = fighters.filter(f => f.hp > 0).map(f => f.playerId);
     await tryStep('kills', { expeditionId }, () => recordExpeditionKills(themeId, survivorIds, initialMobs, mobs));
   }
 
@@ -727,5 +642,5 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
     }
   }
 
-  return { outcome, roundsResolved: roundNumber, roundLogs: allRoundLogs, tokensAwarded };
+  return { outcome, roundsResolved: roundNumber, roundLogs, tokensAwarded };
 }

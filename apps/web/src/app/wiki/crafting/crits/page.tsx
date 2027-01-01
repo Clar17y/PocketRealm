@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { CRAFTING_CONSTANTS, PREMIUM_CONSTANTS } from '@pocketrealm/shared';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
@@ -10,7 +11,7 @@ const { Var, Out, Const, Op, Comment } = FormulaBlock;
 export const metadata: Metadata = {
   title: 'Crafting Crits',
   description:
-    'Crafting critical hit chance, Champion modifiers, rare and epic craft probabilities, crit rarity tiers, and bonus stat ranges.',
+    'Crafting critical hit chance, Champion modifiers, rare and epic craft probabilities, crit rarity tiers, and bonus stats.',
 };
 
 export default function CraftingCritsPage() {
@@ -49,6 +50,7 @@ export default function CraftingCritsPage() {
           { name: 'MIN_CRIT_CHANCE', value: `${(CRAFTING_CONSTANTS.MIN_CRIT_CHANCE * 100).toFixed(0)}%`, description: 'Floor crit chance' },
           { name: 'MAX_CRIT_CHANCE', value: `${(CRAFTING_CONSTANTS.MAX_CRIT_CHANCE * 100).toFixed(0)}%`, description: 'Ceiling crit chance' },
           { name: 'BONUS_MULTIPLIER', value: `${PREMIUM_CONSTANTS.BONUS_MULTIPLIER}x`, description: 'Champion multiplier applied before craft crit caps' },
+          { name: 'BASE_TURN_COST', value: CRAFTING_CONSTANTS.BASE_TURN_COST, description: 'Base turns per crafting action' },
         ]}
       />
 
@@ -112,19 +114,12 @@ export default function CraftingCritsPage() {
         <li>Otherwise: <strong>Uncommon</strong></li>
       </ol>
 
-      <h2>Bonus Stat Ranges</h2>
+      <h2>Bonus Stats</h2>
       <p>
-        A crit adds a random bonus stat to the item. The bonus value is a
-        percentage of the item&apos;s base stat.
+        With a crit the item gets the bonus stats of its rarity. The{' '}
+        <Link href="/wiki/items/rarity">Rarity System</Link> page shows which
+        ones each piece can get, and how big they are.
       </p>
-      <ConstantsTable
-        rows={[
-          { name: 'MIN_BONUS_PERCENT', value: `${(CRAFTING_CONSTANTS.MIN_BONUS_PERCENT * 100).toFixed(0)}%`, description: 'Minimum crit bonus as percent of base stat' },
-          { name: 'MAX_BONUS_PERCENT', value: `${(CRAFTING_CONSTANTS.MAX_BONUS_PERCENT * 100).toFixed(0)}%`, description: 'Maximum crit bonus as percent of base stat' },
-          { name: 'MIN_BONUS_MAGNITUDE', value: CRAFTING_CONSTANTS.MIN_BONUS_MAGNITUDE, description: 'Minimum guaranteed bonus value' },
-          { name: 'BASE_TURN_COST', value: CRAFTING_CONSTANTS.BASE_TURN_COST, description: 'Base turns per crafting action' },
-        ]}
-      />
     </WikiSection>
   );
 }

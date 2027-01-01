@@ -6,6 +6,7 @@ vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 
 import { findInvalidGameNumbers, ORIGINAL_GAME_NUMBERS, type GameNumberKey } from '@pocketrealm/shared';
 import { getGearDropTables } from './drops';
+import { ITEM_FLAVOR_TEXT } from './flavorText';
 import { IDS } from './ids';
 import { getAllItemTemplates } from './items';
 import { getAllMobTemplates } from './mobs';
@@ -24,6 +25,21 @@ const gearDrops = getGearDropTables().map((drop) => ({
 const readMigration = (name: string) => readFileSync(
   resolve(process.cwd(), 'prisma', 'migrations', name, 'migration.sql'),
   'utf8',
+);
+
+const unquote = (text: string) => text.replaceAll("''", "'");
+const itemKey = (item: { name: string; tier: number }) => `${item.name} (${item.tier})`;
+const itemsByKey = new Map(items.map((item) => [itemKey(item), item]));
+
+/** The old and new stats of items in a migration, and the level that they need if the migration changes that too. */
+const readItemStats = (sql: string) => (
+  [...sql.matchAll(/^ {2}\('(.+?)', (\d), '(\{.*?\})', '(\{.*?\})'(?:, (\d+))?\),?$/gm)]
+    .map(([, name, tier, oldStats, baseStats, requiredLevel]) => ({
+      key: itemKey({ name: unquote(name), tier: Number(tier) }),
+      oldStats: JSON.parse(oldStats),
+      baseStats: JSON.parse(baseStats),
+      requiredLevel: Number(requiredLevel),
+    }))
 );
 
 /** The new values of shared numbers in a migration. They have to be allowed and to replace the original values. */
@@ -75,19 +91,19 @@ describe('armor tiers', () => {
   });
 });
 
-// Existing databases get the values of the seed from this migration.
+// Existing databases get the values of the seed from these migrations.
 // If the seed changes again, a newer migration has to do that, and these tests should read the newer one.
 describe('better balance migration', () => {
   const sql = readMigration('20261231060000_better_balance');
-  const unquote = (text: string) => text.replaceAll("''", "'");
 
-  it('gives items the stats of the seed', () => {
-    const rows = [...sql.matchAll(/^ {2}\('(.+?)', (\d), '\{.*?\}', '(\{.*?\})'\),?$/gm)];
+  it('gives items the stats of the seed, or the ones that the next migration replaces', () => {
+    // The next migration also renames one of the two crowns that had the same name.
+    const rows = readItemStats(sql.replace("'Goblin King''s Crown', 5", "'Goblin Hoarder''s Crown', 5"));
+    const replaced = new Map(readItemStats(readMigration('20270101170000_new_item_values')).map((row) => [row.key, row.oldStats]));
 
     expect(rows).toHaveLength(104);
-    for (const [, name, tier, stats] of rows) {
-      const item = items.find((entry) => entry.name === unquote(name) && entry.tier === Number(tier));
-      expect(item?.baseStats, name).toEqual(JSON.parse(stats));
+    for (const { key, baseStats } of rows) {
+      expect(baseStats, key).toEqual(replaced.get(key) ?? itemsByKey.get(key)?.baseStats);
     }
   });
 
@@ -140,5 +156,38 @@ describe('stat rules migration', () => {
       'CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED': 0.5,
       'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': 0.03,
     });
+  });
+});
+
+describe('new item values migration', () => {
+  const sql = readMigration('20270101170000_new_item_values');
+
+  it('gives items the stats and the level of the seed', () => {
+    const rows = readItemStats(sql);
+
+    expect(rows).toHaveLength(92);
+    for (const { key, baseStats, requiredLevel } of rows) {
+      expect(itemsByKey.get(key), key).toMatchObject({ requiredLevel });
+      expect(itemsByKey.get(key)?.baseStats, key).toEqual(baseStats);
+    }
+  });
+
+  it('takes the weight class from every reward for a family of mobs', () => {
+    const list = sql.match(/SET "weight_class" = NULL\nWHERE "tier" = 5 AND "name" IN \((.+?)\);/s)![1];
+    const names = [...list.matchAll(/'((?:[^']|'')+)'/g)].map(([, name]) => unquote(name));
+
+    expect(names).toHaveLength(12);
+    for (const name of names) {
+      expect(itemsByKey.get(itemKey({ name, tier: 5 })), name).toMatchObject({ weightClass: null });
+    }
+  });
+
+  it('gives items the texts of the seed', () => {
+    const rows = [...sql.matchAll(/^ {2}\('((?:[^']|'')+)', '([A-Z](?:[^']|'')+)'\),?$/gm)];
+
+    expect(rows).toHaveLength(21);
+    for (const [, name, text] of rows) {
+      expect(ITEM_FLAVOR_TEXT[unquote(name)], name).toBe(unquote(text));
+    }
   });
 });

@@ -12,6 +12,7 @@ import {
   resourceImageSrc,
   itemImageSrc,
   monsterImageSrc,
+  heroGearSrc,
   screenBackgroundSrc,
 } from './assets';
 
@@ -102,9 +103,24 @@ describe('monsterImageSrc', () => {
   });
 });
 
+describe('heroGearSrc', () => {
+  it('has a picture of every item that the hero can be seen in', () => {
+    const unseen = ['ring', 'neck', 'charm', 'backpack'];
+    const names = getAllItemTemplates().filter(({ slot }) => slot && !unseen.includes(slot)).map(({ name }) => name);
+    const linen = ['head', 'chest', 'gloves', 'legs', 'boots'].map((slot) => `linen ${slot}`);
+    const pictures = [...names, ...linen, 'body'].map((name) => ({ name, src: heroGearSrc(name) }));
+    // Missing ones are drawn by scripts/hero-gear/build.ts.
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+});
+
 describe('screenBackgroundSrc', () => {
   it('returns arena background', () => {
     expect(screenBackgroundSrc('arena')).toBe('/assets/screens/screen_arena.webp');
+  });
+
+  it('has a picture of the arena for fights', () => {
+    expect(namesWithoutPicture([{ name: 'arena_fight', src: screenBackgroundSrc('arena_fight') ?? '' }])).toEqual([]);
   });
 
   it('returns forge background', () => {
@@ -113,6 +129,14 @@ describe('screenBackgroundSrc', () => {
 
   it('returns guild background', () => {
     expect(screenBackgroundSrc('guild')).toBe('/assets/screens/screen_guild.webp');
+  });
+
+  it('has a picture of every raid for both screens that show one, with and without its boss', () => {
+    const pictures = EXPEDITION_THEMES.flatMap(({ id, name }) => [false, true].flatMap((isBossRoom) =>
+      ['guild', 'raids'].map((screen) => (
+        { name, src: screenBackgroundSrc(screen, undefined, { theme: id, isBossRoom }) ?? 'none' }
+      ))));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
   });
 
   it('returns equipment background', () => {

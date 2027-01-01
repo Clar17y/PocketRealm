@@ -143,6 +143,15 @@ export function applyDefenceReduction(rawDamage: number, defence: number): numbe
   return Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, Math.floor(rawDamage * (1 - reduction)));
 }
 
+/** What an attack does on average to someone with this defence, if it hits and is not critical. */
+export function calculateExpectedDamage(
+  { damageMin, damageMax }: Pick<CombatantStats, 'damageMin' | 'damageMax'>,
+  damageMultiplier: number | undefined,
+  defence: number,
+): number {
+  return applyDefenceReduction(Math.floor(((damageMin + damageMax) / 2) * (damageMultiplier ?? 1)), defence);
+}
+
 /** What an attack that always hits still does to a player who dodges it. */
 export function calculateGlancingBlowDamage(damage: number, numbers: GameNumbers): number {
   return Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, Math.floor(damage * numbers['COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE']));
@@ -247,6 +256,7 @@ export function buildPlayerCombatStats(
     magicDefence: number;
     health: number;
     dodge: number;
+    luck: number;
     critChance?: number;
     critDamage?: number;
   },
@@ -288,7 +298,7 @@ export function buildPlayerCombatStats(
         + input.attributes.speed * numbers['CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED'],
     ),
     critChance: (equipmentStats.critChance ?? 0)
-      + input.attributes.luck * numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'],
+      + (input.attributes.luck + equipmentStats.luck) * numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'],
     critDamage: equipmentStats.critDamage ?? 0,
     doubleHitChance: input.attributes.speed * numbers['CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED'],
     damageType: input.attackStyle === 'magic' ? 'magic' : 'physical',
