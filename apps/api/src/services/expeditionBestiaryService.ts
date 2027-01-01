@@ -2,6 +2,8 @@ import { prisma } from '@pocketrealm/database';
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { BESTIARY_UNLOCK_CONSTANTS } from '@pocketrealm/shared';
 import type { ExpeditionTheme, ExpeditionThemeMob } from '@pocketrealm/shared';
+import { loadExpeditionTheme } from './expeditionHelpers';
+import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
 
 type MobRole = 'trash' | 'elite' | 'caster' | 'add' | 'mini_boss' | 'final_boss';
 
@@ -65,23 +67,29 @@ function getThemeMobRoster(theme: ExpeditionTheme): Array<{ mob: ExpeditionTheme
 }
 
 export async function getExpeditionBestiary(playerId: string): Promise<ExpeditionBestiaryResponse> {
-  const entries = await prisma.playerExpeditionBestiary.findMany({
-    where: { playerId },
-  });
+  const [player, entries, templates] = await Promise.all([
+    prisma.player.findUnique({ where: { id: playerId }, select: { seasonId: true } }),
+    prisma.playerExpeditionBestiary.findMany({ where: { playerId } }),
+    getCachedExpeditionMobTemplates(),
+  ]);
+  // Every season can have a template of its own for the same mob, so the kills of a mob add up by its name
+  const nameById = new Map(templates.map(({ id, name }) => [id, name]));
 
-  const killsByMob = new Map<string, number>();
+  const killsByName = new Map<string, number>();
   const attemptedThemes = new Set<string>();
   for (const e of entries) {
-    killsByMob.set(e.mobTemplateId, e.killCount);
+    const name = nameById.get(e.mobTemplateId);
+    if (name) killsByName.set(name, (killsByName.get(name) ?? 0) + e.killCount);
     attemptedThemes.add(e.theme);
   }
 
-  const themes: ExpeditionBestiaryTheme[] = EXPEDITION_THEMES.map(theme => {
+  const themes = await Promise.all(EXPEDITION_THEMES.map(async (definition): Promise<ExpeditionBestiaryTheme> => {
+    const theme = await loadExpeditionTheme(definition, player?.seasonId ?? null);
     const roster = getThemeMobRoster(theme);
     const attempted = attemptedThemes.has(theme.id);
 
     const mobs: ExpeditionBestiaryMob[] = roster.map(({ mob, role }) => {
-      const kills = killsByMob.get(mob.key) ?? 0;
+      const kills = killsByName.get(mob.name) ?? 0;
       return {
         mobTemplateId: mob.key,
         name: mob.name,
@@ -99,7 +107,7 @@ export async function getExpeditionBestiary(playerId: string): Promise<Expeditio
     });
 
     return { theme: theme.id, themeName: theme.name, attempted, mobs };
-  });
+  }));
 
   return { themes };
 }

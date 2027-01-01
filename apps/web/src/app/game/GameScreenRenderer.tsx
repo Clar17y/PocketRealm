@@ -8,6 +8,7 @@ import {
   DungeonScreenRenderer,
   ExploreScreenRenderer,
   HomeScreenRenderer,
+  RaidsScreenRenderer,
   RestScreenRenderer,
   VexScreenRenderer,
   WorldEventsScreenRenderer,
@@ -91,6 +92,8 @@ export function GameScreenRenderer({
       return <DungeonScreenRenderer gc={gc} />;
     case 'arena':
       return <ArenaScreenRenderer gc={gc} player={player} />;
+    case 'raids':
+      return <RaidsScreenRenderer gc={gc} player={player} setExpeditionContext={setExpeditionContext} />;
     case 'rest':
       return <RestScreenRenderer gc={gc} />;
     case 'settings':

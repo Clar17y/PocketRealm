@@ -20,6 +20,7 @@ export type Screen =
   | 'gathering'
   | 'rest'
   | 'arena'
+  | 'raids'
   | 'worldEvents'
   | 'vex'
   | 'achievements'

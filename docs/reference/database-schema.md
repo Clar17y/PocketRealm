@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1706 lines, 93 models, 118 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1811 lines, 98 models, 121 migration directories).
 
 To refresh these counts:
 
@@ -29,11 +29,13 @@ To refresh these counts:
 - **PvP:** PvpRating, PvpMatch, PvpCooldown, PvpScoutLog
 - **Boss:** BossEncounter, BossParticipant, PersistedMob, PlayerBossRotation
 - **World Events:** WorldEvent
+- **Road scenes:** RoadScene, PlayerRoadScene, PlayerZoneEffect (see [Road Scenes](road-scenes.md))
 - **Achievements:** PlayerAchievement
 - **Crowns & Leaderboards:** PlayerCrown
 - **Guilds:** Guild, GuildMember, GuildUpgrade, GuildProject, GuildProjectContribution, GuildContract, GuildLog, GuildJoinRequest
 - **Guild Expeditions:** GuildExpedition, GuildExpeditionMember, ExpeditionCooldown
 - **Endless Dungeon:** DungeonFloor, DungeonRun, DungeonRecord (see [Tables](endless-dungeon.md#tables))
+- **Raids for one player:** Companion, CompanionRaid
 - **Friends & Mail:** Friendship, PlayerBlock, FriendMail
 - **Notifications:** PushSubscription
 - **Diagnostics:** ApiLatencySnapshot

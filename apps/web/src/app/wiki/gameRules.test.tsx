@@ -27,6 +27,8 @@ const RULES_ON = {
   'CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED': 0.0125,
   'CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED': 0.5,
   'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': 0.03,
+  'EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN': 0.0002,
+  'EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN': 0.0005,
   'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5,
   'WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS': 1,
 };
@@ -70,6 +72,8 @@ describe('wiki text about rules that a number switches on', () => {
     [DamagePage, 'Each point of the Speed attribute adds 1.25% to the chance that your hit is followed by a second one'],
     [DamagePage, 'Each point of Speed also adds 0.5 to your initiative'],
     [ProbabilityPage, 'raises the chances of encounter sites, resource nodes and hidden caches by 3%, up to 60%.'],
+    [ProbabilityPage, 'Each turn of an exploration has a 0.02% chance to bring one, each turn of a journey 0.05%.'],
+    [ProbabilityPage, 'World EventRoad Scene100'],
   ])('%o leaves out a rule that is switched off', (Page, rule) => {
     expect(pageText(Page, RULES_ON)).toContain(rule);
     cleanup();

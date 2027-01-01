@@ -486,6 +486,7 @@ export async function handleDecayedSiteClearance(
  * modifiers, and convert them to ExpeditionMobState[] via buildEncounterRaidMob.
  */
 export async function loadRoomMobsAsRaidState(
+  playerId: string,
   roomMobs: EncounterMobSlot[],
   zoneId: string,
   mobFamilyId: string,
@@ -500,7 +501,7 @@ export async function loadRoomMobsAsRaidState(
       where: { id: { in: mobTemplateIds } },
       select: ENCOUNTER_MOB_SELECT,
     }),
-    getActiveEventsForZone(zoneId),
+    getActiveEventsForZone(zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   const mobTemplateById = new Map(mobTemplateRows.map(t => [t.id, toEncounterMobTemplate(t)]));

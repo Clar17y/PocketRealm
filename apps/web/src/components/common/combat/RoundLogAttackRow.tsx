@@ -107,9 +107,9 @@ export function RoundLogAttackRow({
       <div className="text-xs ml-2 text-[var(--rpg-text-secondary)]">
         <span className="text-[var(--rpg-text-primary)]">{attack.username}</span>
         {': '}
-        {attack.intendedActionLabel}
+        <span className="capitalize">{attack.intendedActionLabel}</span>
         {' \u2192 '}
-        {attack.fallbackActionLabel}
+        <span className="capitalize">{attack.fallbackActionLabel}</span>
         {' '}
         <span className="text-[var(--rpg-gold)]">(Exhausted: {exhaustedReasonLabel(attack.reason)})</span>
       </div>
@@ -122,7 +122,7 @@ export function RoundLogAttackRow({
       <div className={`text-xs ml-2 ${isMe ? 'mb-0.5 p-1 rounded bg-[var(--rpg-surface)]' : 'text-[var(--rpg-text-secondary)]'}`}>
         <span className={isMe ? 'text-[var(--rpg-gold)] font-bold' : 'text-[var(--rpg-text-primary)]'}>{attack.username}</span>
         {': '}
-        {attack.actionLabel}
+        <span className="capitalize">{attack.actionLabel}</span>
       </div>
     );
   }
@@ -175,7 +175,7 @@ export function RoundLogAttackRow({
           {isMe ? 'You' : attack.username}
         </span>
         {': '}
-        <span className={isMe ? 'text-[var(--rpg-gold)]' : ''}>{attack.actionLabel}</span>
+        <span className={isMe ? 'capitalize text-[var(--rpg-gold)]' : 'capitalize'}>{attack.actionLabel}</span>
         {attack.targetMobName && (
           <>
             {' \u2192 '}

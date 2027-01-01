@@ -41,6 +41,7 @@ import { trainingRouter } from './routes/training';
 import { questsRouter } from './routes/quests';
 import { expeditionRouter } from './routes/expedition';
 import { dungeonRouter } from './routes/dungeon';
+import { raidsRouter } from './routes/raids';
 import { shopRouter } from './routes/shop';
 import { vexRouter } from './routes/vex';
 import { friendsRouter } from './routes/friends';
@@ -50,6 +51,7 @@ import { supportRouter } from './routes/support';
 import { discordRouter } from './routes/discord';
 import { gameRouter } from './routes/game';
 import { gameNumbersRouter } from './routes/gameNumbers';
+import { roadScenesRouter } from './routes/roadScenes';
 
 interface CorsOriginCheckerOptions {
   isProduction?: boolean;
@@ -144,6 +146,7 @@ export function createApp({ isAllowedCorsOrigin }: CreateAppOptions): express.Ex
   app.use('/api/v1/turns', turnsRouter);
   app.use('/api/v1/player', playerRouter);
   app.use('/api/v1/exploration', explorationRouter);
+  app.use('/api/v1/road-scenes', roadScenesRouter);
   app.use('/api/v1/zones', zonesRouter);
   app.use('/api/v1/combat', combatRouter);
   app.use('/api/v1/inventory', inventoryRouter);
@@ -169,6 +172,7 @@ export function createApp({ isAllowedCorsOrigin }: CreateAppOptions): express.Ex
   app.use('/api/v1/quests', questsRouter);
   app.use('/api/v1/expedition', expeditionRouter);
   app.use('/api/v1/dungeon', dungeonRouter);
+  app.use('/api/v1/raids', raidsRouter);
   app.use('/api/v1/shop', shopRouter);
   app.use('/api/v1/vex', vexRouter);
   app.use('/api/v1/friends', friendsRouter);

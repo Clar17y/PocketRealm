@@ -131,6 +131,14 @@ describe('screenBackgroundSrc', () => {
     expect(screenBackgroundSrc('guild')).toBe('/assets/screens/screen_guild.webp');
   });
 
+  it('has a picture of every raid for both screens that show one, with and without its boss', () => {
+    const pictures = EXPEDITION_THEMES.flatMap(({ id, name }) => [false, true].flatMap((isBossRoom) =>
+      ['guild', 'raids'].map((screen) => (
+        { name, src: screenBackgroundSrc(screen, undefined, { theme: id, isBossRoom }) ?? 'none' }
+      ))));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+
   it('returns equipment background', () => {
     expect(screenBackgroundSrc('equipment')).toBe('/assets/screens/screen_equipment.webp');
   });

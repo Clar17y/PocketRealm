@@ -39,7 +39,7 @@ function eventTypeColor(type: string): string {
 }
 
 function EventCard({ event }: { event: WorldEventResponse }) {
-  const isWorld = event.scope === 'world';
+  const badge = event.personal ? 'ONLY YOU' : event.scope === 'world' ? 'GLOBAL' : null;
   return (
     <PixelCard className="p-3">
       <div className="flex items-center justify-between mb-1">
@@ -47,12 +47,12 @@ function EventCard({ event }: { event: WorldEventResponse }) {
           {event.title}
         </span>
         <div className="flex items-center gap-2">
-          {isWorld && (
+          {badge && (
             <span
               className="text-[10px] px-1.5 py-0.5 rounded font-semibold"
               style={{ background: 'rgba(147, 130, 255, 0.2)', color: 'var(--rpg-blue-light)' }}
             >
-              GLOBAL
+              {badge}
             </span>
           )}
           <span className="text-xs" style={{ color: eventTypeColor(event.type) }}>

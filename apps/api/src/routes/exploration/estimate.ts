@@ -54,7 +54,7 @@ estimateRouter.get('/estimate', asyncHandler(async (req, res) => {
 
     let spawnRateMultiplier = 1;
     if (query.zoneId) {
-      const zoneMods = await getActiveZoneModifiers(query.zoneId);
+      const zoneMods = await getActiveZoneModifiers(query.zoneId, playerId);
       spawnRateMultiplier = zoneMods.mobSpawnRateMultiplier;
     }
 

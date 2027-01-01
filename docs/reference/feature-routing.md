@@ -18,7 +18,9 @@
 | **PvP Arena** | `pvp-arena-design`, `pvp-arena-implementation`, `pvp-rework-design`, `pvp-rework-plan`, `combat-pvp-fixes` | `routes/pvp.ts`, `services/pvpService.ts`, `services/eloService.ts` |
 | **Boss Encounters** | `boss-encounters-design`, `boss-encounters-plan`, `world-boss-improvements`, `boss-rewards-system` | `routes/boss.ts`, `services/bossEncounterService.ts`, `services/bossLootService.ts` |
 | **World Events** | `world-events-design`, `world-events-improvements` | `routes/worldEvents.ts`, `services/worldEventService.ts`, `services/eventSchedulerService.ts` |
+| **Road Scenes** | [`road-scenes.md`](road-scenes.md) | `routes/roadScenes.ts`, `services/roadSceneService.ts`, `utils/roadSceneSchema.ts`, `game-engine/src/exploration/roadScenes.ts` |
 | **Guilds** | `guild-system-design`, `guild-system-plan`, `guild-phase3-plan`, `guild-join-requests`, `guild-tax-transparency` | `routes/guild.ts`, `services/guild*.ts` (8 service files) |
+| **Raids for one player** | none, see "Raids for One Player" in `business-rules.md` | `routes/raids.ts`, `services/companionRaidService.ts`, `services/raidFight.ts`, `web/src/components/raids/`, `components/screens/RaidsScreen.tsx` |
 | **Achievements** | `achievements-design`, `achievements-implementation`, `achievement-ux-design` | `routes/achievements.ts`, `services/achievementService.ts`, `shared/constants/achievementDefinitions.ts` |
 | **Leaderboard** | `leaderboard-system-design`, `leaderboard-implementation-plan` | `routes/leaderboard.ts`, `services/leaderboardService.ts` |
 | **Skills & XP** | `new-skills-foraging-alchemy-woodcutting`, `skills-efficiency-balance-design`, `magic-defence-design` | `services/xpService.ts`, `services/skillPointService.ts`, `game-engine/src/skills/` |

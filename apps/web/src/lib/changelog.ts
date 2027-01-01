@@ -7,11 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.86',
+    version: '0.87',
     date: '2027-01-01',
     title: 'The Endless Dungeon',
     summary:
       'A dungeon without a last floor has opened in the Combat menu. Its monsters match your level and get stronger with every floor. After each floor you take one of three bonuses and go deeper, or leave with your loot. A defeat costs half of it. Let your template fight for 50% more loot, or play round by round: you see what the monsters have announced and the next move of your template, and can replace it with one of your own. Everybody meets the same monsters for a week, and a ranking shows who got deepest. A new dungeon opens every Monday.',
+  },
+  {
+    version: '0.86',
+    date: '2027-01-01',
+    title: 'Raids for One Player',
+    summary:
+      'The four raids no longer need a guild. From level 15 on, the new Raids tab lets you hire up to four companions for gold and fight the rooms with them, one round at a time or a whole room at once. You choose whom the party attacks and who gets the heals, and you fight with your own combat template. A lost room can be tried again, until the third loss ends the raid. Each of the four opens once a week. All four together pay about as many tokens as one guild expedition, for the same three equipment sets. The raid bestiary now counts your kills and shows the current strength of every monster.',
   },
   {
     version: '0.85',

@@ -20,6 +20,9 @@ const { vexScreenSpy } = vi.hoisted(() => ({
 const { dungeonSpy } = vi.hoisted(() => ({
   dungeonSpy: vi.fn(),
 }));
+const { raidsScreenSpy } = vi.hoisted(() => ({
+  raidsScreenSpy: vi.fn(),
+}));
 
 vi.mock('@/components/screens/Dashboard', () => ({
   Dashboard: (props: unknown) => {
@@ -56,6 +59,13 @@ vi.mock('@/components/screens/Dungeon', () => ({
   },
 }));
 
+vi.mock('@/components/screens/RaidsScreen', () => ({
+  RaidsScreen: (props: unknown) => {
+    raidsScreenSpy(props);
+    return null;
+  },
+}));
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-04-01T00:00:00.000Z'));
@@ -68,6 +78,7 @@ afterEach(() => {
   guildScreenSpy.mockReset();
   vexScreenSpy.mockReset();
   dungeonSpy.mockReset();
+  raidsScreenSpy.mockReset();
 });
 
 function createBaseGc() {
@@ -267,7 +278,7 @@ function createBaseGc() {
 }
 
 function renderGameScreen(
-  player: { isPremium?: boolean; premiumExpiresAt?: string | null } | null,
+  player: { id?: string; isPremium?: boolean; premiumExpiresAt?: string | null } | null,
   gcOverrides: Partial<ReturnType<typeof createBaseGc>> = {},
   propOverrides: Partial<React.ComponentProps<typeof GameScreenRenderer>> = {},
 ) {
@@ -378,6 +389,23 @@ describe('GameScreenRenderer', () => {
 
     expect(guildScreenSpy).toHaveBeenCalledWith(expect.objectContaining({
       onGuildMembershipChange,
+    }));
+  });
+
+  it('routes the raids screen and lets it choose the background', () => {
+    const setExpeditionContext = vi.fn();
+    const setTurns = vi.fn();
+
+    renderGameScreen({ id: 'player-1' }, { activeScreen: 'raids', setTurns }, { setExpeditionContext });
+
+    expect(raidsScreenSpy).toHaveBeenCalledWith(expect.objectContaining({
+      playerId: 'player-1',
+      characterLevel: 5,
+      gold: 500,
+      turns: 1200,
+      isRecovering: false,
+      onTurnsChange: setTurns,
+      onSceneChange: setExpeditionContext,
     }));
   });
 

@@ -57,6 +57,7 @@ import { useConnectionStatus } from '@/hooks/useConnectionStatus';
 import { SCREEN_POLL_NEEDS, useGamePolling } from './hooks/useGamePolling';
 import { useInventoryActions } from './hooks/useInventoryActions';
 import { useLootActions } from './hooks/useLootActions';
+import { useRoadScene } from './hooks/useRoadScene';
 import { useExplorationActions } from './hooks/useExplorationActions';
 import { useSocialCounts } from './hooks/useSocialCounts';
 import { useTutorialProgression } from './hooks/useTutorialProgression';
@@ -83,7 +84,7 @@ const bottomTabDefaults: Record<BottomNavTarget, Screen> = {
 
 const isBottomNavTarget = (screen: string): screen is BottomNavTarget => screen in bottomTabDefaults;
 
-export function useGameController({ isAuthenticated }: { isAuthenticated: boolean }) {
+export function useGameController({ isAuthenticated, playerId }: { isAuthenticated: boolean; playerId?: string }) {
   const [activeScreen, setActiveScreen] = useState<Screen>('home');
   const [turns, setTurns] = useState(0);
   const [gold, setGold] = useState(0);
@@ -530,7 +531,7 @@ export function useGameController({ isAuthenticated }: { isAuthenticated: boolea
     if (['home', 'achievements', 'quests', 'leaderboard', 'admin'].includes(activeScreen)) return 'home';
     if (['zones', 'explore', 'gathering', 'crafting', 'forge', 'worldEvents', 'vex', 'casino', 'training'].includes(activeScreen)) return 'explore';
     if (['inventory', 'equipment', 'skills'].includes(activeScreen)) return 'inventory';
-    if (['combat', 'dungeon', 'arena', 'templates', 'talentTree', 'bestiary'].includes(activeScreen)) return 'combat';
+    if (['combat', 'dungeon', 'raids', 'arena', 'templates', 'talentTree', 'bestiary'].includes(activeScreen)) return 'combat';
     if (['guild', 'friends', 'mail'].includes(activeScreen)) return 'social';
     return 'home';
   };
@@ -566,6 +567,13 @@ export function useGameController({ isAuthenticated }: { isAuthenticated: boolea
     activatePendingLootRef, pendingLootQueueRef,
   });
 
+  const { meetRoadScene, ...roadScene } = useRoadScene({
+    playerId, runAction, pushLog, setTurns, setActionError, stateSetters,
+    updateQuestProgress, refreshPendingEncounters, reloadZones,
+    activatePendingLoot: loot.activatePendingLoot,
+    loadAll,
+  });
+
   const explorationActions = useExplorationActions({
     hpStateRef, currentZone, runAction, pushLog,
     setTurns, setActionError, setPlaybackActive, stateSetters,
@@ -579,6 +587,7 @@ export function useGameController({ isAuthenticated }: { isAuthenticated: boolea
     updateQuestProgress,
     reloadZones,
     refreshCraftingRecipes,
+    meetRoadScene,
   });
 
   const travelActions = useTravelActions({
@@ -592,6 +601,7 @@ export function useGameController({ isAuthenticated }: { isAuthenticated: boolea
     pendingLootQueueRef,
     activateNextQueuedLoot: loot.activateNextQueuedLoot,
     logDurabilityWarnings: explorationActions.logDurabilityWarnings,
+    meetRoadScene,
   });
 
   const inventoryActions = useInventoryActions({
@@ -875,6 +885,8 @@ export function useGameController({ isAuthenticated }: { isAuthenticated: boolea
     handleClaimLoot: loot.handleClaimLoot,
     handleDismissLoot: loot.handleDismissLoot,
     handleReopenLoot: loot.handleReopenLoot,
+
+    ...roadScene,
 
     // State update helpers
     stateSetters,

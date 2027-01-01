@@ -6,6 +6,7 @@ import type {
   ExpeditionRoundLog,
   MobTelegraphEntry,
   QuestProgressUpdate,
+  RoadSceneData,
   StateUpdates,
 } from '@pocketrealm/shared';
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
@@ -94,6 +95,7 @@ export async function travelToZone(zoneId: string) {
     newDiscoveries: Array<{ id: string; name: string }>;
     tax: TaxInfo | null;
     pendingLootSessionId?: string;
+    roadScene?: RoadSceneData;
     stateUpdates?: StateUpdates;
   }>('/api/v1/zones/travel', {
     method: 'POST',
@@ -174,6 +176,7 @@ export async function startExploration(
     pendingLootSessionIds?: string[];
     tax: TaxInfo | null;
     questProgress?: QuestProgressUpdate[];
+    roadScene?: RoadSceneData;
     stateUpdates?: StateUpdates;
   }>('/api/v1/exploration/start', {
     method: 'POST',

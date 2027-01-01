@@ -147,6 +147,12 @@ GET    /events/zone/:zoneId
 GET    /events/:id
 ```
 
+### Road Scenes (`/road-scenes`)
+```
+GET    /road-scenes/current
+POST   /road-scenes/choose
+```
+
 ### Achievements (`/achievements`)
 ```
 GET    /achievements
@@ -277,6 +283,14 @@ POST   /dungeon/round                    # The template's next move, or one of t
 POST   /dungeon/fight                    # The template plays the floor, or the rest of it
 POST   /dungeon/bonus
 POST   /dungeon/leave
+```
+
+### Raids (`/raids`): one player with hired companions
+```
+GET    /raids
+POST   /raids
+POST   /raids/fight
+POST   /raids/abandon
 ```
 
 ### Shop (`/shop`)

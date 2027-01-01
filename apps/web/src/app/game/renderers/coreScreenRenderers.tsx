@@ -9,6 +9,7 @@ import { Dungeon } from '@/components/screens/Dungeon';
 import { Exploration } from '@/components/screens/Exploration';
 import { ZoneMap } from '@/components/screens/ZoneMap';
 import { Bestiary } from '@/components/screens/Bestiary';
+import { RaidsScreen } from '@/components/screens/RaidsScreen';
 import { Rest } from '@/components/screens/Rest';
 import { VexScreen } from '@/components/screens/VexScreen';
 import { WorldEvents } from '@/components/screens/WorldEvents';
@@ -23,7 +24,7 @@ import type { Screen } from '../gameController.types';
 import { CombatScreen } from '../screens/CombatScreen';
 import { ArenaScreen } from '../screens/ArenaScreen';
 import { SKILL_META } from '../pageConstants';
-import type { GameControllerState, GameScreenPlayer } from './gameScreenRenderer.types';
+import type { GameControllerState, GameScreenPlayer, GameScreenRendererProps } from './gameScreenRenderer.types';
 
 interface SharedCoreRendererProps {
   gc: GameControllerState;
@@ -388,6 +389,24 @@ export function ArenaScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       onNotificationsChanged={() => void gc.loadPvpNotificationCount()}
       onNavigate={(screen) => gc.setActiveScreen(screen as Screen)}
       combatSpeedMs={gc.combatLogSpeedMs}
+    />
+  );
+}
+
+export function RaidsScreenRenderer({ gc, player, setExpeditionContext }: SharedCoreRendererProps & {
+  setExpeditionContext: GameScreenRendererProps['setExpeditionContext'];
+}) {
+  return (
+    <RaidsScreen
+      playerId={player?.id ?? null}
+      characterLevel={gc.characterProgression.characterLevel}
+      gold={gc.gold}
+      turns={gc.turns}
+      isRecovering={gc.hpState.isRecovering}
+      onTurnsChange={gc.setTurns}
+      onStateUpdates={(updates) => void gc.handleStateUpdates(updates)}
+      onItemPurchased={() => void gc.refreshInventory()}
+      onSceneChange={setExpeditionContext}
     />
   );
 }

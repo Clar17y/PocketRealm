@@ -183,6 +183,7 @@ export async function autoResolveEncounterRoom(
 
   // Load mob templates, apply zone modifiers, build ExpeditionMobState[]
   const { mobs: expeditionMobs, mobXpByEncounterMobId } = await loadRoomMobsAsRaidState(
+    playerId,
     roomMobs,
     site.zoneId,
     site.mobFamilyId,

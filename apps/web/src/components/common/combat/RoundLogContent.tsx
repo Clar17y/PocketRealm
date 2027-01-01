@@ -90,7 +90,7 @@ export function RoundLogContent({ log, playerId }: RoundLogContentProps) {
           <p className="text-xs text-[var(--rpg-text-secondary)] font-bold mb-0.5">Defences</p>
           {log.phases.defences.map((d, j) => (
             <div key={j} className="text-xs ml-2 text-[var(--rpg-blue-light)]">
-              {d.username}: {d.actionLabel}
+              {d.username}: <span className="capitalize">{d.actionLabel}</span>
             </div>
           ))}
         </div>
@@ -102,7 +102,7 @@ export function RoundLogContent({ log, playerId }: RoundLogContentProps) {
           <p className="text-xs text-[var(--rpg-text-secondary)] font-bold mb-0.5">Healing</p>
           {log.phases.healing.map((h, j) => (
             <div key={j} className="text-xs ml-2 text-[var(--rpg-green-light)]">
-              {h.username}: {h.actionLabel} → {h.targetUsername} +{h.amountHealed} HP
+              {h.username}: <span className="capitalize">{h.actionLabel}</span> → {h.targetUsername} +{h.amountHealed} HP
             </div>
           ))}
         </div>

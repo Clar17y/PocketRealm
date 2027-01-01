@@ -31,6 +31,7 @@ export * from './exploration/roomGenerator';
 export * from './exploration/encounterRolePromotion';
 export * from './exploration/zoneExitScaling';
 export * from './exploration/encounterRaidMob';
+export * from './exploration/roadScenes';
 
 // HP
 export * from './hp/hpCalculator';

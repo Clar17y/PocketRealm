@@ -122,6 +122,19 @@ export default function ProbabilityPage() {
         <sup><Var>travelTurns</Var></sup>
       </FormulaBlock>
 
+      <GameRule name="EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN">
+        <h2>Road Scenes</h2>
+        <p>
+          At the end of an exploration or a journey you can come upon a road
+          scene that asks you for a decision. Each turn of an exploration has a{' '}
+          <strong><GameNumber name="EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN" percent /></strong>{' '}
+          chance to bring one, each turn of a journey{' '}
+          <strong><GameNumber name="EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN" percent /></strong>.
+          Every option shows its price and its odds before you choose. A scene
+          waits until you decide, and its lasting effects apply only to you.
+        </p>
+      </GameRule>
+
       <h2>Probability Table</h2>
       <p>
         Cumulative chance of at least one discovery for each event type across

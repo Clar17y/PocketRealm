@@ -18,13 +18,13 @@ worldEventsRouter.use(authenticate);
 
 /**
  * GET /api/v1/events
- * List all active world events after activity-triggered catch-up.
+ * List all active world events after activity-triggered catch-up, and the effects that only this player has.
  */
-worldEventsRouter.get('/', asyncHandler(async (_req, res) => {
+worldEventsRouter.get('/', asyncHandler(async (req, res) => {
   await checkAndSpawnEvents(getIo()).catch((err) => {
     logger.warn({ err }, 'World events list catch-up failed');
   });
-  const events = await getAllActiveEvents();
+  const events = await getAllActiveEvents(req.player!.playerId);
   res.json({ events });
 }));
 
@@ -32,11 +32,11 @@ const zoneIdSchema = z.object({ zoneId: z.guid() });
 
 /**
  * GET /api/v1/events/zone/:zoneId
- * Active events for a specific zone (must be registered before /:id).
+ * Active events for a specific zone, with those of this player (must be registered before /:id).
  */
 worldEventsRouter.get('/zone/:zoneId', asyncHandler(async (req, res) => {
   const { zoneId } = zoneIdSchema.parse(req.params);
-  const events = await getActiveEventsForZone(zoneId);
+  const events = await getActiveEventsForZone(zoneId, req.player!.playerId);
   res.json({ events });
 }));
 

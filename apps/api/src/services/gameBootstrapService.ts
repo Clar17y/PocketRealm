@@ -323,7 +323,7 @@ export async function getGameBootstrap(playerId: string) {
 
   const zones = getBootstrapZonesPayload(zonesResponse);
   const zoneEvents = zones.currentZoneId
-    ? { events: await getActiveEventsForZone(zones.currentZoneId) }
+    ? { events: await getActiveEventsForZone(zones.currentZoneId, playerId) }
     : { events: [] };
 
   return {
