@@ -464,6 +464,78 @@ describe('runTemplateCombat', () => {
     });
   });
 
+  describe('announced attacks', () => {
+    const counterWhatIsAnnounced: CombatTemplateSlotData = {
+      id: 'reaction-0',
+      sortOrder: 0,
+      actionId: 'counter',
+      condition: { type: 'physical_announced', threshold: 0 },
+      isReaction: true,
+    };
+
+    function fightWolf(template: CombatTemplateSlotData[]) {
+      mockCombatRandom();
+      const unlimited = { stamina: 10_000, maxStamina: 10_000, mana: 10_000, maxMana: 10_000 };
+      const { log } = runTemplateCombat(
+        makeCombatant('Player', { ...unlimited, template, stats: makeStats({ hp: 9000, maxHp: 9000, accuracy: 100 }) }),
+        makeCombatant('Wolf', {
+          ...unlimited,
+          stats: makeStats({ hp: 9000, maxHp: 9000, accuracy: 100 }),
+          template: [
+            ...templateOf('light_attack', 'light_attack'),
+            { id: 'slot-2', sortOrder: 2, actionId: 'heavy_attack', isTelegraphed: true },
+          ],
+        }),
+      );
+      return (round: number, actor: 'combatantA' | 'combatantB' = 'combatantB') =>
+        log.filter((entry) => entry.round === round && entry.actor === actor && entry.action !== 'regen');
+    }
+
+    it('names the attack at the beginning of its round', () => {
+      const entriesOf = fightWolf(templateOf('light_attack'));
+
+      expect(entriesOf(2)).toEqual([expect.objectContaining({ action: 'attack', actionName: 'Light Attack' })]);
+      expect(entriesOf(3)).toEqual([
+        expect.objectContaining({
+          action: 'announce',
+          actionName: 'Heavy Attack',
+          announcement: { damageType: 'physical', expectedDamage: 20 },
+          message: 'Wolf is preparing Heavy Attack!',
+        }),
+        expect.objectContaining({ action: 'attack', actionName: 'Heavy Attack', damage: 20 }),
+      ]);
+    });
+
+    it('lets a template react, which also costs the monster its next move', () => {
+      const entriesOf = fightWolf([counterWhatIsAnnounced, ...templateOf('light_attack')]);
+
+      expect(entriesOf(3, 'combatantA')).toEqual([expect.objectContaining({ actionName: 'Counter' })]);
+      expect(entriesOf(3)[1]).toMatchObject({ interactionResult: 'B blocked' });
+      expect(entriesOf(4)).toEqual([expect.objectContaining({
+        action: 'defend',
+        actionName: 'Staggered',
+        forcedActionReason: 'staggered',
+        message: 'Wolf is staggered and loses a move!',
+      })]);
+      // It doesn't even defend itself.
+      expect(entriesOf(4, 'combatantA')).toEqual([expect.objectContaining({ damage: 6 })]);
+      expect(entriesOf(5)).toEqual([expect.objectContaining({ damage: 6 })]);
+    });
+
+    it('costs nothing to run into Counter with an attack that was not announced', () => {
+      const entriesOf = fightWolf(templateOf('counter'));
+
+      expect(entriesOf(1)).toEqual([expect.objectContaining({ interactionResult: 'B blocked' })]);
+      expect(entriesOf(2)).toEqual([expect.objectContaining({ interactionResult: 'B blocked' })]);
+    });
+
+    it('announces nothing that a pinned monster can not do', () => {
+      const entriesOf = fightWolf(templateOf('light_attack', 'crippling_shot'));
+
+      expect(entriesOf(3)).toEqual([expect.objectContaining({ forcedActionReason: 'pinned' })]);
+    });
+  });
+
   describe('combat outcomes', () => {
     it('Combat ends on death (victory outcome)', () => {
       mockCombatRandom();

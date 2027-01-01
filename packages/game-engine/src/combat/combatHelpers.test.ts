@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ActionDefinition } from '@pocketrealm/shared';
+import type { ActionDefinition, CombatPotion } from '@pocketrealm/shared';
 import type { ThreatEntry } from './threatSystem';
 import type {
   CombatParticipantInput,
@@ -107,7 +107,6 @@ describe('resolveParticipantActions', () => {
     expect(pState[0].intendedActionId).toBe('heavy_attack');
     expect(pState[0].intendedActionDef).toBe(attackDef);
     expect(pState[0].exhaustedReason).toBeNull();
-    expect(pState[0].alternateActionDef).toBeNull();
   });
 
   it('records exhaustion info when resolveAction says the action was exhausted', () => {
@@ -135,23 +134,30 @@ describe('resolveParticipantActions', () => {
     expect(pState[0].exhaustedReason).toBe('not_enough_stamina');
   });
 
-  it('stores alternateAction when present', () => {
-    const thenDef = makeActionDef({ id: 'heal_self', category: 'supportive' });
-    const elseDef = makeActionDef({ id: 'normal_attack' });
-    mockedResolveAction.mockReturnValue({
-      action: thenDef,
-      wasExhausted: false,
-      intendedActionId: 'heal_self',
-      intendedAction: thenDef,
-      alternateAction: elseDef,
+  describe('when a potion has an alternate action', () => {
+    const potionDef = makeActionDef({ id: 'use_hp_potion', actionType: 'use_potion', category: 'supportive', potionType: 'hp' });
+    const attackDef = makeActionDef({ id: 'normal_attack' });
+    const potion: CombatPotion = { templateId: 't1', name: 'Potion', potionType: 'hp', healAmount: 40 };
+    const sickness = { name: 'Potion Sickness', stat: 'potionSickness', modifier: 0, roundsRemaining: 2 };
+
+    it.each([
+      { name: 'drinks the potion', input: { availablePotions: [potion] }, expected: { actionId: 'use_hp_potion', aim: undefined } },
+      { name: 'takes the alternate action without a potion', input: {}, expected: { actionId: 'normal_attack', aim: 'strongest' } },
+      {
+        name: 'takes the alternate action while still sick from the last one',
+        input: { availablePotions: [potion], activeEffects: [sickness] },
+        expected: { actionId: 'normal_attack', aim: 'strongest' },
+      },
+    ])('$name', ({ input, expected }) => {
+      mockedResolveAction.mockReturnValue({
+        action: potionDef, wasExhausted: false, alternateAction: attackDef, alternateAim: 'strongest',
+      });
+      const pState = [makeState()];
+
+      resolveParticipantActions([makeParticipant(input)], pState);
+
+      expect(pState[0]).toMatchObject({ ...expected, wasExhausted: false });
     });
-
-    const participants = [makeParticipant()];
-    const pState = [makeState()];
-
-    resolveParticipantActions(participants, pState);
-
-    expect(pState[0].alternateActionDef).toBe(elseDef);
   });
 
   it('handles multiple participants, only calls resolveAction for alive ones', () => {
@@ -183,53 +189,25 @@ describe('resolveParticipantActions', () => {
     expect(pState[2].actionId).toBe('light_attack');
   });
 
-  it('normalises template slots that lack id field', () => {
+  it('passes on the template and what each participant sees of the enemies', () => {
     const atkDef = makeActionDef({ id: 'normal_attack' });
     mockedResolveAction.mockReturnValue({
       action: atkDef,
       wasExhausted: false,
+      aim: 'announcing',
     });
 
-    // Template without `id` field — uses the alternate shape
-    const participants = [makeParticipant({
-      template: [{ actionId: 'normal_attack', sortOrder: 0 }],
-    })];
-    const pState = [makeState({ hp: 50 })];
+    const template = [{ actionId: 'normal_attack', sortOrder: 0 }];
+    const participants = [makeParticipant({ playerId: 'p1' }), makeParticipant({ playerId: 'p2', template })];
+    const pState = [makeState({ playerId: 'p1', hp: 0 }), makeState({ playerId: 'p2' })];
+    const views = [{ enemies: [], announcements: [] }, { enemies: [], announcements: [], targetId: 'mob-1' }];
 
-    resolveParticipantActions(participants, pState);
+    resolveParticipantActions(participants, pState, views);
 
     expect(mockedResolveAction).toHaveBeenCalledOnce();
-    // The first arg to resolveAction should be the normalized slots
-    const slotsArg = mockedResolveAction.mock.calls[0][0];
-    expect(slotsArg).toHaveLength(1);
-    expect(slotsArg[0]).toMatchObject({
-      id: 'slot-0',
-      sortOrder: 0,
-      actionId: 'normal_attack',
-    });
-  });
-
-  it('passes through CombatTemplateSlotData that already has id field', () => {
-    const atkDef = makeActionDef({ id: 'normal_attack' });
-    mockedResolveAction.mockReturnValue({
-      action: atkDef,
-      wasExhausted: false,
-    });
-
-    const slot = {
-      id: 'existing-slot',
-      sortOrder: 1,
-      actionId: 'normal_attack',
-      condition: undefined,
-      thenActionId: undefined,
-    };
-    const participants = [makeParticipant({ template: [slot] })];
-    const pState = [makeState({ hp: 50 })];
-
-    resolveParticipantActions(participants, pState);
-
-    const slotsArg = mockedResolveAction.mock.calls[0][0];
-    expect(slotsArg[0]).toBe(slot); // same reference, not re-constructed
+    expect(mockedResolveAction.mock.calls[0][0]).toBe(template);
+    expect(mockedResolveAction.mock.calls[0][11]).toBe(views[1]);
+    expect(pState[1].aim).toBe('announcing');
   });
 
   it('uses intendedActionId from resolveAction result, falls back to action.id', () => {

@@ -98,6 +98,28 @@ describe('RoundLogContent', () => {
     expect(screen.getByText(/Hero:/).textContent).toBe('Hero: GLANCED -4 HP');
   });
 
+  it('says that a staggered monster loses its move instead of naming a move', () => {
+    const { container } = render(
+      <RoundLogContent
+        playerId="self"
+        log={makeRoundLog({
+          mobActions: [{
+            mobId: 'mob-1',
+            mobName: 'Goblin',
+            actionId: 'staggered',
+            actionLabel: 'Staggered',
+            targetMode: 'single_target',
+            wasTelegraphed: false,
+            targets: [],
+          }],
+        })}
+      />,
+    );
+
+    expect(container.textContent).toContain('Goblinis staggered and loses a move');
+    expect(container.textContent).not.toContain('uses');
+  });
+
   it('does not parse player effect tick names as promoted mob roles', () => {
     const { container } = render(
       <RoundLogContent

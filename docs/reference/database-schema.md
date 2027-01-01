@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1967 lines, 90 models, 117 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1709 lines, 92 models, 118 migration directories).
 
 To refresh these counts:
 
@@ -20,7 +20,7 @@ To refresh these counts:
 - **Equipment:** PlayerEquipment (11 slots)
 - **Zones:** Zone, ZoneConnection, PlayerZoneDiscovery, PlayerZoneExploration
 - **Combat:** MobTemplate, MobFamily, MobFamilyMember, ZoneMobFamily, DropTable
-- **Combat Templates:** CombatTemplate, CombatTemplateSlot
+- **Combat Templates:** CombatTemplate, CombatTemplateSlot, CombatTemplateSlotAim, CombatTemplateReaction. The last two have tables and enums of their own, because the Rattle and Blood servers refuse to start when a table or enum that they know has changed
 - **Bestiary:** PlayerBestiary, PlayerBestiaryPrefix, PlayerExpeditionBestiary
 - **Gathering:** ResourceNode, PlayerResourceNode
 - **Crafting:** CraftingRecipe, PlayerRecipe, ChestDropTable

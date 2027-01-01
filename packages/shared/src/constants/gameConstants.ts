@@ -637,6 +637,8 @@ export const COMBAT_ACTION_CONSTANTS = {
   POTION_SICKNESS_ROUNDS: 4,
   /** Pinned immunity duration after a pin expires */
   PINNED_IMMUNITY_ROUNDS: 2,
+  /** How many reactions a combat template can have */
+  MAX_REACTIONS: 5,
 
   // Melee talent actions
   POWER_STRIKE_STAMINA: 15,
@@ -1002,10 +1004,10 @@ export const ENCOUNTER_SITE_ROLE_CONSTANTS = {
     },
   },
   ROLE_ACTION_MULTIPLIERS: {
+    /** Two light attacks, then a strong one that is announced. On average they do as much damage as three normal attacks. */
     trash: {
-      specialDamage: 1,
-      spikeDamage: 1,
-      debuffModifier: 1,
+      lightDamage: 0.7,
+      spikeDamage: 1.6,
     },
     elite: {
       specialDamage: 1.25,

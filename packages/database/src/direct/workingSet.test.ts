@@ -26,11 +26,15 @@ const plan: MemoryPlan = {
     item: { ownerId: ann },
     combatTemplate: { playerId: ann },
     combatTemplateSlot: { template: { playerId: ann } },
+    combatTemplateSlotAim: { slot: { template: { playerId: ann } } },
+    combatTemplateReaction: { template: { playerId: ann } },
     playerQuest: { playerId: ann, status: 'active' },
     guildMember: { playerId: ann },
   },
   shared: { guild: { members: { some: { playerId: ann } } } },
-  closed: { playerEquipment: 'item', combatTemplateSlot: 'template' },
+  closed: {
+    playerEquipment: 'item', combatTemplateSlot: 'template', combatTemplateSlotAim: 'slot', combatTemplateReaction: 'template',
+  },
   guarded: { item: { ownerId: ann, inStash: false, equipment: { none: {} } } },
   copies: { version: async () => 1, tables: ['itemTemplate'] },
 };
@@ -83,6 +87,10 @@ async function createWorld(db: Database): Promise<void> {
       data: [1, 0].map((sortOrder) => ({ id: id(`${name}-${sortOrder}`), templateId: id(name), sortOrder, actionId: 'slash', resource: sortOrder ? 'mana' : null })),
     });
   }
+  await db.combatTemplateSlotAim.create({ data: { slotId: id('first-1'), aim: 'strongest' } });
+  await db.combatTemplateReaction.create({
+    data: { id: id('reaction'), templateId: id('first'), sortOrder: 0, conditionType: 'physical_announced', threshold: 20, actionId: 'parry' },
+  });
   await db.playerQuest.createMany({
     data: ['active', 'active', 'claimed'].map((status, i) => ({
       id: id(`quest-${i}`), playerId: ann, questKey: `quest-${i}`, cadence: 'daily', targetValue: 10, rewardAmount: 5, status,
@@ -183,6 +191,10 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         select: { slot: true, item: { include: { template: { select: { baseStats: true } } } } },
       })],
       ['a list in its order', (db) => db.combatTemplate.findFirst({ where: { playerId: ann, isActive: true }, include: { slots: { orderBy: { sortOrder: 'asc' } } } })],
+      ['a list whose rows can have a partner', (db) => db.combatTemplate.findFirst({
+        where: { playerId: ann, isActive: true },
+        include: { slots: { orderBy: { sortOrder: 'asc' }, include: { aim: true } }, reactions: { orderBy: { sortOrder: 'asc' } } },
+      })],
       ['rows with a certain partner', async (db) => unordered(await db.item.findMany({ where: { ownerId: ann, template: { stackable: true, tier: { lt: 3 } } } }))],
       ['rows without a partner', async (db) => unordered(await db.item.findMany({ where: { ownerId: ann, equipment: { none: {} } } }))],
       ['a part of the rows', (db) => db.item.findMany({ where: { ownerId: ann }, orderBy: [{ inStash: 'desc' }, { createdAt: 'asc' }], skip: 1, take: 2 })],
@@ -699,7 +711,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
     }));
     // The templates come from the copy. Both packets have a BEGIN and a COMMIT. In the second one there is one change for each
     // table, the lock of the owner and the contents of the backpack.
-    expect({ packets, statements }).toEqual({ packets: 2, statements: 12 + 7 });
+    expect({ packets, statements }).toEqual({ packets: 2, statements: 14 + 7 });
   });
 
   it('finds all rows as they were at the same moment', async () => {

@@ -215,6 +215,8 @@ DELETE /templates/:id
 POST   /templates/:id/activate
 ```
 
+A template has `slots` and `reactions`, see "Combat Templates" in `../business-rules.md`. `PATCH` leaves alone what isn't sent. A client can tell from `reactions` in the answer of `GET /templates/active` whether the server knows reactions and targets.
+
 ### Skill Points (`/skillpoints`)
 ```
 GET    /skillpoints

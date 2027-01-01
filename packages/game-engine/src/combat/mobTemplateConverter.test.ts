@@ -36,22 +36,60 @@ function makeMob(overrides: Partial<MobTemplate> = {}): MobTemplate {
 // mobToTemplate
 // ---------------------------------------------------------------------------
 
+const fromTheFirstStep = () => 0;
+
+function actionIds(mob: MobTemplate, prefixSpells?: SpellAction[], random = fromTheFirstStep): string[] {
+  return mobToTemplate(mob, prefixSpells, random).map(({ actionId }) => actionId);
+}
+
 describe('mobToTemplate', () => {
-  it('returns [normal_attack] for a mob with no spells', () => {
-    const mob = makeMob();
-    const template = mobToTemplate(mob);
-    expect(template).toEqual([{ id: 'mob-slot-0', sortOrder: 0, actionId: 'normal_attack' }]);
+  it('gives a mob without spells two light attacks and a strong one that it announces', () => {
+    expect(mobToTemplate(makeMob(), undefined, fromTheFirstStep)).toEqual([
+      { id: 'mob-slot-0', sortOrder: 0, actionId: 'trash_attack' },
+      { id: 'mob-slot-1', sortOrder: 1, actionId: 'trash_attack' },
+      { id: 'mob-slot-2', sortOrder: 2, actionId: 'trash_heavy_blow', isTelegraphed: true },
+    ]);
   });
 
-  it('creates correct template for a mob with spellPattern', () => {
+  it('starts at any of its first three steps', () => {
+    expect(actionIds(makeMob(), undefined, () => 0.5)).toEqual(['trash_attack', 'trash_heavy_blow', 'trash_attack']);
+    expect(actionIds(makeMob(), undefined, () => 0.99)).toEqual(['trash_heavy_blow', 'trash_attack', 'trash_attack']);
+  });
+
+  it('announces a spell instead of a heavy blow', () => {
+    const mob = makeMob({ spellPattern: [{ round: 3, name: 'Fire Blast', damage: 20 }] });
+    expect(mobToTemplate(mob, undefined, fromTheFirstStep).slice(0, 3)).toEqual([
+      { id: 'mob-slot-0', sortOrder: 0, actionId: 'trash_attack' },
+      { id: 'mob-slot-1', sortOrder: 1, actionId: 'trash_attack' },
+      { id: 'mob-slot-2', sortOrder: 2, actionId: 'mob_spell_fire_blast_strong', isTelegraphed: true },
+    ]);
+  });
+
+  it('keeps the spells in their rounds, and one of three attacks strong', () => {
     const mob = makeMob({
-      spellPattern: [{ round: 3, name: 'Fire Blast', damage: 20 }],
+      spellPattern: [
+        { round: 2, name: 'Rally', effects: [{ stat: 'attack', modifier: 2, duration: 3 }] },
+        { round: 4, name: 'Bash', damage: 8 },
+        { round: 6, name: 'Crush', damage: 14 },
+      ],
     });
-    const template = mobToTemplate(mob);
-    expect(template).toHaveLength(3);
-    expect(template[0]).toEqual({ id: 'mob-slot-0', sortOrder: 0, actionId: 'normal_attack' });
-    expect(template[1]).toEqual({ id: 'mob-slot-1', sortOrder: 1, actionId: 'normal_attack' });
-    expect(template[2]).toEqual({ id: 'mob-slot-2', sortOrder: 2, actionId: 'mob_spell_fire_blast' });
+    expect(actionIds(mob)).toEqual([
+      'trash_attack', 'mob_spell_rally', 'trash_attack', 'mob_spell_bash_strong', 'trash_attack', 'mob_spell_crush_strong',
+      'trash_attack', 'mob_spell_rally', 'trash_attack', 'mob_spell_bash_strong', 'trash_attack', 'mob_spell_crush_strong',
+      'trash_attack', 'mob_spell_rally', 'trash_attack', 'mob_spell_bash_strong', 'trash_attack', 'mob_spell_crush',
+    ]);
+  });
+
+  it.each([
+    ['no spells', []],
+    ['a spell in every second round', [{ round: 2, name: 'Burst', damage: 5 }]],
+    ['a spell in every fourth round', [{ round: 4, name: 'Charge', damage: 8 }]],
+    ['a healing spell', [{ round: 2, name: 'Mend', heal: 8 }]],
+  ] satisfies [string, SpellAction[]][])('does as much damage as with normal attacks, with %s', (_, spellPattern) => {
+    const mob = makeMob({ spellPattern });
+    const definitions = buildMobActionDefinitions(mob);
+    const multipliers = actionIds(mob).flatMap((id) => definitions[id].damageMultiplier ?? []);
+    expect(multipliers.reduce((sum, multiplier) => sum + multiplier, 0)).toBeCloseTo(multipliers.length);
   });
 
   it('merges prefix spells with mob spellPattern', () => {
@@ -61,19 +99,14 @@ describe('mobToTemplate', () => {
     const prefixSpells: SpellAction[] = [
       { round: 3, name: 'Enrage', effects: [{ stat: 'attack', modifier: 5, duration: 3 }] },
     ];
-    const template = mobToTemplate(mob, prefixSpells);
-    expect(template).toHaveLength(3);
-    expect(template[0]).toEqual({ id: 'mob-slot-0', sortOrder: 0, actionId: 'mob_spell_bite' });
-    expect(template[1]).toEqual({ id: 'mob-slot-1', sortOrder: 1, actionId: 'normal_attack' });
-    expect(template[2]).toEqual({ id: 'mob-slot-2', sortOrder: 2, actionId: 'mob_spell_enrage' });
+    expect(actionIds(mob, prefixSpells).slice(0, 3)).toEqual(['mob_spell_bite_strong', 'trash_attack', 'mob_spell_enrage']);
   });
 
   it('sanitizes spell names into valid action IDs', () => {
     const mob = makeMob({
       spellPattern: [{ round: 1, name: "Dragon's Fire!", damage: 30 }],
     });
-    const template = mobToTemplate(mob);
-    expect(template[0].actionId).toBe('mob_spell_dragon_s_fire_');
+    expect(actionIds(mob)[0]).toBe('mob_spell_dragon_s_fire__strong');
   });
 });
 
@@ -102,11 +135,12 @@ describe('buildMobActionDefinitions', () => {
     expect(def.actionType).toBe('damage_spell');
     expect(def.category).toBe('offensive');
     expect(def.cost).toEqual({ stamina: 0, mana: 0 });
-    expect(def.damageMultiplier).toBe(1.0);
+    expect(def.damageMultiplier).toBe(0.7);
     expect(def.damageType).toBe('magic');
     expect(def.isChanneling).toBe(false);
     expect(def.healFlat).toBeUndefined();
     expect(def.effect).toBeUndefined();
+    expect(defs['mob_spell_fire_blast_strong']).toEqual({ ...def, id: 'mob_spell_fire_blast_strong', damageMultiplier: 1.6 });
   });
 
   it('creates proper ActionDefinition for a heal spell', () => {
@@ -188,8 +222,6 @@ describe('mobToTemplateCombatant', () => {
     expect(combatant.mana).toBe(Infinity);
     expect(combatant.maxMana).toBe(Infinity);
     expect(combatant.manaRegenPerRound).toBe(0);
-    expect(combatant.template).toEqual([{ id: 'mob-slot-0', sortOrder: 0, actionId: 'normal_attack' }]);
-    expect(combatant.actionDefinitions).toBeDefined();
   });
 
   it('uses correct stats from mobToCombatantStats', () => {
@@ -222,35 +254,16 @@ describe('mobToTemplateCombatant', () => {
     expect(combatant.stats.maxHp).toBe(120);
   });
 
-  it('includes spell template and action definitions for mobs with spells', () => {
+  it('has a definition for every step, with spells of its own and of its prefix', () => {
     const mob = makeMob({
       spellPattern: [
         { round: 2, name: 'Fireball', damage: 25 },
         { round: 4, name: 'Heal', heal: 15 },
       ],
     });
-    const combatant = mobToTemplateCombatant(mob);
+    const { template, actionDefinitions } = mobToTemplateCombatant(mob, [{ round: 1, name: 'Charge', damage: 12 }]);
 
-    expect(combatant.template).toHaveLength(4);
-    expect(combatant.template[0].actionId).toBe('normal_attack');
-    expect(combatant.template[1].actionId).toBe('mob_spell_fireball');
-    expect(combatant.template[2].actionId).toBe('normal_attack');
-    expect(combatant.template[3].actionId).toBe('mob_spell_heal');
-
-    expect(combatant.actionDefinitions['mob_spell_fireball']).toBeDefined();
-    expect(combatant.actionDefinitions['mob_spell_heal']).toBeDefined();
-  });
-
-  it('merges prefix spells into the combatant', () => {
-    const mob = makeMob();
-    const prefixSpells: SpellAction[] = [
-      { round: 1, name: 'Charge', damage: 12 },
-    ];
-    const combatant = mobToTemplateCombatant(mob, prefixSpells);
-
-    expect(combatant.template).toEqual([
-      { id: 'mob-slot-0', sortOrder: 0, actionId: 'mob_spell_charge' },
-    ]);
-    expect(combatant.actionDefinitions['mob_spell_charge']).toBeDefined();
+    expect(new Set(template.map(({ actionId }) => actionDefinitions[actionId].name)))
+      .toEqual(new Set(['Attack', 'Fireball', 'Heal', 'Charge']));
   });
 });

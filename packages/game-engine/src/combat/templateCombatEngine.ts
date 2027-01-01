@@ -4,8 +4,11 @@ import type {
   PotionConsumed,
   CombatOptions,
 } from '@pocketrealm/shared';
-import { resolveAction, resolveInteraction, DEFEND_FALLBACK, type ResolvedAction } from './actionResolver';
-import { rollInitiative } from './damageCalculator';
+import {
+  getForcedActionReason, resolveAction, resolveInteraction, DEFEND_FALLBACK, type ResolvedAction,
+} from './actionResolver';
+import { calculateExpectedDamage, rollInitiative } from './damageCalculator';
+import type { EnemyView } from './enemyView';
 import {
   MAX_ROUNDS,
   buildLogEntry,
@@ -15,7 +18,7 @@ import {
   type TemplateCombatLogEntry,
   type TemplateCombatant,
 } from './templateCombatTypes';
-import { getEffectiveStats, tickEffects, applyEffectTicks } from './templateEffects';
+import { applyAttackPercent, getEffectiveStats, tickEffects, applyEffectTicks } from './templateEffects';
 import { executeAction, describeInteraction, canUsePotionAction } from './templateActions';
 
 // --- Public Types (re-exported from sub-modules) ---
@@ -68,12 +71,43 @@ function buildRoundContext(
   interactionResult: string,
 ): RoundContext {
   return {
+    actionName: resolvedAction.action.name,
     combatantAAction,
     combatantBAction,
     wasExhausted: resolvedAction.wasExhausted,
     interactionResult,
     forcedActionReason: resolvedAction.forcedActionReason,
   };
+}
+
+/** What combatant B announces for this round. Only a monster does that, and it always keeps its word. */
+function announceMove(
+  state: TemplateCombatState,
+  mob: TemplateCombatant,
+  target: TemplateCombatant,
+): EnemyView['announcements'] {
+  const { actionId, isTelegraphed } = mob.template[(state.round - 1) % mob.template.length];
+  if (!isTelegraphed || getForcedActionReason(state.activeEffects, 'combatantB')) return [];
+
+  const action = mob.actionDefinitions[actionId];
+  const damageType = action.damageType ?? 'physical';
+  const mobStats = getEffectiveStats(mob.stats, state.activeEffects, 'combatantB');
+  const targetStats = getEffectiveStats(target.stats, state.activeEffects, 'combatantA');
+  const expectedDamage = calculateExpectedDamage(
+    applyAttackPercent(mobStats, state.activeEffects, 'combatantB'),
+    action.damageMultiplier,
+    damageType === 'magic' ? targetStats.magicDefence : targetStats.defence,
+  );
+
+  state.log.push(buildLogEntry(state, null, {
+    actor: 'combatantB',
+    actorName: mob.name,
+    action: 'announce',
+    actionName: action.name,
+    announcement: { damageType, expectedDamage },
+    message: `${mob.name} is preparing ${action.name}!`,
+  }));
+  return [{ mobId: mob.id, damageType, expectedDamage }];
 }
 
 export function runTemplateCombat(
@@ -126,6 +160,7 @@ export function runTemplateCombat(
     state.round++;
     const cA = state.combatants.combatantA;
     const cB = state.combatants.combatantB;
+    const announcements = announceMove(state, combatantB, combatantA);
 
     // Resource regen at the start of each round (skip round 1)
     if (state.round > 1) {
@@ -159,6 +194,7 @@ export function runTemplateCombat(
       state.activeEffects,
       'combatantA',
       combatantA.actionDefinitions,
+      { enemies: [{ id: combatantB.id, hp: cB.hp, maxHp: cB.maxHp, stats: combatantB.stats }], announcements },
     );
     let resolvedB = resolveAction(
       combatantB.template,
@@ -169,9 +205,10 @@ export function runTemplateCombat(
       state.activeEffects,
       'combatantB',
       combatantB.actionDefinitions,
+      { enemies: [{ id: combatantA.id, hp: cA.hp, maxHp: cA.maxHp, stats: combatantA.stats }], announcements: [] },
     );
 
-    // When a potion action can't fire (sick, empty, or no valid target), try the other branch first, then Defend
+    // When a potion action can't fire (sick, empty, or no valid target), try the alternate action first, then Defend
     if (resolvedA.action.potionType) {
       if (!canUsePotionAction(state, 'combatantA', resolvedA.action, availablePotions)) {
         resolvedA = resolvedA.alternateAction
@@ -189,6 +226,12 @@ export function runTemplateCombat(
 
     // Resolve RPS interaction
     const interaction = resolveInteraction(resolvedA, resolvedB);
+    if (announcements.length > 0 && interaction.defenderHitOverride === 'guaranteed_miss') {
+      // The rest of this round and the next one
+      state.activeEffects.push({
+        name: 'Staggered', target: 'combatantB', stat: 'staggered', modifier: 0, remainingRounds: 2,
+      });
+    }
 
     // Get effective stats with active buffs/debuffs applied
     const effectiveA = getEffectiveStats(combatantA.stats, state.activeEffects, 'combatantA');

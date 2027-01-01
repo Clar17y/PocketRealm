@@ -7,11 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.85',
+    version: '0.86',
     date: '2027-01-01',
     title: 'Raids for One Player',
     summary:
       'The four raids no longer need a guild. From level 15 on, the new Raids tab lets you hire up to four companions for gold and fight the rooms with them, one round at a time or a whole room at once. You choose whom the party attacks and who gets the heals, and you fight with your own combat template. A lost room can be tried again, until the third loss ends the raid. Raids pay the same tokens as guild expeditions, for the same three equipment sets. Each of the four opens once a week. The raid bestiary now counts your kills and shows the current strength of every monster.',
+  },
+  {
+    version: '0.85',
+    date: '2027-01-01',
+    title: 'Announced Attacks',
+    summary:
+      'Every monster in camps, ambushes and training now announces its strong attack one round ahead. A sign above it shows the attack, its kind and about how much damage it will do to you. Counter stops physical attacks, Ward stops magic ones, and a monster that is stopped loses its next move. Combat templates can do that for you: up to five reactions per template watch for announced attacks, the number of enemies and weak targets, and every attack on a single enemy can choose whom it hits. On average monsters do as much damage as before, but nobody can count out any more when the strong attack comes. The wiki has a new page about combat templates. Repaired in camps and expeditions: when a template has run out of a potion, the move that replaces it costs its stamina or mana only once, and Counter, Ward and Defend protect you.',
   },
   {
     version: '0.84',

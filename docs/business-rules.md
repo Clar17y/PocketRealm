@@ -250,7 +250,7 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 
 Ordered action slot lists defining a player's combat rotation for auto-resolved combat (encounters, expeditions, bosses).
 
-- Max 10 templates per player
+- Max `PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE` templates per player, `TEMPLATE_LIMIT_CHAMPION` for Champion supporters
 - Must have at least one slot; first created template is auto-activated
 - Active template cannot be deleted
 - Each slot references an action ID (must be in `ALWAYS_AVAILABLE_ACTION_IDS` or unlocked via skill points)
@@ -263,6 +263,28 @@ Ordered action slot lists defining a player's combat rotation for auto-resolved 
 - Resource conditions specify `resource` (hp/stamina/mana) and `threshold` (0–100%)
 - Buff/debuff conditions specify `effectName`
 - When condition is true, `thenActionId` executes instead of the default
+
+### Reactions
+- Up to `COMBAT_ACTION_CONSTANTS.MAX_REACTIONS` per template, each with one condition and one action
+- Checked every round before the slots, in their order. The first one whose condition is met and that the player can afford replaces the slot of that round. The round still counts, so the template goes on with the next slot
+- All conditions of slots, and four about the enemies:
+  - `physical_announced`, `magic_announced`: the attacks of this kind that were announced for this round and are going to hit the player cost at least `threshold`% of max HP together
+  - `enemies_at_least`: at least `threshold` enemies are alive
+  - `target_hp_below`: the enemy that the reaction would hit has less than `threshold`% of its HP
+- If a potion turns out to be empty, the round continues as if the reaction hadn't applied
+
+### Targets
+- A slot or a reaction can choose whom an attack on one enemy hits (`aim`): `weakest` (least HP, the default), `strongest` (highest maximum damage) or `announcing` (announced an attack for this round, otherwise the weakest)
+- A target that the player picks by hand goes before that
+
+## Announced Attacks
+
+- Every monster in camps, ambushes and training announces its strong attack one round ahead (`isTelegraphed`), together with its damage type and the damage to expect after the player's defence
+- Ordinary monsters do two light attacks and a strong one (`ROLE_ACTION_MULTIPLIERS.trash`), on average as much damage as three normal attacks. Elites announce their spike, mini-bosses their special attack and their finisher
+- In ambushes and training a monster casts its spells in their fixed rounds. Of every three attacks one is strong: a damage spell if there is one among them, or else the last of the three
+- Every monster starts at a random point of its moves. Only the finisher of a mini-boss never opens a fight
+- Counter or Ward against an announced attack also costs the monster its next move (`staggered`). In expeditions and world boss fights it does not (`counterStaggers` is not set there)
+- Players announce nothing in the Arena, in sparring and in duels
 
 ## Hit Resolution (Mode-Aware)
 

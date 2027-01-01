@@ -11,13 +11,17 @@ import type {
 
 export const MAX_ROUNDS = 100;
 
+/** Pinned fighters can only defend, staggered ones do nothing at all. */
+export type ForcedActionReason = 'pinned' | 'staggered';
+
 // --- Public Combatant Type (lives here to avoid circular deps) ---
 
 export interface TemplateCombatant {
   id: string;
   name: string;
   stats: CombatantStats;
-  template: CombatTemplateSlotData[];
+  /** A monster announces its telegraphed moves one round ahead. */
+  template: (CombatTemplateSlotData & { isTelegraphed?: boolean })[];
   stamina: number;
   maxStamina: number;
   staminaRegenPerRound: number;
@@ -34,13 +38,15 @@ export interface TemplateCombatant {
 export interface TemplateCombatLogEntry extends CombatLogEntry {
   combatantAAction: string;
   combatantBAction: string;
+  /** Missing for what happens by itself, such as bleeding */
+  actionName?: string;
   combatantAStaminaAfter: number;
   combatantBStaminaAfter: number;
   combatantAManaAfter: number;
   combatantBManaAfter: number;
   wasExhausted?: boolean;
   interactionResult?: string;
-  forcedActionReason?: 'pinned';
+  forcedActionReason?: ForcedActionReason;
   tickType?: 'dot_tick' | 'hot_tick';
 }
 
@@ -69,11 +75,12 @@ export interface TemplateCombatState {
 
 /** Shared params passed through every action execution within a round. */
 export interface RoundContext {
+  actionName: string;
   combatantAAction: string;
   combatantBAction: string;
   wasExhausted: boolean;
   interactionResult: string;
-  forcedActionReason?: 'pinned';
+  forcedActionReason?: ForcedActionReason;
 }
 
 // --- Helpers ---
@@ -100,6 +107,7 @@ export function buildLogEntry(
     combatantBManaAfter: b.mana,
     combatantAAction: ctx?.combatantAAction ?? '',
     combatantBAction: ctx?.combatantBAction ?? '',
+    actionName: ctx?.actionName,
     wasExhausted: ctx?.wasExhausted,
     interactionResult: ctx?.interactionResult,
     forcedActionReason: ctx?.forcedActionReason,

@@ -5,6 +5,7 @@ import type {
   BossTemplateAction,
   BossActiveEffect,
   BossTargetMode,
+  ExpeditionMobState,
   GameNumbers,
 } from '@pocketrealm/shared';
 import { COMBAT_CONSTANTS } from '@pocketrealm/shared';
@@ -22,6 +23,7 @@ import {
   tickTaunts,
   type ThreatEntry,
 } from './threatSystem';
+import { announceMoves } from './raidMobPhase';
 import {
   rollD20 as defaultRollD20,
   rollDamage as defaultRollDamage,
@@ -145,7 +147,22 @@ export function resolveBossRound(
   }));
 
   // --- Step 1: Pick actions for all participants ---
-  resolveParticipantActions(input.participants, pState);
+  const boss: ExpeditionMobState = {
+    ...input.boss,
+    id: 'boss',
+    mobTemplateId: 'boss',
+    name: 'Boss',
+    prefix: null,
+    actionTemplate: input.boss.template,
+  };
+  const aggroHolderId = getSingleTarget(
+    input.threatTable,
+    new Set(input.participants.filter(p => p.hp > 0).map(p => p.playerId)),
+  );
+  resolveParticipantActions(input.participants, pState, input.participants.map(p => ({
+    enemies: [boss],
+    announcements: announceMoves([boss], input.boss.roundNumber, p, p.playerId === aggroHolderId),
+  })));
 
   // Pick boss action
   const bossActionIndex = (input.boss.roundNumber - 1) % input.boss.template.length;
