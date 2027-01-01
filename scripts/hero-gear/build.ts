@@ -122,6 +122,7 @@ const WEAPONS: Record<string, Weapon> = {
   "Witch's Sceptre": { hold: 'staff', grip: [31, 44], tip: [31, 7], reach: 25 },
   'Spirit Staff': { hold: 'staff', grip: [31, 40], tip: [31, 4], reach: 31 },
   'Lich Staff': { hold: 'staff', grip: [31, 40], tip: [31, 4], reach: 31 },
+  'Ancient Staff': { hold: 'staff', grip: [31, 39], tip: [31, 3], reach: 31 },
   'Oak Shortbow': { hold: 'bow', grip: [39, 37], tip: [55, 15], reach: 18 },
   "Kessa's Training Bow": { hold: 'bow', grip: [39, 37], tip: [55, 15], reach: 18 },
   'Maple Longbow': { hold: 'bow', grip: [34, 34], tip: [34, 4], reach: 23 },
@@ -142,6 +143,11 @@ const SHIELDS: Record<string, number> = {
   'Hydra Scale Shield': 0.47,
   'Spiritbound Aegis': 0.38,
   'Ironbark Shield': 0.42,
+  'Mithril Bulwark': 0.45,
+  'Naga Scale Buckler': 0.33,
+  'Fae Orb': 0.27,
+  'Cursed Grimoire': 0.28,
+  'Spectral Grimoire': 0.28,
 };
 
 const BLACK: Rgb = [0x0a, 0x0a, 0x0c];
