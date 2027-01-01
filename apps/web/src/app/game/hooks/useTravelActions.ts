@@ -20,6 +20,7 @@ interface TravelPlaybackState {
   currentHop: number;
   totalHops: number;
   finalDestinationName: string;
+  roadScene?: RoadSceneData;
   stateUpdates?: StateUpdates;
 }
 
@@ -53,7 +54,7 @@ interface UseTravelActionsParams {
     itemName?: string; newDurability?: number; maxDurability?: number;
     isBroken?: boolean; crossedWarningThreshold?: boolean;
   }>) => void;
-  meetRoadScene: (scene: RoadSceneData | null) => void;
+  meetRoadScene: (scene?: RoadSceneData) => void;
 }
 
 export function useTravelActions({
@@ -83,14 +84,8 @@ export function useTravelActions({
   const [confirmAbandonLoot, setConfirmAbandonLoot] = useState<{ travelZoneId: string } | null>(null);
   const travelRouteRef = useRef<TravelRouteState | null>(null);
   const arrivedInTownRef = useRef(false);
-  const metRoadSceneRef = useRef<RoadSceneData | null>(null);
   const pendingLootSessionRef = useRef(pendingLootSession);
   pendingLootSessionRef.current = pendingLootSession;
-
-  const showMetRoadScene = () => {
-    meetRoadScene(metRoadSceneRef.current);
-    metRoadSceneRef.current = null;
-  };
 
   const completeQueuedTravelRoute = async () => {
     travelRouteRef.current = null;
@@ -105,7 +100,6 @@ export function useTravelActions({
     if (!pendingLootSessionRef.current && pendingLootQueueRef.current.length > 0) {
       await activateNextQueuedLoot();
     }
-    showMetRoadScene();
   };
 
   const executeNextTravelHop = async () => {
@@ -130,14 +124,11 @@ export function useTravelActions({
       if (pendingLootQueueRef.current.length > 0) {
         await activateNextQueuedLoot();
       }
-      showMetRoadScene();
       return;
     }
 
     setTurns(data.turns.currentTurns);
     route.remainingZoneIds.shift();
-    // On a route with several stops it waits for the end of the last one.
-    metRoadSceneRef.current = data.roadScene ?? metRoadSceneRef.current;
 
     const arrivedInTown = data.zone.zoneType === 'town';
     if (arrivedInTown) arrivedInTownRef.current = true;
@@ -184,6 +175,7 @@ export function useTravelActions({
         currentHop,
         totalHops: route.totalHops,
         finalDestinationName: route.finalDestinationName,
+        roadScene: data.roadScene,
         stateUpdates: data.stateUpdates,
       });
       setPlaybackActive(true);
@@ -207,9 +199,18 @@ export function useTravelActions({
     const currentPlayback = travelPlaybackData;
     if (!currentPlayback) return;
 
-    const shouldContinueRoute =
+    const hasNextStop =
       !currentPlayback.aborted &&
       (travelRouteRef.current?.remainingZoneIds.length ?? 0) > 0;
+    // Travelling on would take the decision in the scene away.
+    const shouldContinueRoute = hasNextStop && !currentPlayback.roadScene;
+    if (hasNextStop && currentPlayback.roadScene) {
+      pushLog({
+        timestamp: nowStamp(),
+        type: 'info',
+        message: `You stop here on the way to ${currentPlayback.finalDestinationName}.`,
+      });
+    }
 
     const savedStateUpdates = currentPlayback.stateUpdates;
     setTravelPlaybackData(null);
@@ -227,6 +228,7 @@ export function useTravelActions({
 
     applyStateUpdates(savedStateUpdates, stateSetters);
     await completeQueuedTravelRoute();
+    meetRoadScene(currentPlayback.roadScene);
   };
 
   const beginTravelToZone = async (

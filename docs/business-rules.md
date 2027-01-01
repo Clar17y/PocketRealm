@@ -228,7 +228,7 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 ## Road Scenes
 
 - An exploration or a journey can end with a scene that asks for a decision, see [Road Scenes](reference/road-scenes.md)
-- One scene waits at a time, until the player has chosen. It blocks nothing else
+- One scene waits at a time, until the player has chosen or leaves the zone. It blocks nothing else
 - The price counts whatever happens. Choosing needs `assertCanAct()` and no active expedition
 - No scene during the tutorial or after a knockout. Health lost in a scene never knocks out
 

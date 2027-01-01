@@ -542,7 +542,8 @@ model RoadScene {
   @@map("road_scenes")
 }
 
-/// The scenes that a player has met. One without a choice waits for it.
+/// The scenes that a player has met. One without a choice waits for it, until the trigger `leave_road_scene` deletes it
+/// because the player leaves the zone.
 model PlayerRoadScene {
   playerId String    @map("player_id")
   sceneKey String    @map("scene_key") @db.VarChar(48)
