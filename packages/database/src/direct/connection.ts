@@ -101,6 +101,11 @@ export class Connection {
   private lastUse = Date.now();
   private wasOpen = false;
   private lost: Error | undefined;
+  /**
+   * A statement relies on an earlier one with the same text to prepare it. If that one has failed in its transaction, nothing
+   * is prepared. As soon as somebody notices that, no new statement relies on another one any more.
+   */
+  private isUnsure = false;
 
   constructor(private readonly settings: Settings, private readonly onLost: (connection: Connection) => void) {
     this.client = new Client(settings.client);
@@ -118,7 +123,7 @@ export class Connection {
   }
 
   get isStale(): boolean {
-    return this.waiting === 0 && Date.now() - this.lastUse > MOST_IDLE_MS;
+    return this.waiting === 0 && (this.isUnsure || Date.now() - this.lastUse > MOST_IDLE_MS);
   }
 
   /** Gives up a stale connection. */
@@ -128,7 +133,7 @@ export class Connection {
   }
 
   async query(text: string, values: SqlText[]): Promise<Answer> {
-    const name = this.settings.prepares ? statementName(text) : undefined;
+    const name = this.settings.prepares && !this.isUnsure ? statementName(text) : undefined;
     return this.send(() => this.client.query<SqlText[]>({ name, text, values, types: asText, rowMode: 'array' }));
   }
 
@@ -152,6 +157,7 @@ export class Connection {
     } catch (error) {
       // After such an error PostgreSQL closes the connection.
       if ((error as { severity?: string }).severity === 'FATAL') this.lose(error as Error);
+      if (isPreparedOtherwise(error)) this.isUnsure = true;
       throw this.lost ?? error;
     } finally {
       if (--this.waiting === 0) {
@@ -208,21 +214,8 @@ export class Pool {
     this.mostBorrowed = settings.connections - this.mostReaders;
   }
 
-  /**
-   * Asks something on a shared connection. A statement relies on an earlier one with the same text to prepare it. If that one
-   * has failed in its transaction, nothing is prepared, and everything is asked once more.
-   */
-  async read<T>(ask: (reader: Connection) => Promise<T>): Promise<T> {
-    try {
-      return await ask(this.reader());
-    } catch (error) {
-      if (!isPreparedOtherwise(error)) throw error;
-      return ask(this.reader());
-    }
-  }
-
   /** The shared connection whose packet is being filled, or else the one with the shortest queue. */
-  private reader(): Connection {
+  reader(): Connection {
     const filling = this.readers.find((connection) => connection.isFilling);
     if (filling) return filling;
     let best = this.readers.reduce<Connection | undefined>(

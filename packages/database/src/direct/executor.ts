@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { Answer, Connection, Pool } from './connection';
-import { invalid, knownError, toPrismaError } from './errors';
+import { invalid, isPreparedOtherwise, knownError, toPrismaError } from './errors';
 import type { SqlText } from './values';
 
 /** Where the statements of a call go: to the pool, or to the connection of a transaction. */
@@ -17,7 +17,11 @@ export class PoolExecutor implements Executor {
   constructor(private readonly pool: Pool) {}
 
   async read(text: string, values: SqlText[]): Promise<Answer> {
-    return this.pool.read((reader) => reader.query(text, values));
+    const ask = () => this.pool.reader().query(text, values);
+    return ask().catch((error: unknown) => {
+      if (isPreparedOtherwise(error)) return ask();
+      throw error;
+    });
   }
 
   async write(text: string, values: SqlText[]): Promise<Answer> {

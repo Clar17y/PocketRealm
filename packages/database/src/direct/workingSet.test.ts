@@ -139,7 +139,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
   });
 
   /** The connections that can't go on before this transaction is over. */
-  const waitingFor = (db: Database) => db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+  const waitingFor = (db: Database) => db.$queryRaw<unknown[]>`SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
 
   /** Counts the statements that reach the database while the work is going on. */
   async function inMemory<T>(work: (statements: () => number) => Promise<T>): Promise<T> {
@@ -716,18 +716,26 @@ describe.skipIf(!isLocal)('a work in memory', () => {
     expect(await work).toMatchObject([{ gold: 300 }, { currentTurns: 1000 }]);
   });
 
-  it('finds its rows although somebody else has failed to load theirs right before', async () => {
-    const fresh = createDirectClient(url, new PrismaClient()) as Required<DatabaseClient>;
-    const turnBanks = () => fresh.turnBank.findMany({ where: { playerId: ann } });
-    // All three rely on the first one to prepare the statement about the turn bank, but by then its transaction has failed.
-    const [failed, ...found] = await Promise.allSettled([
-      fresh.$inMemory({ own: { player: { gold: 2 ** 40 }, turnBank: { playerId: ann } } }, turnBanks),
-      fresh.$inMemory(plan, turnBanks),
-      turnBanks(),
-    ]);
-    await fresh.$disconnect();
+  it('can start again at once if somebody else has failed to load their rows right before', async () => {
+    const address = new URL(url);
+    // One of them is for changes, so all others share the other one.
+    address.searchParams.set('connection_limit', '2');
+    const crowded = createDirectClient(address.href, new PrismaClient()) as Required<DatabaseClient>;
+    const ask = () => crowded.turnBank.findMany({ where: { playerId: ann } });
+    const load = (own: MemoryPlan['own'] = {}) => crowded.$inMemory({ own: { ...own, turnBank: { playerId: ann } } }, ask);
+    const start = (own?: MemoryPlan['own']) => load(own).catch((error: { code: string }) => (error.code === 'P2034' ? load(own) : error));
+    let answers: Promise<unknown[]> | undefined;
+    await others.$transaction(async (db) => {
+      await db.$executeRaw`LOCK TABLE guild_members IN ACCESS EXCLUSIVE MODE`;
+      // All of them rely on the first one to prepare the statement about the turn bank, but its transaction fails before that.
+      // The third one has to wait for the table, so it notices that only after the second one has started again.
+      answers = Promise.allSettled([load({ player: { gold: 2 ** 40 } }), start(), start({ guildMember: { playerId: ann } }), ask()]);
+      await vi.waitFor(async () => expect(await waitingFor(db)).toHaveLength(1));
+    });
+    const [failed, ...found] = await answers!;
+    await crowded.$disconnect();
     expect(failed).toMatchObject({ reason: { message: expect.stringContaining('out of range') } });
-    expect(found).toMatchObject(Array(2).fill({ value: [{ currentTurns: 1000 }] }));
+    expect(found).toMatchObject(Array(3).fill({ value: [{ currentTurns: 1000 }] }));
   });
 
   it('asks everything else that it will need together with the rows', async () => {
