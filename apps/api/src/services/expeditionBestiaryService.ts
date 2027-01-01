@@ -68,11 +68,18 @@ export async function getExpeditionBestiary(playerId: string): Promise<Expeditio
   const entries = await prisma.playerExpeditionBestiary.findMany({
     where: { playerId },
   });
+  // Every season can have a template of its own for the same mob, so the kills of a mob add up by its name
+  const templates = await prisma.mobTemplate.findMany({
+    where: { id: { in: entries.map((e) => e.mobTemplateId) } },
+    select: { id: true, name: true },
+  });
+  const nameById = new Map(templates.map(({ id, name }) => [id, name]));
 
-  const killsByMob = new Map<string, number>();
+  const killsByName = new Map<string, number>();
   const attemptedThemes = new Set<string>();
   for (const e of entries) {
-    killsByMob.set(e.mobTemplateId, e.killCount);
+    const name = nameById.get(e.mobTemplateId);
+    if (name) killsByName.set(name, (killsByName.get(name) ?? 0) + e.killCount);
     attemptedThemes.add(e.theme);
   }
 
@@ -81,7 +88,7 @@ export async function getExpeditionBestiary(playerId: string): Promise<Expeditio
     const attempted = attemptedThemes.has(theme.id);
 
     const mobs: ExpeditionBestiaryMob[] = roster.map(({ mob, role }) => {
-      const kills = killsByMob.get(mob.key) ?? 0;
+      const kills = killsByName.get(mob.name) ?? 0;
       return {
         mobTemplateId: mob.key,
         name: mob.name,
