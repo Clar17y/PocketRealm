@@ -38,6 +38,8 @@ export interface FightStageProps {
   backgroundSrc?: string;
   hero: StageFighter;
   foes: StageFoe[];
+  /** Stands opposite the hero once there are no opponents any more. */
+  prize?: ReactNode;
   /** The latest moves, the newest last. Older ones only let their numbers finish rising. */
   beats: StageBeat[];
   /** Below 1 the figures move faster, for a quick playback. */
@@ -267,6 +269,7 @@ export function FightStage({
   backgroundSrc,
   hero,
   foes,
+  prize,
   beats,
   pace = 1,
   header,
@@ -391,6 +394,7 @@ export function FightStage({
                 </div>
               );
             })}
+            {prize}
           </div>
         </div>
       </div>

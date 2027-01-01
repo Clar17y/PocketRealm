@@ -100,12 +100,14 @@ vi.mock('@/components/encounter/EncounterSiteCombatView', () => ({
     onResolveRound,
     onAdvanceRoom,
     onComplete,
+    onPendingLoot,
   }: {
     currentRoom: number;
     onAutoResolve: () => Promise<unknown>;
     onResolveRound: (action: { action: string; targetMobSlot?: number }) => Promise<unknown>;
     onAdvanceRoom: () => Promise<unknown>;
     onComplete: (outcome: string) => void;
+    onPendingLoot: (sessionId: string) => void;
   }) => (
     <div>
       <div>encounter-room-{currentRoom}</div>
@@ -120,6 +122,9 @@ vi.mock('@/components/encounter/EncounterSiteCombatView', () => ({
       </button>
       <button type="button" onClick={() => onComplete('defeated')}>
         complete-defeated
+      </button>
+      <button type="button" onClick={() => onPendingLoot('pending-session')}>
+        pending-loot
       </button>
     </div>
   ),
@@ -312,17 +317,39 @@ describe('CombatScreen encounter site locking', () => {
     });
   });
 
-  it('activates pending loot from encounter-site auto-resolve responses', async () => {
+  it('opens no window for the loot of a chest, because the chest shows it', async () => {
+    const stateUpdates = { gold: 10 };
+    combatApiMocks.autoResolveEncounterRoom
+      .mockResolvedValueOnce({ outcome: 'cleared', rounds: [], initialMobs: [], stateUpdates })
+      .mockResolvedValueOnce({
+        outcome: 'site_cleared',
+        rounds: [],
+        initialMobs: [],
+        chestReward: { rarity: 'common', materials: [], recipe: null },
+        stateUpdates,
+      });
+    const props = buildProps();
+
+    render(<CombatScreen {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fight' }));
+    for (const isLootShown of [false, true]) {
+      fireEvent.click(screen.getByRole('button', { name: 'auto-resolve' }));
+
+      await waitFor(() => {
+        expect(props.onStateUpdates).toHaveBeenLastCalledWith(stateUpdates, { isLootShown });
+      });
+    }
+  });
+
+  it('lets the player choose what to keep once the fight has shown its loot', async () => {
     combatApiMocks.autoResolveEncounterRoom.mockResolvedValue({
       outcome: 'site_cleared',
       rounds: [],
       initialMobs: [],
-      pendingLootSessionId: 'pending-session-1',
+      pendingLootSessionId: 'pending-session',
       questProgress: [],
       stateUpdates: {},
-      skillXpGrants: [],
-      fleeResult: null,
-      respawnedTo: null,
     });
     const props = buildProps();
 
@@ -330,10 +357,13 @@ describe('CombatScreen encounter site locking', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Fight' }));
     fireEvent.click(screen.getByRole('button', { name: 'auto-resolve' }));
-
     await waitFor(() => {
-      expect(props.activatePendingLoot).toHaveBeenCalledWith('pending-session-1');
+      expect(props.updateQuestProgress).toHaveBeenCalled();
     });
+    expect(props.activatePendingLoot).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pending-loot' }));
+    expect(props.activatePendingLoot).toHaveBeenCalledWith('pending-session');
   });
 
   it('updates quest progress from manual encounter-site round responses', async () => {
@@ -362,33 +392,6 @@ describe('CombatScreen encounter site locking', () => {
 
     await waitFor(() => {
       expect(props.updateQuestProgress).toHaveBeenCalledWith(questProgress);
-    });
-  });
-
-  it('activates pending loot from manual encounter-site round responses', async () => {
-    combatApiMocks.resolveEncounterRound.mockResolvedValue({
-      roundNumber: 1,
-      roundLog: { round: 1, phases: { playerAttacks: [], defences: [], mobActions: [], healing: [], effectTicks: [], outcome: {} }, telegraphs: [] },
-      mobStates: [],
-      playerState: { hp: 90, maxHp: 100, stamina: 80, maxStamina: 100, mana: 40, maxMana: 50, activeEffects: [] },
-      outcome: 'site_cleared',
-      siteCleared: true,
-      pendingLootSessionId: 'pending-session-2',
-      questProgress: [],
-      stateUpdates: {},
-      skillXpGrants: [],
-      fleeResult: null,
-      respawnedTo: null,
-    });
-    const props = buildProps();
-
-    render(<CombatScreen {...props} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fight' }));
-    fireEvent.click(screen.getByRole('button', { name: 'resolve-round' }));
-
-    await waitFor(() => {
-      expect(props.activatePendingLoot).toHaveBeenCalledWith('pending-session-2');
     });
   });
 });

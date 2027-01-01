@@ -320,7 +320,7 @@ export function CombatScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       templates={gc.templates}
       unlockedActions={gc.skillPointState?.unlockedActions ?? []}
       onActivateTemplate={gc.handleTemplateSaved}
-      onStateUpdates={(updates) => void gc.handleStateUpdates(updates)}
+      onStateUpdates={(updates, options) => void gc.handleStateUpdates(updates, options)}
       updateQuestProgress={gc.updateQuestProgress}
       refreshPendingEncounters={gc.refreshPendingEncounters}
       activatePendingLoot={gc.activatePendingLoot}

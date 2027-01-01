@@ -4,6 +4,11 @@ import { DEFAULT_PLAYER_ATTRIBUTES, type EncounterMobRole, type PlayerAttributes
 
 export type { LastCombatLogEntry };
 
+export interface StateUpdateOptions {
+  /** The screen shows new items itself, so that no window with them has to follow. */
+  isLootShown?: boolean;
+}
+
 export type Screen =
   | 'home'
   | 'explore'
