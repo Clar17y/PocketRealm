@@ -138,6 +138,9 @@ describe.skipIf(!isLocal)('a work in memory', () => {
     await Promise.all([direct.$disconnect(), others.$disconnect()]);
   });
 
+  /** The connections that can't go on before this transaction is over. */
+  const waitingFor = (db: Database) => db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+
   /** Counts the statements that reach the database while the work is going on. */
   async function inMemory<T>(work: (statements: () => number) => Promise<T>): Promise<T> {
     return direct.$inMemory(plan, async () => {
@@ -502,12 +505,11 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         (db) => db.$queryRaw`SELECT 1 FROM guild_members WHERE player_id = ${ann} FOR UPDATE NOWAIT`,
       ],
     ])('waits for those who hold %s, and doesn\'t hold yet what they need next', async (_name, theirFirst, mine, theirNext) => {
-      const waiting = (db: Database) => db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
       let work: Promise<unknown> | undefined;
       await others.$transaction(async (db) => {
         await theirFirst(db);
         work = inMemory(() => mine(direct));
-        await vi.waitFor(async () => expect(await waiting(db)).toHaveLength(1));
+        await vi.waitFor(async () => expect(await waitingFor(db)).toHaveLength(1));
         await theirNext(db);
       });
       await work;
@@ -695,9 +697,23 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await direct.item.updateMany({ where: { ownerId: ann }, data: { quantity: { increment: 1 } } });
       await direct.item.create({ data: { templateId: ore, ownerId: ann } });
     }));
-    // The templates come from the copy. There is one change for each table, and BEGIN, the lock of the owner, the contents of the
-    // backpack and COMMIT.
-    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 7 });
+    // The templates come from the copy. Both packets have a BEGIN and a COMMIT. In the second one there is one change for each
+    // table, the lock of the owner and the contents of the backpack.
+    expect({ packets, statements }).toEqual({ packets: 2, statements: 12 + 7 });
+  });
+
+  it('finds all rows as they were at the same moment', async () => {
+    const [player, turnBank] = [{ where: { id: ann } }, { where: { playerId: ann } }];
+    let work: Promise<unknown[]> | undefined;
+    await others.$transaction(async (db) => {
+      // The work has to wait for this table. By then it has read the player already.
+      await db.$executeRaw`LOCK TABLE turn_banks IN ACCESS EXCLUSIVE MODE`;
+      work = direct.$inMemory(plan, () => Promise.all([direct.player.findUnique(player), direct.turnBank.findUnique(turnBank)]));
+      await vi.waitFor(async () => expect(await waitingFor(db)).toHaveLength(1));
+      await db.player.update({ ...player, data: { gold: 400 } });
+      await db.turnBank.update({ ...turnBank, data: { currentTurns: 900 } });
+    });
+    expect(await work).toMatchObject([{ gold: 300 }, { currentTurns: 1000 }]);
   });
 
   it('asks everything else that it will need together with the rows', async () => {

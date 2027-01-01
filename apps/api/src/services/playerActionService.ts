@@ -3,7 +3,7 @@ import { AppError } from '../middleware/errorHandler';
 import { isInMemory, runAction } from '../utils/actionEffects';
 import { hasPrismaErrorCode } from '../utils/prismaErrors';
 import { findActiveExpeditionMembership } from './expeditionLockoutService';
-import { getGameNumbers } from './gameNumbersService';
+import { getGameNumbers, readStaticDataRevision } from './gameNumbersService';
 import { inBackpack } from './inventoryService';
 import { turnBankChanged } from './turnBankService';
 
@@ -43,13 +43,13 @@ function planFor(playerId: string): MemoryPlan {
     guarded: { item: inBackpack(playerId) },
     copies: {
       // Each of these tables needs a trigger that raises this number (see the migration `add_game_numbers`).
-      version: async () => (await getGameNumbers()).STATIC_DATA_REVISION,
+      version: readStaticDataRevision,
       tables: [
         'zone', 'zoneConnection', 'zoneMobFamily', 'mobFamily', 'mobFamilyMember', 'mobTemplate',
         'itemTemplate', 'dropTable', 'craftingRecipe', 'resourceNode',
       ],
     },
-    questions: [() => findActiveExpeditionMembership(playerId)],
+    questions: [() => findActiveExpeditionMembership(playerId), getGameNumbers],
   };
 }
 
