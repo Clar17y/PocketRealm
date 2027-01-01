@@ -336,6 +336,33 @@ describe('EncounterSiteCombatView', () => {
     expect(onPendingLoot.mock.calls).toEqual([['loot-1']]);
   });
 
+  it('asks what to keep also if the player leaves before the server answers', async () => {
+    const cleared = { outcome: 'site_cleared', chestReward: goldenChest, pendingLootSessionId: 'loot-1' } as const;
+    const onPendingLoot = vi.fn();
+    const leaveAfter = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name }));
+      cleanup();
+      await act(async () => {});
+    };
+
+    renderRoom({ onPendingLoot, onAutoResolve: async () => ({ ...result, ...cleared }) });
+    await leaveAfter(/Auto-Resolve/);
+    expect(onPendingLoot.mock.calls).toEqual([['loot-1']]);
+
+    renderRoom({ onPendingLoot, onStartRoom: async () => ({ ...started, ...cleared, siteAutoCleared: true }) });
+    await leaveAfter(/^Round by Round/);
+    expect(onPendingLoot).toHaveBeenCalledTimes(2);
+
+    renderRoom({
+      onPendingLoot,
+      onStartRoom: async () => started,
+      onResolveRound: async () => playedRound(1, [], { ...cleared, siteCleared: true }),
+    });
+    await click(/^Round by Round/);
+    await leaveAfter(/^Next Round/);
+    expect(onPendingLoot).toHaveBeenCalledTimes(3);
+  });
+
   it('shows the chest if all monsters have left before the fight', async () => {
     // Nothing else is in the server's answer then.
     const empty = { siteAutoCleared: true, chestReward: { ...goldenChest, rarity: 'common' } } as unknown as EncounterStartRoomResponse;

@@ -19,6 +19,7 @@ import { TEMPLATE_BONUS } from '@/components/combat/templateBonus.constants';
 import { TemplateBonusNote } from '@/components/combat/TemplateBonusNote';
 import { XpGrantList } from '@/components/combat/XpGrantList';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
+import { useHasLeft } from '@/hooks/useHasLeft';
 import { usePendingLootAfter } from '@/hooks/usePendingLootAfter';
 import { getStaggerDelay } from '@/lib/animations';
 import { monsterImageSrc, zoneImageSrc } from '@/lib/assets';
@@ -154,6 +155,12 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
 
   // The screen closes with Done, or when the player goes elsewhere.
   usePendingLootAfter(true, end?.pendingLootSessionId ?? null, props.onPendingLoot);
+  const hasLeft = useHasLeft();
+
+  const finish = (result: FightEnd) => {
+    setEnd(result);
+    if (hasLeft.current && result.pendingLootSessionId) props.onPendingLoot(result.pendingLootSessionId);
+  };
 
   // Auto-playback state
   const [playbackRounds, setPlaybackRounds] = useState<EncounterRoundSnapshot[]>([]);
@@ -178,7 +185,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const showStartedRoom = (room: EncounterStartRoomResponse, nextState: CombatState) => {
     if (room.siteAutoCleared) {
       // The monsters have all gone in the meantime, and the chest is there already
-      setEnd({ ...room, outcome: 'site_cleared' });
+      finish({ ...room, outcome: 'site_cleared' });
       setState('room_result');
       return;
     }
@@ -225,7 +232,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       setPlaybackRounds(result.rounds);
       isPlayingBackRef.current = true;
       setState('auto_playback');
-      setEnd(result);
+      finish(result);
 
       // Start animated playback
       if (shownRounds === 0 && result.telegraphs?.length) await waitForRound();
@@ -289,7 +296,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         setNextRound(readNextRound(result));
         return;
       }
-      setEnd({ ...result, outcome: result.outcome });
+      finish({ ...result, outcome: result.outcome });
       await waitForRound();
       setState('room_result');
     } catch (err) {

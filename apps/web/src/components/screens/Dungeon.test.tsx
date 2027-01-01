@@ -315,6 +315,17 @@ describe('Dungeon', () => {
     expect(api.getDungeon).toHaveBeenCalledTimes(2);
   });
 
+  it('asks what to keep also if the player leaves before the server answers', async () => {
+    const payout = { loot: [gemstone], pendingLootSessionId: 'session' };
+    vi.mocked(api.finishDungeonFight).mockResolvedValue({ data: fightResult({ outcome: 'defeated', payout }) });
+    const { onPendingLoot } = await renderDungeon(overview({ run: run({ depth: 2 }) }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Auto-Resolve/ }));
+    cleanup();
+    await act(async () => {});
+    expect(onPendingLoot).toHaveBeenCalledExactlyOnceWith('session');
+  });
+
   it('waits for turns without ending the run', async () => {
     await renderDungeon(overview({ run: run() }), { turns: 99 });
     expect(screen.getByRole('button', { name: /^Auto-Resolve/ })).toHaveProperty('disabled', true);
