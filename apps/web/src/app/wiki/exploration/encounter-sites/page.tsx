@@ -129,6 +129,15 @@ export default function EncounterSitesPage() {
         optimised for the mob types present.
       </p>
 
+      <h3>Announced Attacks</h3>
+      <p>
+        Every monster announces its strong attack one round ahead. Counter or
+        Ward stops it and costs the monster its next move, see{' '}
+        <a href="/wiki/combat/defensive-mechanics">Defensive Mechanics</a>.
+        Your <a href="/wiki/combat/templates">combat template</a> can react to
+        it, so this works with auto-resolve, too.
+      </p>
+
       <h2>Turn Cost</h2>
       <p>
         Each mob fought costs{' '}

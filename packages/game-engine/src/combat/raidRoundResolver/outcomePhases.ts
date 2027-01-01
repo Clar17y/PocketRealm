@@ -1,13 +1,13 @@
 import type {
   ActionDefinition,
   BossActiveEffect,
+  CombatPotion,
   DefensiveActionEntry,
   EffectTickEntry,
   ExpeditionMobState,
   ExpeditionRoundLog,
   HealingEntry,
   MobActionResult,
-  MobTelegraphEntry,
   PlayerRoundActionEntry,
   PotionConsumed,
   RaidParticipantResult,
@@ -16,17 +16,11 @@ import type {
 } from '@pocketrealm/shared';
 import { COMBAT_ACTION_CONSTANTS, mobDisplayName } from '@pocketrealm/shared';
 import { applyDefenceReduction } from '../damageCalculator';
-import { applyResourceCosts, resolveSupportiveActions } from '../combatHelpers';
+import { applyResourceCosts } from '../combatHelpers';
 import { tickTaunts } from '../threatSystem';
-import {
-  actionLabel,
-  getHealingEntries,
-  resolvePlayerOffensive,
-  type OffensiveAttackContext,
-  type RaidRoundRng,
-} from '../raidPlayerPhase';
-import { resolveMobActions } from '../raidMobPhase';
-import { findCleansableEffects, findPotionForMove } from '../potionSelection';
+import type { RaidRoundRng } from '../raidPlayerPhase';
+import { announceMoves, resolveMobActions } from '../raidMobPhase';
+import { findCleansableEffects, findStrongestResourcePotionIndex, isResourcePotionType } from '../potionSelection';
 
 export function resolveRaidOutcomePhases({
   input,
@@ -34,8 +28,6 @@ export function resolveRaidOutcomePhases({
   logPlayerAttacks,
   logDefences,
   logHealing,
-  offensiveCtx,
-  playerActionDefs,
   getUsername,
   defStances,
   mobState,
@@ -66,14 +58,11 @@ export function resolveRaidOutcomePhases({
     intendedActionDef: ActionDefinition | null;
     exhaustedReason: import('@pocketrealm/shared').ExhaustedActionReason | null;
     healTargetPlayerId: string | null;
-    alternateActionDef: ActionDefinition | null;
     costPaid?: boolean;
   }>;
   logPlayerAttacks: PlayerRoundActionEntry[];
   logDefences: DefensiveActionEntry[];
   logHealing: HealingEntry[];
-  offensiveCtx: OffensiveAttackContext;
-  playerActionDefs: Record<string, ActionDefinition>;
   getUsername: (id: string) => string;
   defStances: Map<string, {
     avoidsPhysical: boolean;
@@ -92,9 +81,9 @@ export function resolveRaidOutcomePhases({
   const allPotionsConsumed: PotionConsumed[] = [];
   const perParticipantPotions: Map<number, PotionConsumed[]> = new Map();
   const potionSicknessToApply: { participantIndex: number }[] = [];
+  const consumedPotionIndices: Map<number, Set<number>> = new Map();
   const cleanseResults: Map<number, { debuffNames: Set<string>; dotNamesToRemove: Set<string> }> = new Map();
   const buffPotionResults: Map<number, BossActiveEffect[]> = new Map();
-  const potionFallbackIndices: number[] = [];
 
   for (let index = 0; index < pState.length; index += 1) {
     const state = pState[index];
@@ -104,22 +93,33 @@ export function resolveRaidOutcomePhases({
       continue;
     }
 
+    const isPotionAction = definition.actionType === 'use_potion'
+      || definition.actionType === 'use_cleanse_potion'
+      || definition.actionType === 'use_buff_potion';
+    if (!isPotionAction) {
+      continue;
+    }
+
+    const hasSickness = (participant.activeEffects ?? []).some((effect: { stat: string }) => effect.stat === 'potionSickness');
+    if (hasSickness) {
+      continue;
+    }
+
     const potions = participant.availablePotions ?? [];
-    const activeEffects = participant.activeEffects ?? [];
-    const potionIndex = findPotionForMove(definition, potions, activeEffects);
-    if (potionIndex === null) {
-      continue;
-    }
-    if (potionIndex === -1) {
-      if (state.alternateActionDef) {
-        potionFallbackIndices.push(index);
-      }
-      continue;
-    }
-    const potion = potions[potionIndex];
+    const usedIndices = consumedPotionIndices.get(index);
 
     if (definition.actionType === 'use_potion') {
       const potionType = definition.potionType ?? 'hp';
+      if (!isResourcePotionType(potionType)) {
+        continue;
+      }
+
+      const potionIndex = findStrongestResourcePotionIndex(potions, potionType, usedIndices);
+      if (potionIndex === -1) {
+        continue;
+      }
+
+      const potion = potions[potionIndex];
       let actualRestore = 0;
       if (potionType === 'hp') {
         actualRestore = Math.min(potion.healAmount, participant.maxHp - state.hp);
@@ -134,6 +134,11 @@ export function resolveRaidOutcomePhases({
         actualRestore = Math.min(potion.healAmount, participant.maxMana - state.mana);
         state.mana += actualRestore;
       }
+
+      if (!consumedPotionIndices.has(index)) {
+        consumedPotionIndices.set(index, new Set());
+      }
+      consumedPotionIndices.get(index)!.add(potionIndex);
 
       const consumed: PotionConsumed = {
         templateId: potion.templateId,
@@ -162,7 +167,19 @@ export function resolveRaidOutcomePhases({
     }
 
     if (definition.actionType === 'use_cleanse_potion') {
-      const { statDebuffs, magicDots } = findCleansableEffects(activeEffects);
+      const potionIndex = potions.findIndex((potion: CombatPotion, potionIdx: number) =>
+        potion.potionType === 'cleanse' && (!usedIndices || !usedIndices.has(potionIdx)),
+      );
+      if (potionIndex === -1) {
+        continue;
+      }
+
+      const { statDebuffs, magicDots } = findCleansableEffects(participant.activeEffects ?? []);
+      if (statDebuffs.length === 0 && magicDots.length === 0) {
+        continue;
+      }
+
+      const potion = potions[potionIndex];
       const cleansedNames: string[] = [];
       const debuffNames = new Set(statDebuffs.map((effect: BossActiveEffect) => effect.name));
       for (const name of debuffNames) {
@@ -192,6 +209,10 @@ export function resolveRaidOutcomePhases({
       if (!cleanseResults.has(index)) {
         cleanseResults.set(index, { debuffNames, dotNamesToRemove });
       }
+      if (!consumedPotionIndices.has(index)) {
+        consumedPotionIndices.set(index, new Set());
+      }
+      consumedPotionIndices.get(index)!.add(potionIndex);
 
       const consumed: PotionConsumed = { templateId: potion.templateId, name: potion.name, healAmount: 0, round: input.roundNumber };
       allPotionsConsumed.push(consumed);
@@ -213,9 +234,18 @@ export function resolveRaidOutcomePhases({
     }
 
     if (definition.actionType === 'use_buff_potion') {
+      const potionType = definition.potionType as 'buff_attack' | 'buff_defence';
+      const potionIndex = potions.findIndex((potion: CombatPotion, potionIdx: number) =>
+        potion.potionType === potionType && (!usedIndices || !usedIndices.has(potionIdx)),
+      );
+      if (potionIndex === -1) {
+        continue;
+      }
+
+      const potion = potions[potionIndex];
       const duration = potion.buffDuration ?? 5;
       const value = potion.buffValue ?? 0;
-      const buffsToApply: BossActiveEffect[] = potion.potionType === 'buff_attack'
+      const buffsToApply: BossActiveEffect[] = potionType === 'buff_attack'
         ? [{
           name: 'Elixir of Power',
           stat: 'attackPercent',
@@ -232,6 +262,10 @@ export function resolveRaidOutcomePhases({
       }
       buffPotionResults.get(index)!.push(...buffsToApply);
 
+      if (!consumedPotionIndices.has(index)) {
+        consumedPotionIndices.set(index, new Set());
+      }
+      consumedPotionIndices.get(index)!.add(potionIndex);
       const consumed: PotionConsumed = { templateId: potion.templateId, name: potion.name, healAmount: 0, round: input.roundNumber };
       allPotionsConsumed.push(consumed);
       if (!perParticipantPotions.has(index)) {
@@ -248,35 +282,6 @@ export function resolveRaidOutcomePhases({
         amountHealed: 0,
         targetPlayerId: state.playerId,
         targetUsername: getUsername(state.playerId),
-      });
-    }
-  }
-
-  for (const index of potionFallbackIndices) {
-    const state = pState[index];
-    const participant = input.participants[index];
-    const alternateDefinition = state.alternateActionDef!;
-
-    state.actionDef = alternateDefinition;
-    state.actionId = alternateDefinition.id;
-    state.stamina -= alternateDefinition.cost.stamina;
-    state.mana -= alternateDefinition.cost.mana;
-    state.stamina = Math.min(participant.maxStamina, state.stamina + participant.staminaRegenPerRound);
-    state.mana = Math.min(participant.maxMana, state.mana + participant.manaRegenPerRound);
-
-    if (alternateDefinition.category === 'offensive' && state.hp > 0) {
-      const entries = resolvePlayerOffensive(participant, state, alternateDefinition, input.threatTable, offensiveCtx);
-      logPlayerAttacks.push(...entries);
-    } else if (alternateDefinition.actionType === 'heal_self' || alternateDefinition.actionType === 'heal_ally') {
-      resolveSupportiveActions([participant], [state], input.threatTable);
-      logHealing.push(...getHealingEntries(state, alternateDefinition, playerActionDefs, getUsername));
-    } else if (alternateDefinition.category === 'defensive') {
-      logDefences.push({
-        entryType: 'defensive',
-        playerId: participant.playerId,
-        username: getUsername(participant.playerId),
-        actionId: alternateDefinition.id,
-        actionLabel: actionLabel(alternateDefinition.id, playerActionDefs),
       });
     }
   }
@@ -339,9 +344,9 @@ export function resolveRaidOutcomePhases({
           hpAfter: mob.hp,
         });
       }
-      effect.roundsRemaining -= 1;
-      if (effect.roundsRemaining > 0) {
-        remaining.push(effect);
+      const ticked = { ...effect, roundsRemaining: effect.roundsRemaining - 1 };
+      if (ticked.roundsRemaining > 0) {
+        remaining.push(ticked);
       }
     }
     mob.activeEffects = remaining;
@@ -451,25 +456,13 @@ export function resolveRaidOutcomePhases({
     potionsConsumed: perParticipantPotions.get(index) ?? [],
   }));
 
-  const telegraphs: MobTelegraphEntry[] = [];
-  for (const mob of mobState) {
-    if (mob.hp <= 0) {
-      continue;
-    }
-
-    const nextIndex = input.roundNumber % mob.actionTemplate.length;
-    const nextAction = mob.actionTemplate[nextIndex];
-    if (nextAction?.isTelegraphed) {
-      telegraphs.push({
-        mobId: mob.id,
-        mobName: mobDisplayName(mob),
-        actionId: nextAction.actionId,
-        actionLabel: nextAction.label ?? actionLabel(nextAction.actionId, mobActionDefs),
-        targetMode: nextAction.targetMode,
-        warningText: `${mobDisplayName(mob)} is preparing ${nextAction.label ?? actionLabel(nextAction.actionId, mobActionDefs)}!`,
-      });
-    }
-  }
+  // Everybody in a raid sees the same log, but each of them takes another damage
+  const [onlyPlayer] = input.participants.length === 1 ? input.participants : [];
+  const telegraphs = announceMoves(
+    mobState,
+    input.roundNumber + 1,
+    onlyPlayer && { stats: onlyPlayer.stats, activeEffects: participantEffectsAfter[0] },
+  );
 
   const mobsKilledThisRound = Math.max(
     0,

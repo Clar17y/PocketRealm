@@ -7,6 +7,7 @@ import {
   type QuestProgressUpdate,
 } from '@pocketrealm/shared';
 import {
+  announceMoves,
   applyDungeonBonuses,
   keepDungeonLootAfterDefeat,
   restAfterDungeonFloor,
@@ -23,6 +24,7 @@ import {
   getEncounterFightOutcome,
   playEncounterRound,
   toInitialMobSnapshot,
+  withRandomStart,
 } from '../encounterSiteCombatCore';
 import { trackEncounterSiteKillProgress } from '../encounterSiteProgressService';
 import { getGameNumbers } from '../gameNumbersService';
@@ -128,11 +130,12 @@ async function prepareFight(run: DungeonRun, username: string): Promise<DungeonF
     getGameNumbers(),
     getDungeonFloor(run.week, run.floor),
   ]);
-  const [{ participant, attackSkill, guildXpBoost }, { mobs, xpReward }] = await Promise.all([
+  const [{ participant, attackSkill, guildXpBoost }, { mobs: mobsOfFloor, xpReward }] = await Promise.all([
     buildParticipantForEncounterSite(playerId, username, run.hp, maxHp, numbers),
     loadDungeonMobs(floor, level),
   ]);
 
+  const mobs = mobsOfFloor.map(withRandomStart);
   const fighter = applyDungeonBonuses(participant, bonuses, level, run.floor);
   return {
     ...beginEncounterFight({
@@ -144,6 +147,7 @@ async function prepareFight(run: DungeonRun, username: string): Promise<DungeonF
     }, mobs),
     mobFamilyName: floor.mobFamilyName,
     initialMobs: toInitialMobSnapshot(mobs),
+    telegraphs: announceMoves(mobs, 1, fighter),
     rounds: [],
     byHand: false,
     attackSkill,
@@ -163,7 +167,7 @@ async function settleRounds(
   turnsToPay: number,
 ): Promise<DungeonFightReport> {
   fight.rounds.push(...rounds);
-  const { initialMobs, byHand, xpReward } = fight;
+  const { initialMobs, telegraphs, byHand, xpReward } = fight;
   const { floor, level, bonuses } = run;
   const outcome = getEncounterFightOutcome(fight);
   const cleared = outcome === 'cleared';
@@ -193,6 +197,7 @@ async function settleRounds(
     outcome,
     floor,
     initialMobs,
+    telegraphs,
     rounds,
     byHand,
     found: await describeDungeonLoot(found),

@@ -53,6 +53,7 @@ import { grantEncounterSiteChestRewardsTx, type EncounterSiteDefeatedPromotedRol
 import {
   applyEncounterRoleModifiers,
   resolveEncounterRoleActionTemplate,
+  startAtRandomMove,
 } from './encounterSiteMobRoleService';
 import { storePendingLoot } from './pendingLootService';
 
@@ -250,6 +251,7 @@ export function playEncounterRound(
     roundNumber: fight.round,
     numbers,
     splashCascade: true,
+    counterStaggers: true,
   };
 
   const result = resolveRaidRound(input, undefined, 'pve_open_world');
@@ -512,9 +514,14 @@ export async function loadRoomMobsAsRaidState(
     const zoneModifiedTemplate = applyMobEventModifiers(prefixedTemplate, zoneModifiers);
     const { mob, xpReward } = toRoomMob(zoneModifiedTemplate, slot, mobFamilyName);
     mobXpByEncounterMobId[mob.id] = xpReward;
-    expeditionMobs.push(mob);
+    expeditionMobs.push(withRandomStart(mob));
   }
   return { mobs: expeditionMobs, mobXpByEncounterMobId };
+}
+
+/** The monster at the beginning of a fight, where it starts anywhere in its moves. */
+export function withRandomStart(mob: ExpeditionMobState): ExpeditionMobState {
+  return { ...mob, actionTemplate: startAtRandomMove(mob.actionTemplate, mob.role ?? 'trash') };
 }
 
 /** Gives a monster the strength and the moves of its role in the room. */
@@ -716,12 +723,7 @@ export async function buildParticipantForEncounterSite(
     targetMobId: null,
     healTargetPlayerId: null,
     stats,
-    template: prep.playerTemplate.map(s => ({
-      actionId: s.actionId,
-      condition: s.condition,
-      thenActionId: s.thenActionId ?? undefined,
-      sortOrder: s.sortOrder,
-    })),
+    template: prep.playerTemplate,
     actionDefinitions: filteredActions,
     hp: currentHp,
     maxHp,

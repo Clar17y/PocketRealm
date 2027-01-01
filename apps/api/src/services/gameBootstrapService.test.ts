@@ -225,8 +225,10 @@ describe('getGameBootstrap', () => {
             threshold: null,
             effectName: null,
             thenActionId: null,
+            aim: null,
           },
         ],
+        reactions: [],
       },
       {
         id: 'template-2',
@@ -246,8 +248,10 @@ describe('getGameBootstrap', () => {
             threshold: null,
             effectName: null,
             thenActionId: null,
+            aim: null,
           },
         ],
+        reactions: [],
       },
     ] as never);
 
@@ -276,6 +280,7 @@ describe('getGameBootstrap', () => {
         createdAt: '2026-06-01T00:00:00.000Z',
         updatedAt: '2026-06-01T00:00:00.000Z',
         slots: [{ id: 'slot-1', sortOrder: 0, actionId: 'light_attack' }],
+        reactions: [],
       },
       {
         id: 'template-2',
@@ -285,6 +290,7 @@ describe('getGameBootstrap', () => {
         createdAt: '2026-06-02T00:00:00.000Z',
         updatedAt: '2026-06-02T00:00:00.000Z',
         slots: [{ id: 'slot-2', sortOrder: 0, actionId: 'defend' }],
+        reactions: [],
       },
     ]);
     expect(result.guild).toBeNull();

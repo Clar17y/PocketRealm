@@ -7,6 +7,7 @@ import type {
   EncounterPlayerState,
   EncounterRoundSnapshot,
 } from './encounter.types';
+import type { MobTelegraphEntry } from './expedition.types';
 
 /** What a bonus helps with. After each floor the player chooses between one of each kind. */
 export type DungeonBonusKind = 'might' | 'guard' | 'fortune';
@@ -74,6 +75,8 @@ export interface DungeonFloorView {
 
 /** A fight by hand, as far as it has got */
 export interface DungeonFightView {
+  /** Attacks announced for the first round. Later ones are in the log of the round before. Not every server sends them yet. */
+  telegraphs?: MobTelegraphEntry[];
   rounds: EncounterRoundSnapshot[];
   /** The player has picked a move or a target, so the floor pays like a room fought by hand. */
   byHand: boolean;
@@ -125,7 +128,7 @@ export interface DungeonPayout {
   pendingLootSessionId: string | null;
 }
 
-export interface DungeonFightResult {
+export interface DungeonFightResult extends Pick<DungeonFightView, 'telegraphs'> {
   outcome: 'ongoing' | 'cleared' | 'defeated';
   floor: number;
   initialMobs: EncounterMobSnapshot[];

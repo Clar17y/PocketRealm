@@ -4,6 +4,7 @@ import { DUNGEON_CONSTANTS } from '@pocketrealm/shared';
 import type { HpState } from '@/app/game/gameController.types';
 import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { PixelCard } from '@/components/PixelCard';
+import { ANNOUNCED_ATTACKS_HOW_TO } from '@/components/combat/announcedAttacks.constants';
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
 import { SkeletonCard } from '@/components/common/LoadingSkeleton';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
@@ -38,6 +39,7 @@ const HOW_TO = [
     heading: 'By Template or by Hand',
     text: `If your template fights alone, the floor pays ${TEMPLATE_BONUS}. Round by round you see its next move and can replace it, or tap the monster you want to hit.`,
   },
+  ANNOUNCED_ATTACKS_HOW_TO,
   {
     heading: 'What Happens Here Stays Here',
     text: 'You go in rested, and nothing in the dungeon costs you health outside. Turns, potions and the wear on your gear are real.',

@@ -76,12 +76,32 @@ describe('CombatPlayback', () => {
 
   it('scrolls to the stage first and to the button once the player has to press it', () => {
     play({ outcome: 'draw' });
-    expect(scrollIntoView.mock.contexts.map((element) => element.querySelector('section') !== null)).toEqual([true]);
+    const scrolledTo = scrollIntoView.mock.contexts as HTMLElement[];
+    expect(scrolledTo.map((element) => element.querySelector('section') !== null)).toEqual([true]);
 
     wait(1000);
     wait(1000);
     const shown = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
     expect(shown.contains(screen.getByRole('button', { name: 'Continue' }))).toBe(true);
+  });
+
+  it('warns of an announced attack until it has been made', () => {
+    const announced: LastCombatLogEntry = {
+      round: 1, actor: 'combatantB', action: 'announce', actionName: 'Heavy Blow', message: 'Young Wolf is preparing Heavy Blow!',
+      announcement: { damageType: 'physical', expectedDamage: 38 }, combatantAHpAfter: 40, combatantBHpAfter: 40,
+    };
+    const { container } = play({ log: [announced, ...log] });
+
+    wait(1000);
+    expect(caption(container)).toBe('Young Wolf is preparing Heavy Blow!');
+    expect(container.querySelector('.stage-preparing')).not.toBeNull();
+    expect(container.textContent).toContain('is coming, about 38 physical dmg');
+
+    wait(1000);
+    expect(container.querySelector('.stage-preparing')).not.toBeNull();
+
+    wait(1000);
+    expect(container.querySelector('.stage-preparing')).toBeNull();
   });
 
   it('fights in the arena unless it is told where', () => {

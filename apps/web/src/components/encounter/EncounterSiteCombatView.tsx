@@ -11,6 +11,7 @@ import {
   CombatRoundLog,
 } from '@/components/common/combat';
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
+import { ANNOUNCED_ATTACKS_HOW_TO } from '@/components/combat/announcedAttacks.constants';
 import { FightStage } from '@/components/combat/FightStage';
 import { beatsOfRounds } from '@/components/combat/fightStageUtils';
 import { RoundCaption } from '@/components/combat/RoundCaption';
@@ -27,7 +28,9 @@ import type {
   EncounterFleeResult,
 } from '@/lib/api/combat';
 import { formatEncounterMobDisplayName, mobBaseName, parseEncounterMobSlot } from '@pocketrealm/shared';
-import type { EncounterMobRole, ExpeditionMobInfo, ExpeditionRoundLog, CombatTemplateData } from '@pocketrealm/shared';
+import type {
+  CombatTemplateData, EncounterMobRole, ExpeditionMobInfo, ExpeditionRoundLog, MobTelegraphEntry,
+} from '@pocketrealm/shared';
 
 type CombatState = 'room_preview' | 'auto_playback' | 'manual_combat' | 'room_result';
 type EncounterSkillXpGrants = NonNullable<EncounterAutoResolveResponse['skillXpGrants']>;
@@ -106,6 +109,8 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const [mobs, setMobs] = useState<ExpeditionMobInfo[]>(props.initialMobs);
   const [playerState, setPlayerState] = useState(props.playerState);
   const [roundLogs, setRoundLogs] = useState<ExpeditionRoundLog[]>([]);
+  /** Attacks announced for the first round. Later ones are in the log of the round before. */
+  const [firstTelegraphs, setFirstTelegraphs] = useState<MobTelegraphEntry[]>([]);
   const [targetMobId, setTargetMobId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [outcome, setOutcome] = useState<'cleared' | 'defeated' | 'site_cleared' | null>(null);
@@ -151,6 +156,12 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     };
   }, []);
 
+  const showStartedRoom = (room: EncounterStartRoomResponse) => {
+    setMobs(startRoomMobsToExpeditionMobs(room.mobs));
+    setPlayerState(room.playerState);
+    setFirstTelegraphs(room.telegraphs ?? []);
+  };
+
   // On mount, if resuming, probe for an existing manual combat session
   const hasProbed = useRef(false);
   useEffect(() => {
@@ -160,18 +171,10 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     (async () => {
       try {
         const result = await props.onStartRoom();
-        if (result.roundNumber > 0) {
-          // Resuming an existing session — jump to manual_combat
-          setMobs(startRoomMobsToExpeditionMobs(result.mobs));
-          setPlayerState(result.playerState);
-          setRoundLogs(result.roundLogs ?? []);
-          setState('manual_combat');
-        } else {
-          // Fresh session was created by the probe — update mobs with server data
-          setMobs(startRoomMobsToExpeditionMobs(result.mobs));
-          setPlayerState(result.playerState);
-          setRoundLogs(result.roundLogs ?? []);
-        }
+        showStartedRoom(result);
+        setRoundLogs(result.roundLogs ?? []);
+        // Otherwise the probe has created a fresh session
+        if (result.roundNumber > 0) setState('manual_combat');
       } catch {
         // No session exists or site error — stay in room_preview
       }
@@ -189,6 +192,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       if (result.initialMobs) {
         setMobs(startRoomMobsToExpeditionMobs(result.initialMobs));
       }
+      setFirstTelegraphs(result.telegraphs ?? []);
 
       setPlaybackRounds(result.rounds);
       isPlayingBackRef.current = true;
@@ -199,7 +203,13 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       if (result.respawnedTo) setRespawnedTo(result.respawnedTo.townName);
       if (result.skillXpGrants) setXpGrants(result.skillXpGrants);
 
+      const waitForNextRound = () => new Promise<void>(resolve => {
+        playbackResolveRef.current = resolve;
+        playbackTimerRef.current = setTimeout(() => { playbackTimerRef.current = null; playbackResolveRef.current = null; resolve(); }, 1200);
+      });
+
       // Start animated playback
+      if (result.telegraphs?.length) await waitForNextRound();
       for (let i = 0; i < result.rounds.length; i++) {
         if (!isPlayingBackRef.current) break;
 
@@ -207,11 +217,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         setRoundLogs(prev => [...prev, snapshot.log]);
         setMobs(prev => updateMobsFromSnapshot(prev, snapshot.mobStates));
         setPlayerState(snapshot.playerState);
-
-        await new Promise<void>(resolve => {
-          playbackResolveRef.current = resolve;
-          playbackTimerRef.current = setTimeout(() => { playbackTimerRef.current = null; playbackResolveRef.current = null; resolve(); }, 1200);
-        });
+        await waitForNextRound();
       }
 
       isPlayingBackRef.current = false;
@@ -240,9 +246,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const handleStartManual = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await props.onStartRoom();
-      setMobs(startRoomMobsToExpeditionMobs(result.mobs));
-      setPlayerState(result.playerState);
+      showStartedRoom(await props.onStartRoom());
       setState('manual_combat');
     } catch (err) {
       props.setError((err as Error).message ?? 'Failed to start room');
@@ -296,6 +300,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       setMobs(nextRoom.mobs);
       setPlayerState(nextRoom.playerState);
       setHasDecayedMobs(nextRoom.hasDecayedMobs);
+      setFirstTelegraphs([]);
       setRoundLogs([]);
       setOutcome(null);
       setChestReward(null);
@@ -314,9 +319,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const handleRetry = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await props.onStartRoom();
-      setMobs(startRoomMobsToExpeditionMobs(result.mobs));
-      setPlayerState(result.playerState);
+      showStartedRoom(await props.onStartRoom());
       setRoundLogs([]);
       setOutcome(null);
       setFleeResult(null);
@@ -348,6 +351,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   // --- Render ---
 
   const lastLog = roundLogs.at(-1);
+  const telegraphs = state === 'room_result' ? [] : lastLog?.telegraphs ?? firstTelegraphs;
 
   return (
     <div className="flex flex-col gap-3">
@@ -363,6 +367,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
             heading: 'Auto-Resolve vs Manual',
             text: 'Auto-resolve uses your active combat template to clear a room instantly. Fighting manually lets you control each round. Auto-resolved rooms earn a bonus loot chance on site completion.',
           },
+          ANNOUNCED_ATTACKS_HOW_TO,
           {
             heading: 'Splash Cascade',
             text: 'Encounter site combat features Splash Cascade: when your attack misses, it bounces to other enemies in the room. Each bounce re-rolls hit chance against a new target. Expand the combat log to see the full cascade chain.',
@@ -399,12 +404,17 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
             hp: mob.hp,
             maxHp: mob.maxHp,
             effects: mob.activeEffects,
-            isPreparing: lastLog?.telegraphs.some(({ mobId }) => mobId === mob.id),
+            warning: telegraphs.find(({ mobId }) => mobId === mob.id),
           }))}
           beats={beatsOfRounds(roundLogs)}
-          caption={lastLog
-            ? <RoundCaption log={lastLog} totalRounds={state === 'auto_playback' ? playbackRounds.length : undefined} />
-            : state === 'manual_combat' && mobs.length > 1 && 'Tap a monster to target it.'}
+          caption={(lastLog || telegraphs.length > 0 || state === 'manual_combat') && (
+            <RoundCaption
+              log={lastLog}
+              totalRounds={state === 'auto_playback' ? playbackRounds.length : undefined}
+              hint={state === 'manual_combat' && mobs.length > 1 && 'Tap a monster to target it.'}
+              telegraphs={telegraphs}
+            />
+          )}
           targetId={targetMobId}
           onSetTarget={state === 'room_preview' || state === 'manual_combat' ? setTargetMobId : undefined}
         />

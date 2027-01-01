@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { makeEncounterMobId, type EncounterMobSlot, type ExpeditionRoundLog } from '@pocketrealm/shared';
 
 const databaseMocks = vi.hoisted(() => ({
@@ -301,6 +301,9 @@ describe('countEncounterSiteHits', () => {
 
 describe('loadRoomMobsAsRaidState', () => {
   it('applies role modifiers per slot when the same template is trash and elite', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.3);
+    onTestFinished(() => random.mockRestore());
+
     const result = await loadRoomMobsAsRaidState(
       [
         makeEncounterSlot(0, 'trash'),
@@ -317,11 +320,12 @@ describe('loadRoomMobsAsRaidState', () => {
     expect(elite).toBeDefined();
     expect(elite!.maxHp).toBeGreaterThan(trash!.maxHp);
     expect(elite!.stats.damageMin).toBeGreaterThan(trash!.stats.damageMin);
+    // Starts at its second move, because of the random number
     expect(elite!.actionTemplate.map(action => action.actionId)).toEqual([
-      'boss_root',
       'boss_physical_attack',
       'elite_venom_strike',
       'boss_physical_attack',
+      'boss_root',
     ]);
     expect(elite!.actionTemplate.map(action => action.targetMode)).toEqual([
       'single_target',

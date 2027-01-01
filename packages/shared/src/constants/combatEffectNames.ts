@@ -118,6 +118,8 @@ export function formatCombatEffectDescription(
     description = formatHealingOverTime(effect, includeDuration);
   } else if (effect.stat === 'pinned' || effect.stat === 'rooted') {
     description = `Forced to defend${formatDurationSuffix(effect, includeDuration)}`;
+  } else if (effect.stat === 'staggered') {
+    description = 'Loses its next move';
   } else if (effect.stat === 'marked_for_death') {
     description = `Marked for death${formatDurationSuffix(effect, includeDuration)}`;
   } else if (effect.modifier === 0) {

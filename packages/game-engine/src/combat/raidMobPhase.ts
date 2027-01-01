@@ -1,16 +1,21 @@
+import { BOSS_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/bossTemplateDefinitions';
 import type {
   ActionDefinition,
   BossActiveEffect,
+  RaidParticipant,
   RaidRoundInput,
   MobActionResult,
   ExpeditionMobState,
   MobActionLogEntry,
+  MobTelegraphEntry,
 } from '@pocketrealm/shared';
 import { COMBAT_CONSTANTS, COMBAT_ACTION_CONSTANTS, EXPEDITION_CONSTANTS, mobDisplayName } from '@pocketrealm/shared';
 import type { CombatParticipantState } from './combatHelpers';
 import { getEffectiveStatValue } from './combatHelpers';
 import { getSingleTarget } from './threatSystem';
-import { resolveHitCheck, calculateAvoidScore, calculateGlancingBlowDamage, applyDefenceReduction } from './damageCalculator';
+import {
+  resolveHitCheck, calculateAvoidScore, calculateExpectedDamage, calculateGlancingBlowDamage, applyDefenceReduction,
+} from './damageCalculator';
 import type { CombatMode } from '@pocketrealm/shared';
 import type { RaidRoundRng } from './raidPlayerPhase';
 import { actionLabel } from './raidPlayerPhase';
@@ -48,6 +53,55 @@ function getMobDamageRange(
   return { damageMin, damageMax };
 }
 
+function isAttack({ category, actionType }: ActionDefinition): boolean {
+  return category === 'offensive' || actionType === 'debuff_spell';
+}
+
+/** The effect that costs a monster its move, if it has one. */
+function findHindrance({ activeEffects }: ExpeditionMobState): BossActiveEffect | undefined {
+  return activeEffects.find(({ stat, roundsRemaining }) => (stat === 'pinned' || stat === 'staggered') && roundsRemaining > 0);
+}
+
+/**
+ * What the monsters have announced for a round. With a player it includes the damage that this player has to expect. An
+ * attack on a single target only hits the one who has the monsters' attention.
+ */
+export function announceMoves(
+  mobs: readonly ExpeditionMobState[],
+  roundNumber: number,
+  player?: Pick<RaidParticipant, 'stats' | 'activeEffects'>,
+  hasAttention = true,
+): MobTelegraphEntry[] {
+  return mobs.flatMap((mob) => {
+    const move = mob.actionTemplate[(roundNumber - 1) % mob.actionTemplate.length];
+    if (mob.hp <= 0 || !move?.isTelegraphed || findHindrance(mob)) return [];
+
+    const mobName = mobDisplayName(mob);
+    const label = move.label ?? actionLabel(move.actionId, BOSS_ACTION_DEFINITIONS);
+    const entry: MobTelegraphEntry = {
+      mobId: mob.id,
+      mobName,
+      actionId: move.actionId,
+      actionLabel: label,
+      targetMode: move.targetMode,
+      warningText: `${mobName} is preparing ${label}!`,
+    };
+    const definition = BOSS_ACTION_DEFINITIONS[move.actionId];
+    if (!definition || !isAttack(definition)) return [entry];
+
+    entry.damageType = definition.damageType === 'magic' ? 'magic' : 'physical';
+    if (player && (hasAttention || move.targetMode === 'aoe')) {
+      const defenceStat = entry.damageType === 'magic' ? 'magicDefence' : 'defence';
+      entry.expectedDamage = calculateExpectedDamage(
+        getMobDamageRange(mob),
+        definition.damageMultiplier,
+        getEffectiveStatValue(player.stats[defenceStat], player.activeEffects, defenceStat),
+      );
+    }
+    return [entry];
+  });
+}
+
 export function resolveMobActions(params: {
   mobState: (ExpeditionMobState & { hp: number; activeEffects: BossActiveEffect[] })[];
   pState: (CombatParticipantState & {
@@ -79,23 +133,20 @@ export function resolveMobActions(params: {
   for (const mob of mobState) {
     if (mob.hp <= 0) continue;
 
-    // Pinned mobs skip their attack (forced defend)
-    const isPinned = mob.activeEffects.some(
-      e => e.stat === 'pinned' && e.roundsRemaining > 0,
-    );
-    if (isPinned) {
+    const hindrance = findHindrance(mob);
+    if (hindrance) {
       logMobActions.push({
         mobId: mob.id,
         mobName: mobDisplayName(mob),
-        actionId: 'pinned',
-        actionLabel: 'Pinned',
+        actionId: hindrance.stat,
+        actionLabel: hindrance.name,
         targetMode: 'single_target',
         wasTelegraphed: false,
         targets: [],
       });
       mobActionResults.push({
         mobId: mob.id,
-        actionId: 'pinned',
+        actionId: hindrance.stat,
         targetMode: 'single_target',
         targetPlayerIds: [],
         damageDealt: 0,
@@ -177,7 +228,7 @@ export function resolveMobActions(params: {
       continue;
     }
 
-    if (mActionDef.category === 'offensive' || mActionDef.actionType === 'debuff_spell') {
+    if (isAttack(mActionDef)) {
       let targets: string[] = [];
       const currentAggroHolder = getSingleTarget(input.threatTable, aliveAfterOffensive);
 
@@ -216,6 +267,10 @@ export function resolveMobActions(params: {
             mobHitScore,
             playerAvoidScore,
           });
+          if (input.counterStaggers && templateAction.isTelegraphed) {
+            // The rest of this round and the next one
+            mob.activeEffects.push({ name: 'Staggered', stat: 'staggered', modifier: 0, roundsRemaining: 2 });
+          }
           continue;
         }
 

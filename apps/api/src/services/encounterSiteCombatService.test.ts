@@ -1,5 +1,5 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, onTestFinished, vi } from 'vitest';
 import type {
   CombatantStats,
   RaidParticipant,
@@ -1018,7 +1018,22 @@ function expectNumbersBeforeDecay() {
     .toBeLessThan(routeHelperMocks.applyEncounterSiteDecayAndPersist.mock.invocationCallOrder[0]!);
 }
 
+/** Trash begins with its strong attack, which is the last of its three moves. */
+function beginWithTheStrongAttack() {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+  onTestFinished(() => random.mockRestore());
+}
+
 describe('autoResolveEncounterRoom', () => {
+  it('tells what the monsters have announced for the first round', async () => {
+    beginWithTheStrongAttack();
+    mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+
+    expect((await autoResolveEncounterRoom('test-player', 'site-1', 'Tester')).telegraphs).toEqual([
+      expect.objectContaining({ mobId: makeEncounterMobId(1), actionLabel: 'Heavy Blow', damageType: 'physical' }),
+    ]);
+  });
+
   it('charges the shared price for each monster in the room', async () => {
     mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1), makeEncounterSlot(2)]);
 
@@ -1156,6 +1171,15 @@ describe('autoResolveEncounterRoom', () => {
 });
 
 describe('startManualEncounterRoom', () => {
+  it('tells what the monsters have announced for the first round', async () => {
+    beginWithTheStrongAttack();
+    mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+
+    expect((await startManualEncounterRoom('test-player', 'site-1', 'Tester')).telegraphs).toEqual([
+      expect.objectContaining({ mobId: makeEncounterMobId(1), actionLabel: 'Heavy Blow', expectedDamage: expect.any(Number) }),
+    ]);
+  });
+
   it('keeps the shared price for each monster in the session', async () => {
     mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1), makeEncounterSlot(2)]);
 
@@ -1198,6 +1222,18 @@ describe('startManualEncounterRoom', () => {
       expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
       expect(redisMock.del).not.toHaveBeenCalled();
       expect(redisMock.set).not.toHaveBeenCalled();
+    });
+
+    it('tells what the monsters have announced for the next round', async () => {
+      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+      const [mob] = openFight.mobs;
+      const strongAttack = { actionId: 'trash_heavy_blow', targetMode: 'single_target', isTelegraphed: true };
+      redisMock.get.mockResolvedValue(JSON.stringify({
+        ...openFight,
+        mobs: [{ ...mob, actionTemplate: [...Array(4).fill(mob!.actionTemplate[0]), strongAttack] }],
+      }));
+
+      expect((await start()).telegraphs).toEqual([expect.objectContaining({ actionId: 'trash_heavy_blow' })]);
     });
 
     it('resumes it at a site that is gone, whose last round then refuses it', async () => {

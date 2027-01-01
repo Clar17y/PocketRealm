@@ -7,6 +7,7 @@ import type {
   DungeonRunView,
   EncounterMobSnapshot,
   EncounterRoundSnapshot,
+  MobTelegraphEntry,
   RaidParticipant,
 } from '@pocketrealm/shared';
 import {
@@ -40,6 +41,8 @@ type Moves = Pick<RaidParticipant, 'template' | 'actionDefinitions' | 'available
 export interface DungeonFight extends EncounterFight {
   mobFamilyName: string;
   initialMobs: EncounterMobSnapshot[];
+  /** Attacks announced for the first round */
+  telegraphs: MobTelegraphEntry[];
   rounds: EncounterRoundSnapshot[];
   byHand: boolean;
   attackSkill: AttackSkill;
@@ -171,9 +174,10 @@ export async function viewDungeonRun(run: DungeonRun): Promise<DungeonRunView> {
     loot,
     nextFloor,
     fight: fight && {
+      telegraphs: fight.telegraphs,
       rounds: fight.rounds,
       byHand: fight.byHand,
-      nextAction: getNextTemplateAction(fight.participant),
+      nextAction: getNextTemplateAction(fight.participant, fight.mobs, fight.round + 1),
       potions: countPotions(fight.participant),
     },
   };

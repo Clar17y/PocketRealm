@@ -1,13 +1,17 @@
 import type {
   ActionDefinition,
   ActiveEffect,
+  Aim,
   BossActiveEffect,
+  CombatPotion,
   CombatTemplateSlotData,
   ExhaustedActionReason,
   RaidParticipant,
 } from '@pocketrealm/shared';
 import { percentOf } from '@pocketrealm/shared';
 import { resolveAction } from './actionResolver';
+import type { EnemyView } from './enemyView';
+import { canUsePotionAction } from './templateActions';
 import {
   addHealThreat,
   type ThreatEntry,
@@ -20,7 +24,7 @@ import {
 /** Minimal participant input needed by all three helpers. */
 export interface CombatParticipantInput {
   playerId: string;
-  template: CombatTemplateSlotData[] | { actionId: string; condition?: unknown; thenActionId?: string; sortOrder: number }[];
+  template: readonly Omit<CombatTemplateSlotData, 'id'>[];
   actionDefinitions: Record<string, unknown>;
   maxHp: number;
   maxStamina: number;
@@ -30,6 +34,8 @@ export interface CombatParticipantInput {
   healTargetPlayerId?: string | null;
   /** Active effects on this participant — used for condition evaluation in template slots. */
   activeEffects?: readonly BossActiveEffect[];
+  /** World boss fights have none */
+  availablePotions?: CombatPotion[];
   setBonuses?: RaidParticipant['setBonuses'];
 }
 
@@ -50,8 +56,9 @@ export interface CombatParticipantState {
   healTargetPlayerId?: string | null;
   /** What a second member got from a heal. healingDone includes it. */
   healSplash?: { targetPlayerId: string; amount: number };
-  alternateActionDef?: ActionDefinition | null;
   costPaid?: boolean;
+  /** Whom an attack on one enemy hits */
+  aim?: Aim;
 }
 
 // ---------------------------------------------------------------------------
@@ -60,29 +67,18 @@ export interface CombatParticipantState {
 
 /**
  * For each alive participant, pick the action from their combat template
- * based on current round/resources. Mutates `pState[i].actionId`,
- * `.wasExhausted`, and `.actionDef` in place.
+ * based on current round/resources and on what they see of the enemies.
+ * Mutates `pState[i].actionId`, `.wasExhausted`, and `.actionDef` in place.
  */
 export function resolveParticipantActions(
   participants: CombatParticipantInput[],
   pState: CombatParticipantState[],
+  views: readonly EnemyView[] = [],
 ): void {
   for (let i = 0; i < participants.length; i++) {
     const p = participants[i];
     const s = pState[i];
     if (s.hp <= 0) continue;
-
-    // Normalise template slots to CombatTemplateSlotData shape
-    const slots: CombatTemplateSlotData[] = p.template.map((t, idx) => {
-      if ('id' in t) return t as CombatTemplateSlotData;
-      return {
-        id: `slot-${(t as { sortOrder: number }).sortOrder ?? idx}`,
-        sortOrder: (t as { sortOrder: number }).sortOrder ?? idx,
-        actionId: (t as { actionId: string }).actionId,
-        condition: (t as { condition?: unknown }).condition as CombatTemplateSlotData['condition'],
-        thenActionId: (t as { thenActionId?: string }).thenActionId,
-      };
-    });
 
     // Convert BossActiveEffect[] to ActiveEffect[] for condition evaluation.
     // BossActiveEffect lacks the `target` field; we set it to 'combatantA' to
@@ -98,8 +94,8 @@ export function resolveParticipantActions(
       dotDamageType: e.dotDamageType,
     }));
 
-    const resolved = resolveAction(
-      slots,
+    let resolved = resolveAction(
+      p.template,
       s.templateRound,
       s.hp,
       p.maxHp,
@@ -110,14 +106,22 @@ export function resolveParticipantActions(
       activeEffects,
       'combatantA',
       p.actionDefinitions as Record<string, ActionDefinition>,
+      views[i],
     );
+    // A potion that is not there or does nothing now
+    if (
+      resolved.alternateAction
+      && !canUsePotionAction({ activeEffects }, 'combatantA', resolved.action, p.availablePotions ?? [])
+    ) {
+      resolved = { action: resolved.alternateAction, aim: resolved.alternateAim, wasExhausted: false };
+    }
     s.actionId = resolved.action.id;
     s.wasExhausted = resolved.wasExhausted;
     s.actionDef = resolved.action;
     s.intendedActionId = resolved.intendedActionId ?? resolved.action.id;
     s.intendedActionDef = resolved.intendedAction ?? resolved.action;
     s.exhaustedReason = resolved.exhaustedReason ?? null;
-    s.alternateActionDef = resolved.alternateAction ?? null;
+    s.aim = resolved.aim;
   }
 }
 

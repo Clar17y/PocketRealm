@@ -1,4 +1,4 @@
-import type { ActionDefinition, BossActiveEffect, CombatPotion } from '@pocketrealm/shared';
+import type { BossActiveEffect, CombatPotion } from '@pocketrealm/shared';
 
 export type ResourcePotionType = 'hp' | 'stamina' | 'mana';
 
@@ -52,20 +52,4 @@ export function canUsePotion(
   if (potionType !== 'cleanse') return true;
   const { statDebuffs, magicDots } = findCleansableEffects(activeEffects);
   return statDebuffs.length > 0 || magicDots.length > 0;
-}
-
-/**
- * The potion that a move of a fight in rounds takes, or -1 if there is none or it wouldn't work. Then the other move of the
- * template's condition takes its place. Returns null for a move without a potion.
- */
-export function findPotionForMove(
-  { actionType, potionType = 'hp' }: ActionDefinition,
-  potions: readonly CombatPotion[],
-  activeEffects: readonly BossActiveEffect[],
-): number | null {
-  if (actionType !== 'use_potion' && actionType !== 'use_cleanse_potion' && actionType !== 'use_buff_potion') return null;
-  if (!canUsePotion(potionType, activeEffects)) return -1;
-  return isResourcePotionType(potionType)
-    ? findStrongestResourcePotionIndex(potions, potionType)
-    : potions.findIndex((potion) => potion.potionType === potionType);
 }

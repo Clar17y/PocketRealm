@@ -638,6 +638,8 @@ export const COMBAT_ACTION_CONSTANTS = {
   POTION_SICKNESS_ROUNDS: 4,
   /** Pinned immunity duration after a pin expires */
   PINNED_IMMUNITY_ROUNDS: 2,
+  /** How many reactions a combat template can have */
+  MAX_REACTIONS: 5,
 
   // Melee talent actions
   POWER_STRIKE_STAMINA: 15,
@@ -1003,10 +1005,10 @@ export const ENCOUNTER_SITE_ROLE_CONSTANTS = {
     },
   },
   ROLE_ACTION_MULTIPLIERS: {
+    /** Two light attacks, then a strong one that is announced. On average they do as much damage as three normal attacks. */
     trash: {
-      specialDamage: 1,
-      spikeDamage: 1,
-      debuffModifier: 1,
+      lightDamage: 0.7,
+      spikeDamage: 1.6,
     },
     elite: {
       specialDamage: 1.25,
@@ -1107,7 +1109,7 @@ export const DUNGEON_CONSTANTS = {
    * How deep a computer player gets in a week: this, plus half the product of two dice from 0 to `dice`. Most turn back
    * early and a few get far, so the first places need a good hero, potions and some luck.
    */
-  BOT_DEPTH: { lowest: 4, dice: 7 },
+  BOT_DEPTH: { lowest: 4, dice: 8 },
 
   /** Places that the weekly ranking shows */
   RANKING_SIZE: 20,

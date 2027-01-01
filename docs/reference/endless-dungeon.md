@@ -100,9 +100,13 @@ about 380 HP on floor 30 and 830 on floor 50, and mini-bosses with 2.4 times as 
 
 ## The fight
 
-It is the fight of a room in an encounter site, with the same rounds, splash and potions, and after 100 rounds the monsters have
-won, by hand too. The rounds know nothing about the bonuses. Those change the player's values before the fight begins, after the
-bonuses of the guild (`applyDungeonBonuses`). The same effect of several bonuses is added up first.
+It is the fight of a room in an encounter site, with the same rounds, splash, potions and [announced attacks](announced-attacks.md),
+and after 100 rounds the monsters have won, by hand too. So each monster starts at a random one of its moves, which takes one random
+number for each, in the order of the floor and before anything else is rolled. That start and what the monsters announce for the first
+round are saved with the fight.
+
+The rounds know nothing about the bonuses. Those change the player's values before the fight begins, after the bonuses of the guild
+(`applyDungeonBonuses`). The same effect of several bonuses is added up first.
 
 | Effect | What it changes |
 | --- | --- |
@@ -118,7 +122,7 @@ bonuses of the guild (`applyDungeonBonuses`). The same effect of several bonuses
 
 - It costs the price of a fight for each monster. `start` takes it at once, `fight` from the state `ready` with its result.
   `round` and `fight` from the state `fighting` cost nothing.
-- `round` plays the next step of the template, or `action`, one of the moves that the player has learned. `targetMobSlot` picks
+- `round` plays the next move of the template, or `action`, one of the moves that the player has learned. `targetMobSlot` picks
   the target. A move or a target of the player's own makes the whole floor one that was fought by hand.
   A move by hand takes the place of a step, and the template goes on after it.
 - The template, the moves and the potions are read again for every round. All else stays as it was at the beginning.
@@ -166,8 +170,8 @@ The 20 deepest of a week in the player's own realm, and the player's own place. 
 first is ahead. The record of a run counts for the week of the run.
 
 Computer players don't really go down. Their depth and the moment when they get there follow from their id and the week:
-4 floors plus half the product of two dice from 0 to 7, rounded down, and most of them are there early in the week. So of 90 computer
-players about one is at floor 27 and the twentieth at floor 15. The statement is in
+4 floors plus half the product of two dice from 0 to 8, rounded down, and most of them are there early in the week. So of 90 computer
+players the best is at floor 32 or 36 by Sunday, and the twentieth at floor 18. The statement is in
 `apps/api/src/services/dungeon/ranking.ts`. All servers use it word for word, so that all show the same.
 
 ## Requests
@@ -187,9 +191,11 @@ All under `/api/v1/dungeon`. Everything but `GET /` needs a season that is still
 - `rounds` have the form of an encounter site's `auto-resolve`, also by hand: `{ roundNumber, log, mobStates, playerState }` with every
   monster in `mobStates`, the fallen ones too.
 - `mobs` and `initialMobs` have the form of `initialMobs` in `auto-resolve`.
-- `nextAction` is what the template does next, exactly as the round will play it. If a step's condition asks for a potion that is no
-  use now (none left, potion sickness, nothing to cleanse), both ids name the other move of that step. `intendedActionId` differs
-  from `actionId` if the player defends because they are too tired for the move, or rooted.
+- `telegraphs` of a fight, and of a `DungeonFightResult`, is what the monsters announce before the first round of the whole fight, in the
+  form of an encounter site's `start-room`. What they announce later is in the `log` of the round before, as everywhere.
+- `nextAction` is what the template does next, exactly as the round will play it: a reaction to what has been announced, or the next
+  step. If that is a potion that is no use now (none left, potion sickness, nothing to cleanse), both ids name the move that replaces
+  it. `intendedActionId` differs from `actionId` if the player defends because they are too tired for the move, or rooted.
 - `potions` counts those in the backpack by kind, as in `{ "hp": 2 }`.
 - Each entry of `loot` and `found` has the `name` and the `itemType` of its template. One whose template is gone is left out.
 

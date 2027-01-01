@@ -8,6 +8,7 @@ import type {
   DungeonRunView,
   EncounterMobSnapshot,
   EncounterRoundSnapshot,
+  MobTelegraphEntry,
 } from '@pocketrealm/shared';
 import type { ApiResponse } from '@/lib/api/core';
 import * as api from '@/lib/api/dungeon';
@@ -19,6 +20,8 @@ export interface StagedFloor {
   mobs: EncounterMobSnapshot[];
   /** The player before the first round */
   player: DungeonRunView['player'];
+  /** Attacks announced for the first round. Later ones are in the log of the round before. */
+  telegraphs: MobTelegraphEntry[];
   rounds: EncounterRoundSnapshot[];
   /** Set once the fight is over. The floor stays on the stage until the player goes on. */
   result: api.DungeonFightResponse | null;
@@ -40,8 +43,8 @@ export interface UseDungeonOptions {
   setError: (message: string | null) => void;
 }
 
-function stageOf(run: DungeonRunView): StagedFloor {
-  return { ...run.nextFloor, player: run.player, rounds: run.fight?.rounds ?? [], result: null };
+function stageOf({ nextFloor, player, fight }: DungeonRunView): StagedFloor {
+  return { ...nextFloor, player, telegraphs: fight?.telegraphs ?? [], rounds: fight?.rounds ?? [], result: null };
 }
 
 /** The dungeon of this week, the player's run in it, and everything that they can do there. */
@@ -96,7 +99,8 @@ export function useDungeon({ onSideEffects, onPendingLoot, setError }: UseDungeo
     setRun(result.run);
     if (result.outcome === 'ongoing') return;
     const stage = stageOf(run);
-    setFoughtFloor({ ...stage, rounds: [...stage.rounds, ...result.rounds], result });
+    const { telegraphs = [], rounds } = result;
+    setFoughtFloor({ ...stage, telegraphs, rounds: [...stage.rounds, ...rounds], result });
     if (result.payout) setEndedRun({ how: 'defeated', depth: run.depth, payout: result.payout });
   }
 

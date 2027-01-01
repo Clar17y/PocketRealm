@@ -19,6 +19,9 @@ export function DungeonStage({ stage, shownRounds, hint, ...target }: DungeonSta
   const { floor, mobFamilyName, mobs, player, rounds, result } = stage;
   const shown = rounds.slice(0, shownRounds);
   const round = shown.at(-1);
+  // Nothing comes after the last round, whatever has been announced in it
+  const isOver = result !== null && shown.length === rounds.length;
+  const telegraphs = isOver ? [] : round?.log.telegraphs ?? stage.telegraphs;
 
   const toFoe = (mob: EncounterMobSnapshot) => {
     const state = round?.mobStates.find(({ slot }) => slot === mob.slot);
@@ -30,7 +33,7 @@ export function DungeonStage({ stage, shownRounds, hint, ...target }: DungeonSta
       hp: state?.hp ?? mob.hp,
       maxHp: mob.maxHp,
       effects: state?.activeEffects,
-      isPreparing: round?.log.telegraphs.some(({ mobId }) => mobId === mob.mobId),
+      warning: telegraphs.find(({ mobId }) => mobId === mob.mobId),
     };
   };
 
@@ -46,7 +49,14 @@ export function DungeonStage({ stage, shownRounds, hint, ...target }: DungeonSta
       hero={{ name: 'You', ...(round?.playerState ?? player), effects: round?.playerState.activeEffects }}
       foes={mobs.map(toFoe)}
       beats={beatsOfRounds(shown.map(({ log }) => log))}
-      caption={round ? <RoundCaption log={round.log} totalRounds={result ? rounds.length : undefined} /> : hint}
+      caption={
+        <RoundCaption
+          log={round?.log}
+          totalRounds={result ? rounds.length : undefined}
+          hint={hint}
+          telegraphs={telegraphs}
+        />
+      }
       {...target}
     />
   );

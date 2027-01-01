@@ -41,7 +41,10 @@ export function DungeonRun({
   dungeon, turns, isOffline, isRecovering, templates, unlockedActions, onActivateTemplate, onPendingLoot,
 }: DungeonRunProps) {
   const { stage, run, endedRun } = dungeon;
-  const { shown, isPlaying, skip } = useRoundPlayback(stage?.rounds.length ?? 0, ROUND_MS);
+  // Attacks announced before the first round get a moment of their own.
+  const opening = stage && stage.telegraphs.length > 0 ? 1 : 0;
+  const { shown, isPlaying, skip } = useRoundPlayback(opening + (stage?.rounds.length ?? 0), ROUND_MS);
+  const shownRounds = shown - opening;
   const [targetId, setTargetId] = useState<string | null>(null);
   const [isLeaving, setIsLeaving] = useState(false);
 
@@ -157,7 +160,7 @@ export function DungeonRun({
         <div ref={stageRef} className={`space-y-3 ${CLEAR_OF_BARS}`}>
           <DungeonStage
             stage={stage}
-            shownRounds={shown}
+            shownRounds={shownRounds}
             hint={hint}
             targetId={target?.mobId}
             onSetTarget={fight && !disabled ? setTargetId : undefined}
@@ -191,12 +194,12 @@ export function DungeonRun({
 
       {run && !(isFightOver && isPlaying) && <DungeonBag bonuses={run.bonuses} loot={run.loot} />}
 
-      {stage && shown > 0 && (
+      {stage && shownRounds > 0 && (
         <div className="space-y-2">
           <div className="flex justify-end">
             <CopyButton text={formatShareText(stage)} disabled={isFightOver && isPlaying} />
           </div>
-          <CombatRoundLog roundLogs={stage.rounds.slice(0, shown).map(({ log }) => log)} playerId="self" />
+          <CombatRoundLog roundLogs={stage.rounds.slice(0, shownRounds).map(({ log }) => log)} playerId="self" />
         </div>
       )}
 

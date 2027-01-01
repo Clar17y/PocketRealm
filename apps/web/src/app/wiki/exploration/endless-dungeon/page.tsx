@@ -58,6 +58,11 @@ export default function EndlessDungeonPage() {
           ))}
         </tbody>
       </table>
+      <p>
+        The monsters announce their strong attacks one round ahead, as in a camp.{' '}
+        <a href="/wiki/combat/defensive-mechanics">Counter or Ward</a> stops them, and your{' '}
+        <a href="/wiki/combat/templates">combat template</a> can do that by itself. Deep down this matters more than anything else.
+      </p>
 
       <h2>Bonuses</h2>
       <p>

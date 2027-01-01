@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 
 const combatRelated = [
   { label: 'Combat Actions', href: '/wiki/combat/actions' },
+  { label: 'Combat Templates', href: '/wiki/combat/templates' },
   { label: 'Damage Calculation', href: '/wiki/combat/damage' },
   { label: 'Hit Chance', href: '/wiki/combat/hit-chance' },
   { label: 'Buffs & Debuffs', href: '/wiki/combat/buffs-debuffs' },
@@ -104,6 +105,35 @@ export default function DefensiveMechanicsPage() {
         Defend is always safe but offers less protection than a correct Counter
         or Ward. Skilled players read their opponent&apos;s patterns to choose
         Counter or Ward at the right time.
+      </p>
+
+      <h2>Announced Attacks</h2>
+      <p>
+        Every monster that you meet in a camp, in an ambush, in training or in
+        the <a href="/wiki/exploration/endless-dungeon">Endless Dungeon</a>{' '}
+        announces its strong attack one round ahead. The sign above it shows the
+        attack, whether it is physical or magic, and about how much damage it
+        will do to you. Your answers:
+      </p>
+      <ul>
+        <li>
+          <strong>Counter</strong> a physical attack or <strong>Ward</strong> a
+          magic one. The attack does nothing, and the monster also loses its next
+          move.
+        </li>
+        <li>
+          <strong>Defend</strong>. It works against both kinds, but the monster
+          keeps its next move.
+        </li>
+        <li>
+          <strong>Kill the monster</strong> before it strikes.
+        </li>
+      </ul>
+      <p>
+        Counter and Ward cost you a turn of attacking, so keep them for the hits
+        that hurt. <a href="/wiki/combat/templates">Combat Templates</a> can
+        answer by themselves with reactions. In guild expeditions and world boss
+        fights an enemy that you stop keeps its next move.
       </p>
 
       <h2>Channeling Vulnerability</h2>

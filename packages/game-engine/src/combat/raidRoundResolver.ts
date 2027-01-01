@@ -27,7 +27,9 @@ import {
 } from './combatHelpers';
 import {
   applyTaunt,
+  getSingleTarget,
 } from './threatSystem';
+import { announceMoves } from './raidMobPhase';
 import {
   rollDamage as defaultRollDamage,
   isCriticalHit as defaultIsCriticalHit,
@@ -106,7 +108,6 @@ export function resolveRaidRound(
     intendedActionDef: null as ActionDefinition | null,
     exhaustedReason: null as import('@pocketrealm/shared').ExhaustedActionReason | null,
     healTargetPlayerId: null as string | null,
-    alternateActionDef: null as ActionDefinition | null,
   }));
 
   // Round log collectors
@@ -115,7 +116,16 @@ export function resolveRaidRound(
   const logHealing: HealingEntry[] = [];
 
   // --- Step 1: Pick actions for all alive participants ---
-  resolveParticipantActions(input.participants, pState);
+  const mobsInSight = mobState.filter(m => m.hp > 0);
+  const aggroHolderId = getSingleTarget(
+    input.threatTable,
+    new Set(input.participants.filter(p => p.hp > 0).map(p => p.playerId)),
+  );
+  resolveParticipantActions(input.participants, pState, input.participants.map(p => ({
+    enemies: mobsInSight,
+    announcements: announceMoves(mobState, input.roundNumber, p, p.playerId === aggroHolderId),
+    targetId: p.targetMobId,
+  })));
 
   // --- Step 1b: Rooted/feared override — force defend ---
   for (const s of pState) {
@@ -192,7 +202,15 @@ export function resolveRaidRound(
   }
 
   // --- Step 4: Player offensive phase ---
-  const offensiveCtx: OffensiveAttackContext = { combatMode, roll, mobState, playerActionDefs, getUsername, splashCascade: input.splashCascade };
+  const offensiveCtx: OffensiveAttackContext = {
+    combatMode,
+    roll,
+    mobState,
+    announcements: announceMoves(mobState, input.roundNumber),
+    playerActionDefs,
+    getUsername,
+    splashCascade: input.splashCascade,
+  };
 
   for (let i = 0; i < input.participants.length; i++) {
     const p = input.participants[i];
@@ -245,8 +263,6 @@ export function resolveRaidRound(
     logPlayerAttacks,
     logDefences,
     logHealing,
-    offensiveCtx,
-    playerActionDefs,
     getUsername,
     defStances,
     mobState,

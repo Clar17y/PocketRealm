@@ -1,30 +1,39 @@
-import { splitEncounterMobDisplayName } from '@pocketrealm/shared';
-import type { ExpeditionRoundLog } from '@pocketrealm/shared';
+import type { ReactNode } from 'react';
+import type { ExpeditionRoundLog, MobTelegraphEntry } from '@pocketrealm/shared';
 
 interface RoundCaptionProps {
-  log: ExpeditionRoundLog;
+  /** The round on the stage. Missing before the first one. */
+  log?: ExpeditionRoundLog;
   /** Known when a whole fight is played back. */
   totalRounds?: number;
+  /** What to say before the first round */
+  hint?: ReactNode;
+  /** The attacks that the monsters have announced for the next round */
+  telegraphs: readonly MobTelegraphEntry[];
 }
 
 /** The round, the player's move in it, and who has announced an attack for the next one. */
-export function RoundCaption({ log, totalRounds }: RoundCaptionProps) {
-  const [move] = [...log.phases.defences, ...log.phases.playerAttacks];
+export function RoundCaption({ log, totalRounds, hint, telegraphs }: RoundCaptionProps) {
+  const [move] = log ? [...log.phases.defences, ...log.phases.playerAttacks] : [];
   return (
     <div>
-      <span className="font-pixel text-[8px] text-[var(--rpg-text-secondary)]">
-        Round {log.round}{totalRounds && ` / ${totalRounds}`}
-      </span>
+      {log ? (
+        <span className="font-pixel text-[8px] text-[var(--rpg-text-secondary)]">
+          Round {log.round}{totalRounds && ` / ${totalRounds}`}
+        </span>
+      ) : hint}
       {move && (
         <span className="ml-2 text-[var(--rpg-text-primary)]">
           {move.entryType === 'exhausted' ? 'Exhausted' : move.actionLabel}
         </span>
       )}
-      {log.telegraphs.map(({ mobId, mobName, actionLabel }) => (
-        <div key={mobId} className="font-bold text-[var(--rpg-red-light)]">
-          {splitEncounterMobDisplayName(mobName).name} prepares {actionLabel}!
+      {telegraphs.length > 0 && (
+        <div className="font-bold text-[var(--rpg-red-light)]">
+          {telegraphs.length === 1
+            ? telegraphs[0].warningText
+            : `${telegraphs.length} monsters are preparing strong attacks!`}
         </div>
-      ))}
+      )}
     </div>
   );
 }

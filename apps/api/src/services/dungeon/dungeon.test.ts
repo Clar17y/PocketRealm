@@ -69,6 +69,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     await prisma.dungeonFloor.deleteMany({ where: { week: WEEK } });
     await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
   });
@@ -296,6 +297,37 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       expect(log.result).toMatchObject({ mode: 'manual', roundsResolved: 3 + rest.rounds.length });
     });
 
+    it('announces strong attacks, which the template can react to', async () => {
+      const condition = { conditionType: 'physical_announced', threshold: 1 } as const;
+      await prisma.combatTemplate.create({
+        data: {
+          playerId, name: 'Careful', isActive: true,
+          slots: { create: { sortOrder: 0, actionId: 'defend' } },
+          reactions: { create: { sortOrder: 0, actionId: 'counter', ...condition } },
+        },
+      });
+      // The strong one is the last of three moves. The first monster begins with it, the second one with a light one.
+      vi.spyOn(Math, 'random').mockReturnValueOnce(0.7).mockReturnValueOnce(0);
+
+      const { run } = await startDungeonFight(player());
+      const first = await playDungeonRound(player(), {});
+      const second = await playDungeonRound(player(), {});
+
+      const heavyBlow = (mobId: string) => [{ mobId, actionId: 'trash_heavy_blow', damageType: 'physical', expectedDamage: expect.any(Number) }];
+      expect(run.fight).toMatchObject({ telegraphs: heavyBlow('encounter-mob-0'), nextAction: { actionId: 'counter' } });
+      expect(first).toMatchObject({
+        telegraphs: run.fight?.telegraphs,
+        byHand: false,
+        rounds: [{ log: { phases: { defences: [{ actionId: 'counter' }] }, telegraphs: [] } }],
+        run: { fight: { telegraphs: run.fight?.telegraphs, nextAction: { actionId: 'defend' } } },
+      });
+      // A monster that is stopped loses its next move
+      expect(second).toMatchObject({
+        rounds: [{ log: { phases: { mobActions: [{ actionId: 'staggered' }, { actionId: 'trash_attack' }] }, telegraphs: heavyBlow('encounter-mob-1') } }],
+        run: { fight: { nextAction: { actionId: 'counter' } } },
+      });
+    });
+
     it('takes a potion from the backpack in the round that uses it', async () => {
       const potion = await prisma.itemTemplate.create({
         data: {
@@ -348,8 +380,8 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
 
       const { participant, mobs, ...rest } = fight as { participant: object; mobs: object[] };
       expect([rest, participant, mobs[0]!].map((part) => Object.keys(part).sort().join(' '))).toEqual([
-        'attackSkill byHand guildXpBoost initialMobs maximums mobFamilyName potionsConsumed round rounds server threatTable '
-          + 'turnCost xpContributions xpReward',
+        'attackSkill byHand guildXpBoost initialMobs maximums mobFamilyName potionsConsumed round rounds server telegraphs '
+          + 'threatTable turnCost xpContributions xpReward',
         'activeEffects healTargetPlayerId hp mana manaRegenPerRound maxHp maxMana maxStamina playerId stamina '
           + 'staminaRegenPerRound stats targetMobId templateRound username',
         'actionTemplate activeEffects hp id maxHp mobTemplateId name prefix role stats',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
-import type { BossActiveEffect, CombatPotion, RaidParticipant } from '@pocketrealm/shared';
+import type { BossActiveEffect, CombatPotion, ExpeditionMobState, RaidParticipant } from '@pocketrealm/shared';
 import { resolveRaidRound } from './raidRoundResolver';
 import { getNextTemplateAction, withMoveByHand } from './templateMove';
 import { initThreatTable } from './threatSystem';
@@ -35,16 +35,23 @@ function makeParticipant(overrides: Partial<RaidParticipant> = {}): RaidParticip
   };
 }
 
-/** What the next round really plays */
-function playRound(participant: RaidParticipant): string | undefined {
+/** Its second move is a strong one that it announces. */
+const mole: ExpeditionMobState = {
+  id: 'mole', mobTemplateId: 'mole', name: 'Mole', prefix: null, hp: 1000, maxHp: 1000, stats, activeEffects: [],
+  actionTemplate: [
+    { actionId: 'trash_attack', targetMode: 'single_target' },
+    { actionId: 'trash_heavy_blow', targetMode: 'single_target', isTelegraphed: true },
+  ],
+};
+const secondMole: ExpeditionMobState = { ...mole, id: 'second-mole' };
+
+/** What a round really plays */
+function playRound(participant: RaidParticipant, mobs = [mole], roundNumber = 1): string | undefined {
   const { participantResults } = resolveRaidRound({
-    mobs: [{
-      id: 'mole', mobTemplateId: 'mole', name: 'Mole', prefix: null, hp: 1000, maxHp: 1000, stats, activeEffects: [],
-      actionTemplate: [{ actionId: 'boss_physical_attack', targetMode: 'single_target' }],
-    }],
+    mobs: mobs.filter(({ hp }) => hp > 0),
     participants: [participant],
     threatTable: initThreatTable([participant.playerId]),
-    roundNumber: 1,
+    roundNumber,
     numbers: ORIGINAL_GAME_NUMBERS,
   });
   return participantResults[0]?.actionId;
@@ -59,10 +66,16 @@ const cleanseFirst: RaidParticipant['template'] = [{
 }];
 const cleansingPotion: CombatPotion = { ...potion, name: 'Cleanse Potion', healAmount: 0, potionType: 'cleanse' };
 
+const withReactions: RaidParticipant['template'] = [
+  { actionId: 'counter', condition: { type: 'physical_announced', threshold: 5 }, isReaction: true, sortOrder: 0 },
+  { actionId: 'cleave', condition: { type: 'enemies_at_least', threshold: 2 }, isReaction: true, sortOrder: 1 },
+  { actionId: 'normal_attack', sortOrder: 0 },
+];
+
 describe('getNextTemplateAction', () => {
   it('follows the steps of the template and starts again after the last one', () => {
-    expect([1, 2, 3, 4, 5].map((templateRound) => getNextTemplateAction(makeParticipant({ templateRound })).actionId))
-      .toEqual(['normal_attack', 'counter', 'normal_attack', 'normal_attack', 'counter']);
+    const next = [1, 2, 3, 4, 5].map((templateRound) => getNextTemplateAction(makeParticipant({ templateRound }), [mole], 1));
+    expect(next.map(({ actionId }) => actionId)).toEqual(['normal_attack', 'counter', 'normal_attack', 'normal_attack', 'counter']);
   });
 
   it.each<[string, Partial<RaidParticipant>, string, string]>([
@@ -80,17 +93,28 @@ describe('getNextTemplateAction', () => {
     ['a pinned player', { activeEffects: [effect('pinned')] }, 'defend', 'normal_attack'],
   ])('knows what the round plays with %s', (_, overrides, actionId, intendedActionId) => {
     const participant = makeParticipant(overrides);
-    expect(getNextTemplateAction(participant)).toEqual({ actionId, intendedActionId });
+    expect(getNextTemplateAction(participant, [mole], 1)).toEqual({ actionId, intendedActionId });
     expect(playRound(participant)).toBe(actionId);
+  });
+
+  it.each<[string, ExpeditionMobState[], number, string]>([
+    ['an announced attack', [mole, secondMole], 2, 'counter'],
+    ['an announced attack of a monster that has lost its move', [{ ...mole, activeEffects: [effect('staggered')] }], 2, 'normal_attack'],
+    ['several monsters', [mole, secondMole], 1, 'cleave'],
+    ['several monsters of which one still stands', [mole, { ...secondMole, hp: 0 }], 1, 'normal_attack'],
+  ])('reacts to %s like the round', (_, mobs, roundNumber, actionId) => {
+    const participant = makeParticipant({ template: withReactions });
+    expect(getNextTemplateAction(participant, mobs, roundNumber)).toEqual({ actionId, intendedActionId: actionId });
+    expect(playRound(participant, mobs, roundNumber)).toBe(actionId);
   });
 });
 
 describe('withMoveByHand', () => {
   it('plays the chosen move, whatever step the template is at', () => {
     for (const templateRound of [1, 2, 3, 7]) {
-      const participant = makeParticipant({ templateRound });
-      expect(getNextTemplateAction(withMoveByHand(participant, 'ward')).actionId).toBe('ward');
-      expect(participant.template).toHaveLength(3);
+      const participant = makeParticipant({ templateRound, template: withReactions });
+      expect(getNextTemplateAction(withMoveByHand(participant, 'ward'), [mole, secondMole], 2).actionId).toBe('ward');
+      expect(participant.template).toBe(withReactions);
     }
   });
 });

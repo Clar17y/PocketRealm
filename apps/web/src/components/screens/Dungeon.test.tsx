@@ -8,6 +8,7 @@ import type {
   DungeonOverview,
   DungeonRunView,
   EncounterRoundSnapshot,
+  MobTelegraphEntry,
 } from '@pocketrealm/shared';
 import * as api from '@/lib/api/dungeon';
 import type { DungeonFightResponse } from '@/lib/api/dungeon';
@@ -65,7 +66,21 @@ function overview(overrides: Partial<DungeonOverview> = {}): DungeonOverview {
   };
 }
 
-function round(roundNumber: number, wolfHp: number): EncounterRoundSnapshot {
+/** What a wolf announces */
+function announces(wolf: (typeof wolves)[number], actionLabel: string): MobTelegraphEntry {
+  return {
+    mobId: wolf.mobId,
+    mobName: wolf.name,
+    actionId: 'trash_heavy_blow',
+    actionLabel,
+    targetMode: 'single_target',
+    warningText: `${wolf.name} is preparing ${actionLabel}!`,
+    damageType: 'physical',
+    expectedDamage: 18,
+  };
+}
+
+function round(roundNumber: number, wolfHp: number, telegraphs: MobTelegraphEntry[] = []): EncounterRoundSnapshot {
   return {
     roundNumber,
     log: {
@@ -82,7 +97,7 @@ function round(roundNumber: number, wolfHp: number): EncounterRoundSnapshot {
         effectTicks: [],
         outcome: { mobsAlive: 1, mobsKilled: 0, playersAlive: 1, playersKnockedOut: 0, roomCleared: false, wipe: false },
       },
-      telegraphs: [],
+      telegraphs,
     },
     mobStates: wolves.map(({ slot }) => ({ slot, hp: wolfHp, maxHp: 30, role: 'trash', alive: wolfHp > 0, activeEffects: [] })),
     playerState: { ...player, activeEffects: [] },
@@ -126,6 +141,8 @@ async function renderDungeon(current: DungeonOverview, props: Partial<React.Comp
 
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+/** What stands below the scene */
+const caption = () => document.querySelector('[aria-live="polite"]')?.textContent;
 
 describe('Dungeon', () => {
   beforeEach(() => {
@@ -201,6 +218,47 @@ describe('Dungeon', () => {
     expect(api.takeDungeonBonus).toHaveBeenCalledWith('stone_skin');
     expect(screen.getByRole('heading', { name: 'Floor 2' })).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Your bonuses' })).getByText('Stone Skin')).toBeTruthy();
+  });
+
+  it('shows what the monsters announce before the first round and after each one but the last', async () => {
+    const [young, old] = wolves;
+    vi.mocked(api.finishDungeonFight).mockResolvedValue({
+      data: fightResult({
+        outcome: 'cleared',
+        telegraphs: [announces(young, 'Maul')],
+        rounds: [round(1, 15, [announces(old, 'Heavy Blow')]), round(2, 0, [announces(young, 'Bite')])],
+        run: afterFirstFloor(),
+      }),
+    });
+    await renderDungeon(overview({ run: run() }));
+
+    await click('Auto-Resolve');
+    expect(caption()).toBe('Young Wolf is preparing Maul!');
+    await pass(ROUND_MS);
+    expect(caption()).toBe('Round 1 / 2Light AttackOld Wolf is preparing Heavy Blow!');
+    await pass(ROUND_MS);
+    expect(caption()).toBe('Round 2 / 2Light Attack');
+    expect(screen.queryByText('Floor 1 Cleared!')).toBeNull();
+    await pass(ROUND_MS);
+    expect(screen.getByText('Floor 1 Cleared!')).toBeTruthy();
+  });
+
+  it('shows at once what the monsters have announced in a fight by hand', async () => {
+    const [young, old] = wolves;
+    const begun = { ...fight, telegraphs: [announces(young, 'Maul')] };
+    vi.mocked(api.startDungeonFight).mockResolvedValue({ data: { run: run({ state: 'fighting', fight: begun }), turns } });
+    vi.mocked(api.playDungeonRound).mockResolvedValue({
+      data: fightResult({
+        telegraphs: begun.telegraphs,
+        run: run({ state: 'fighting', fight: { ...begun, rounds: [round(1, 15, [announces(old, 'Heavy Blow')])] } }),
+      }),
+    });
+    await renderDungeon(overview({ run: run() }));
+
+    await click('Fight Round by Round');
+    expect(caption()).toBe('Tap a monster to target it.Young Wolf is preparing Maul!');
+    await click('Next Round: Light Attack');
+    expect(caption()).toBe('Round 1Light AttackOld Wolf is preparing Heavy Blow!');
   });
 
   it('sends a move of the player\'s own with its target, but not the one that the template plays anyway', async () => {

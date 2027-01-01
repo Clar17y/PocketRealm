@@ -143,6 +143,15 @@ export function applyDefenceReduction(rawDamage: number, defence: number): numbe
   return Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, Math.floor(rawDamage * (1 - reduction)));
 }
 
+/** What an attack does on average to someone with this defence, if it hits and is not critical. */
+export function calculateExpectedDamage(
+  { damageMin, damageMax }: Pick<CombatantStats, 'damageMin' | 'damageMax'>,
+  damageMultiplier: number | undefined,
+  defence: number,
+): number {
+  return applyDefenceReduction(Math.floor(((damageMin + damageMax) / 2) * (damageMultiplier ?? 1)), defence);
+}
+
 /** What an attack that always hits still does to a player who dodges it. */
 export function calculateGlancingBlowDamage(damage: number, numbers: GameNumbers): number {
   return Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, Math.floor(damage * numbers['COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE']));
