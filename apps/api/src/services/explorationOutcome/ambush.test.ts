@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
 vi.mock('@pocketrealm/database', () => import('../../__mocks__/database.js'));
 vi.mock('@pocketrealm/game-engine', () => ({
@@ -176,6 +177,7 @@ function buildContext(): ExplorationOutcomeContext {
       critDamage: 1,
       inventorySlots: 0,
     },
+    gameNumbers: ORIGINAL_GAME_NUMBERS,
     mobTemplates: [MOB],
     zoneFamilies: [],
     zoneTiers: null,

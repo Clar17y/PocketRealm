@@ -1,3 +1,5 @@
+import { getSeen, setSeen } from './seen';
+
 type EventMap = {
   signup: undefined;
   tutorial_complete: undefined;
@@ -34,17 +36,17 @@ export function trackEvent<E extends AnalyticsEvent>(
 }
 
 /**
- * Fire a one-time event guarded by a localStorage flag.
+ * Fire an event only once per browser.
  * Returns true if the event fired (first time), false if already tracked.
  */
-export function trackOnce<E extends AnalyticsEvent>(
+export function trackOnce<E extends 'first_combat' | 'first_craft'>(
   event: E,
   ...args: EventMap[E] extends undefined ? [] : [EventMap[E]]
 ): boolean {
-  const key = `pr_tracked_${event}`;
+  const key = `pr_tracked_${event}` as const;
   if (typeof window === 'undefined') return false;
-  if (localStorage.getItem(key)) return false;
-  localStorage.setItem(key, '1');
+  if (getSeen(key)) return false;
+  setSeen(key);
   trackEvent(event, ...args);
   return true;
 }

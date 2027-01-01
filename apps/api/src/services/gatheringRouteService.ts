@@ -8,7 +8,7 @@ import { addStackableItem, addStackableItemTx, getInventoryState, assertNotOverE
 import { grantSkillXp } from '../services/xpService';
 import { serializeXpGrant, paginationSchema, buildPagination, assertNotRecovering, trackAchievements } from '../utils/routeHelpers.js';
 import { getSkillLevel } from '../services/combatStatsService.js';
-import { getEquipmentStats } from '../services/equipmentService.js';
+import { getProfessionLuck } from '../services/equipmentService.js';
 import { fetchItemDTOs, fetchSkillDTOs, fetchCharacterProgression, fetchResourceState, fetchInventoryMeta, fetchMaterialTotals } from '../services/stateUpdateHelpers.js';
 import { computeZoneModifiers, computeEventSummaries, getActiveEventsForZone, getActiveWorldWideEvents, getEventModifiersForEntity, type EventModifierBadge } from '../services/worldEventService';
 import { rollGemCritBatch, computeEventTurnCost } from '@pocketrealm/game-engine';
@@ -273,7 +273,8 @@ export async function mineResourceNode(input: AuthenticatedRouteServiceRequest):
     throw new AppError(400, 'Insufficient level to gather this resource', 'INSUFFICIENT_LEVEL');
   }
 
-  const { 'GATHERING_CONSTANTS.BASE_TURN_COST': baseTurnCost } = await getGameNumbers();
+  const numbers = await getGameNumbers();
+  const baseTurnCost = numbers['GATHERING_CONSTANTS.BASE_TURN_COST'];
   if (body.turns < baseTurnCost) {
     throw new AppError(400, `Minimum is ${baseTurnCost} turns`, 'INVALID_TURNS');
   }
@@ -435,8 +436,7 @@ export async function mineResourceNode(input: AuthenticatedRouteServiceRequest):
   let gemExistedBeforeAdd = false;
   const gemTemplateId = await getGemTemplateId(skillRequired, levelToGemTier(template.levelRequired));
   if (gemTemplateId) {
-    const equipStats = await getEquipmentStats(playerId);
-    const luckStat = equipStats.luck;
+    const luckStat = await getProfessionLuck(playerId, numbers);
 
     const critResult = rollGemCritBatch(
       { skillLevel: level, nodeLevel: template.levelRequired, luckStat, championMultiplier },

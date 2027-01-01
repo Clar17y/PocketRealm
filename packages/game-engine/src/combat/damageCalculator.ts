@@ -5,6 +5,7 @@ import {
   CombatantStats,
   MobTemplate,
   type CombatMode,
+  type GameNumbers,
   type HitScoreBreakdown,
   type PlayerAttributes,
   type ScalingStat,
@@ -142,6 +143,11 @@ export function applyDefenceReduction(rawDamage: number, defence: number): numbe
   return Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, Math.floor(rawDamage * (1 - reduction)));
 }
 
+/** What an attack that always hits still does to a player who dodges it. */
+export function calculateGlancingBlowDamage(damage: number, numbers: GameNumbers): number {
+  return Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, Math.floor(damage * numbers['COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE']));
+}
+
 /**
  * Convert a MobTemplate into CombatantStats.
  * Accepts optional currentHp/maxHp overrides for wounded or variant mobs.
@@ -243,7 +249,8 @@ export function buildPlayerCombatStats(
     dodge: number;
     critChance?: number;
     critDamage?: number;
-  }
+  },
+  numbers: GameNumbers,
 ): CombatantStats {
   const weaponPower = input.attackStyle === 'ranged'
     ? equipmentStats.rangedPower
@@ -277,7 +284,8 @@ export function buildPlayerCombatStats(
     damageMin: 1 + Math.floor(totalAttack / 5),
     damageMax: 5 + Math.floor(totalAttack / 2),
     speed: Math.floor(input.attributes.evasion / CHARACTER_CONSTANTS.EVASION_TO_SPEED_DIVISOR),
-    critChance: equipmentStats.critChance ?? 0,
+    critChance: (equipmentStats.critChance ?? 0)
+      + input.attributes.luck * numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'],
     critDamage: equipmentStats.critDamage ?? 0,
     damageType: input.attackStyle === 'magic' ? 'magic' : 'physical',
   };

@@ -35,6 +35,7 @@ function MobTargetRow({ target }: { target: MobActionLogEntry['targets'][number]
             <span className="text-[var(--rpg-green-light)]">DODGED</span>
           ) : (
             <>
+              {target.glanced && <span className="text-[var(--rpg-green-light)]">GLANCED </span>}
               <span className="text-[var(--rpg-red)]">-{target.damageTaken} HP</span>
               {target.knockedOut && <span className="text-[var(--rpg-red)] font-bold"> KO!</span>}
             </>

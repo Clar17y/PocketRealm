@@ -51,6 +51,9 @@ export const COMBAT_CONSTANTS = {
 
   /** Divisor for diminishing-returns defence reduction: def / (def + factor) */
   DEFENCE_SCALING_FACTOR: 100,
+
+  /** Share of the damage left when a player dodges an attack that always hits (1 = dodging it changes nothing) */
+  GLANCING_BLOW_DAMAGE: 1,
 } as const;
 
 export const HIT_CURVE_CONSTANTS = {
@@ -151,6 +154,10 @@ export const CHARACTER_CONSTANTS = {
   ACCURACY_PER_DEXTERITY: 1,
   ACCURACY_PER_INTELLIGENCE: 1,
   EVASION_TO_SPEED_DIVISOR: 10,
+  CRIT_CHANCE_PER_LUCK: 0,
+
+  /** How much a point of the Luck attribute counts in crafting and gathering. Forging and hidden caches count it fully. */
+  PROFESSION_LUCK_PER_LUCK: 0,
 } as const;
 
 // =============================================================================
@@ -461,6 +468,9 @@ export const HP_CONSTANTS = {
   /** Additional HP per Vitality level */
   HP_PER_VITALITY: 5,
 
+  /** Additional HP per character level */
+  HP_PER_LEVEL: 0,
+
   /** Base passive HP regeneration per second */
   BASE_PASSIVE_REGEN: 0.4,
 
@@ -472,6 +482,12 @@ export const HP_CONSTANTS = {
 
   /** Additional HP healed per turn per Vitality level */
   REST_HEAL_PER_VITALITY: 0.2,
+
+  /** Share of max HP healed per turn when resting. Above 0 it replaces the base and Vitality, for passive regen as well. */
+  REST_HEAL_SHARE: 0,
+
+  /** Passive regen per second as a part of the heal per turn of rest, if REST_HEAL_SHARE is above 0 */
+  PASSIVE_REGEN_PER_REST_HEAL: 0.2,
 
   /** Turns required to recover from knockout (per max HP) */
   RECOVERY_TURNS_PER_MAX_HP: 1,
@@ -766,6 +782,9 @@ export const WORLD_EVENT_CONSTANTS = {
   BOSS_INITIAL_WAIT_MINUTES: 15,
   BOSS_ROUND_INTERVAL_MINUTES: 5,
   BOSS_SIGNUP_TURN_COST: 200,
+  /** 1 if players can dodge the attacks of a world boss, 0 if not */
+  BOSS_ATTACKS_CAN_MISS: 0,
+  BOSS_DAMAGE_MULTIPLIER: 1,
 
   // Boss spawning
   BOSS_DISCOVERY_CHANCE: 0.05,

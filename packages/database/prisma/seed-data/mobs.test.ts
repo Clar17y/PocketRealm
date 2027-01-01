@@ -5,6 +5,7 @@ vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 import { buildPlayerCombatStats, calculateHitChance } from '../../../game-engine/src/combat/damageCalculator';
 import { EXPEDITION_THEMES } from '../../../shared/src/constants/expeditionDefinitions';
 import { STARTER_LOADOUT } from '../../../shared/src/constants/gameConstants';
+import { ORIGINAL_GAME_NUMBERS } from '../../../shared/src/constants/gameNumbers';
 import { getAllItemTemplates } from './items';
 import { getAllMobTemplates } from './mobs';
 import { IDS } from './ids';
@@ -57,6 +58,7 @@ describe('mob seed starter combat targets', () => {
       critChance: starterOffHand?.baseStats.critChance ?? 0,
       critDamage: starterOffHand?.baseStats.critDamage ?? 0,
     },
+    ORIGINAL_GAME_NUMBERS,
   );
 
   it('tutorial Field Mouse should stay within the starter hit-rate target', () => {

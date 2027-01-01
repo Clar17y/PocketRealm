@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
+import { GameRule } from '@/components/wiki/GameRule';
 import {
   COMBAT_CONSTANTS,
   CRIT_STAT_CONSTANTS,
@@ -36,13 +38,22 @@ export default function CriticalHitsPage() {
       <FormulaBlock>
         <Out>totalCritChance</Out> <Op>=</Op>{' '}
         <Op>clamp(</Op><Const>{COMBAT_CONSTANTS.CRIT_CHANCE}</Const> <Op>+</Op>{' '}
-        <Var>equipmentCritChance</Var><Op>,</Op> <Const>0</Const><Op>,</Op>{' '}
+        <Var>equipmentCritChance</Var>
+        <GameRule name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK">
+          {' '}<Op>+</Op> <Var>luckAttribute</Var> <Op>&times;</Op>{' '}
+          <Const><GameNumber name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK" percent /></Const>
+        </GameRule>
+        <Op>,</Op> <Const>0</Const><Op>,</Op>{' '}
         <Const>1</Const><Op>)</Op>
       </FormulaBlock>
       <p>
         Every attack rolls against the total crit chance. The base is{' '}
         {(COMBAT_CONSTANTS.CRIT_CHANCE * 100).toFixed(0)}% without any equipment.
         Equipment can add crit chance as a bonus stat.
+        <GameRule name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK">
+          {' '}Each point of the Luck attribute adds{' '}
+          <GameNumber name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK" percent />.
+        </GameRule>
       </p>
 
       <h2>Crit Multiplier</h2>
@@ -115,6 +126,11 @@ export default function CriticalHitsPage() {
             name: 'CRIT_CHANCE',
             value: `${(COMBAT_CONSTANTS.CRIT_CHANCE * 100).toFixed(0)}%`,
             description: 'Base critical hit chance (no equipment)',
+          },
+          {
+            name: 'CRIT_CHANCE_PER_LUCK',
+            value: <GameNumber name="CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK" percent />,
+            description: 'Crit chance per point of the Luck attribute',
           },
           {
             name: 'CRIT_MULTIPLIER',

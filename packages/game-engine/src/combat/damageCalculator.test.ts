@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MobTemplate } from '@pocketrealm/shared';
-import { COMBAT_CONSTANTS } from '@pocketrealm/shared';
+import { COMBAT_CONSTANTS, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import {
   buildPlayerCombatStats,
   calculateHitChance,
   calculateFinalDamage,
   calculateDefenceReduction,
+  calculateGlancingBlowDamage,
   isCriticalHit,
   mobToCombatantStats,
   resolveHitCheck,
@@ -188,18 +189,33 @@ describe('buildPlayerCombatStats', () => {
         dodge: 1,
         critChance: 0.2,
         critDamage: 0.35,
-      }
+      },
+      ORIGINAL_GAME_NUMBERS,
     );
 
     expect(stats.critChance).toBe(0.2);
     expect(stats.critDamage).toBe(0.35);
   });
 
+  it.each([
+    { critChancePerLuck: 0, expected: 0.2 },
+    { critChancePerLuck: 0.015, expected: 0.35 },
+  ])('adds $critChancePerLuck crit chance per point of Luck', ({ critChancePerLuck, expected }) => {
+    const stats = buildPlayerCombatStats(
+      80, 100,
+      { attackStyle: 'melee', skillLevel: 10, attributes: { vitality: 0, strength: 8, dexterity: 0, intelligence: 0, luck: 10, evasion: 0 } },
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, critChance: 0.2 },
+      { ...ORIGINAL_GAME_NUMBERS, 'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': critChancePerLuck },
+    );
+    expect(stats.critChance).toBeCloseTo(expected);
+  });
+
   it('adds strength-based accuracy for melee', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { vitality: 0, strength: 8, dexterity: 0, intelligence: 0, luck: 0, evasion: 0 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 }
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 8 strength = 16
     expect(stats.accuracy).toBe(16);
@@ -209,7 +225,8 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'ranged', skillLevel: 10, attributes: { vitality: 0, strength: 0, dexterity: 8, intelligence: 0, luck: 0, evasion: 0 } },
-      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 }
+      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 8 dexterity = 16
     expect(stats.accuracy).toBe(16);
@@ -219,7 +236,8 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'magic', skillLevel: 10, attributes: { vitality: 0, strength: 0, dexterity: 0, intelligence: 8, luck: 0, evasion: 0 } },
-      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 }
+      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 8 intelligence = 16
     expect(stats.accuracy).toBe(16);
@@ -229,7 +247,8 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { vitality: 0, strength: 0, dexterity: 10, intelligence: 10, luck: 0, evasion: 0 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 }
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 0 (strength is 0, dex/int ignored) = 8
     expect(stats.accuracy).toBe(8);
@@ -239,7 +258,8 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { vitality: 5, strength: 5, dexterity: 0, intelligence: 0, luck: 0, evasion: 4 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 }
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 },
+      ORIGINAL_GAME_NUMBERS,
     );
     expect(stats.damageType).toBe('physical');
   });
@@ -248,7 +268,8 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'ranged', skillLevel: 10, attributes: { vitality: 5, strength: 0, dexterity: 5, intelligence: 0, luck: 0, evasion: 4 } },
-      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 }
+      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 },
+      ORIGINAL_GAME_NUMBERS,
     );
     expect(stats.damageType).toBe('physical');
   });
@@ -257,9 +278,23 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'magic', skillLevel: 10, attributes: { vitality: 5, strength: 0, dexterity: 0, intelligence: 5, luck: 0, evasion: 4 } },
-      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 }
+      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 },
+      ORIGINAL_GAME_NUMBERS,
     );
     expect(stats.damageType).toBe('magic');
+  });
+});
+
+describe('calculateGlancingBlowDamage', () => {
+  const HALF_DAMAGE = { ...ORIGINAL_GAME_NUMBERS, 'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5 };
+
+  it('leaves the damage alone with the original numbers', () => {
+    expect(calculateGlancingBlowDamage(21, ORIGINAL_GAME_NUMBERS)).toBe(21);
+  });
+
+  it('rounds down, but never below the minimum damage', () => {
+    expect(calculateGlancingBlowDamage(21, HALF_DAMAGE)).toBe(10);
+    expect(calculateGlancingBlowDamage(1, HALF_DAMAGE)).toBe(COMBAT_CONSTANTS.MIN_DAMAGE);
   });
 });
 

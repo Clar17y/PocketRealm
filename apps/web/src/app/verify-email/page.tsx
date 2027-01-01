@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { verifyEmail, resendVerification } from '@/lib/api';
+import { moveOldLogin } from '@/lib/session';
 import { PixelButton } from '@/components/PixelButton';
 
 function VerifyEmailContent() {
@@ -35,6 +36,7 @@ function VerifyEmailContent() {
 
   const handleResend = async () => {
     setResending(true);
+    moveOldLogin();
     const { error } = await resendVerification();
     if (error) {
       setMessage(error.message);

@@ -10,6 +10,7 @@ import { buildPlayerTemplateCombatant } from './combatOrchestrationService';
 import { getSkillLevels, getMainHandAttackSkill, buildPerActionScaling } from './combatStatsService';
 import { getActiveTemplate } from './combatTemplateService';
 import { getEquipmentStats } from './equipmentService';
+import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { getResourceState } from './resourceService';
 import { deriveUnlockedActions, getSkillPoints } from './skillPointService';
@@ -59,16 +60,17 @@ export async function buildPvpCombatant(
     ? getReadonlyUnlockedActions(playerId)
     : getSkillPoints(playerId).then((skillPoints) => skillPoints.unlockedActions);
 
-  const [player, equipStats, weaponRequiredSkill, template, unlockedActions, levels] = await Promise.all([
+  const [player, equipStats, weaponRequiredSkill, template, unlockedActions, levels, numbers] = await Promise.all([
     prisma.player.findUniqueOrThrow({
       where: { id: playerId },
-      select: { attributes: true },
+      select: { characterLevel: true, attributes: true },
     }),
     getEquipmentStats(playerId),
     getMainHandAttackSkill(playerId),
     getActiveTemplate(playerId),
     unlockedActionsPromise,
     getSkillLevels(playerId, ['melee', 'ranged', 'evasion', 'magic'] as SkillType[]),
+    getGameNumbers(),
   ]);
 
   const attributes = normalizePlayerAttributes(player.attributes);
@@ -83,9 +85,10 @@ export async function buildPvpCombatant(
     : meleeLevel;
 
   const maxHp = calculateMaxHp({
+    characterLevel: player.characterLevel,
     vitalityLevel: attributes.vitality,
     equipmentHealthBonus: equipStats.health,
-  });
+  }, numbers);
 
   let currentHp = maxHp;
   let stamina: number;
@@ -116,6 +119,7 @@ export async function buildPvpCombatant(
     currentHp, maxHp,
     { attackStyle, skillLevel, attributes },
     equipStats,
+    numbers,
   );
 
   // No guildDamageMultiplier in PvP — intentionally omitted for competitive balance

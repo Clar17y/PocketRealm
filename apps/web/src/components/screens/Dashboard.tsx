@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { capitalise, type GameNumbers } from '@pocketrealm/shared';
 import { PixelCard } from '@/components/PixelCard';
 import { PixelButton } from '@/components/PixelButton';
 import { StatBar } from '@/components/StatBar';
@@ -11,6 +12,8 @@ import { Coins, TrendingUp, MapPin, Sword, Pickaxe, Hammer, Heart, Crosshair, Sp
 import Image from 'next/image';
 import { getStaggerDelay } from '@/lib/animations';
 import { uiIconSrc } from '@/lib/assets';
+import { formatNumber, formatPercent } from '@/lib/format';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { ActivityLog } from '@/components/ActivityLog';
 import { Divider } from '@/components/common/Divider';
 import type { ActivityLogEntry } from '@/app/game/gameController.types';
@@ -55,18 +58,38 @@ interface DashboardProps {
 }
 
 const ATTRIBUTE_META = {
-  vitality: { label: 'Vitality', description: 'HP and regen', icon: Heart, color: 'var(--rpg-green-light)' },
-  strength: { label: 'Strength', description: 'Melee damage + accuracy', icon: Sword, color: 'var(--rpg-red)' },
-  dexterity: { label: 'Dexterity', description: 'Ranged damage + accuracy', icon: Crosshair, color: 'var(--rpg-blue-light)' },
-  intelligence: { label: 'Intelligence', description: 'Magic damage + accuracy', icon: Sparkles, color: 'var(--rpg-purple)' },
-  luck: { label: 'Luck', description: 'Crafting, gathering, and forging (no combat effect)', icon: Dice5, color: 'var(--rpg-gold)' },
-  evasion: { label: 'Evasion', description: 'Dodge chance', icon: Wind, color: 'var(--rpg-blue-light)' },
+  vitality: { label: 'Vitality', icon: Heart, color: 'var(--rpg-green-light)' },
+  strength: { label: 'Strength', icon: Sword, color: 'var(--rpg-red)' },
+  dexterity: { label: 'Dexterity', icon: Crosshair, color: 'var(--rpg-blue-light)' },
+  intelligence: { label: 'Intelligence', icon: Sparkles, color: 'var(--rpg-purple)' },
+  luck: { label: 'Luck', icon: Dice5, color: 'var(--rpg-gold)' },
+  evasion: { label: 'Evasion', icon: Wind, color: 'var(--rpg-blue-light)' },
 } as const;
 
 type AttributeType = keyof typeof ATTRIBUTE_META;
 
+function describeLuck(numbers: GameNumbers): string {
+  const critChance = numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'];
+  const professions = numbers['CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK'] > 0 ? 'crafting, gathering, ' : '';
+  const luckyWork = `better ${professions}forging and hidden caches`;
+  return critChance > 0 ? `+${formatPercent(critChance)} crit chance, ${luckyWork}` : capitalise(luckyWork);
+}
+
+/** What one point does, with the numbers that the server uses now. */
+function describeAttributes(numbers: GameNumbers): Record<AttributeType, string> {
+  return {
+    vitality: `+${formatNumber(numbers['HP_CONSTANTS.HP_PER_VITALITY'])} max HP and faster healing`,
+    strength: 'Melee damage + accuracy',
+    dexterity: 'Ranged damage + accuracy',
+    intelligence: 'Magic damage + accuracy',
+    luck: describeLuck(numbers),
+    evasion: 'Dodge chance',
+  };
+}
+
 export function Dashboard({ playerData, skills, onNavigate, characterProgression, activityLog, onAllocateAttribute }: DashboardProps) {
   const [allocating, setAllocating] = useState<AttributeType | null>(null);
+  const descriptions = describeAttributes(useGameNumbers());
 
   const handleAllocate = async (attribute: AttributeType) => {
     if (!onAllocateAttribute || characterProgression.attributePoints <= 0 || allocating) return;
@@ -297,7 +320,7 @@ export function Dashboard({ playerData, skills, onNavigate, characterProgression
                       {characterProgression.attributes[attribute]}
                     </span>
                   </div>
-                  <div className="text-xs text-[var(--rpg-text-secondary)]">{meta.description}</div>
+                  <div className="text-xs text-[var(--rpg-text-secondary)]">{descriptions[attribute]}</div>
                 </div>
                 <button
                   type="button"

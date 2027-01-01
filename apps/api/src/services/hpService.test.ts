@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
+vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 vi.mock('./equipmentService', () => ({
   getEquipmentStats: vi.fn().mockResolvedValue({
     attack: 0, rangedPower: 0, magicPower: 0, accuracy: 0,
@@ -40,6 +42,7 @@ import {
   enterRecoveringState,
 } from './hpService';
 import { getEquipmentStats } from './equipmentService';
+import { getGameNumbers } from './gameNumbersService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import {
   getPlayerTaxRateTx,
@@ -63,6 +66,7 @@ function defaultPlayer(overrides: Record<string, unknown> = {}) {
     lastHpRegenAt: now,
     isRecovering: false,
     recoveryCost: null,
+    characterLevel: 20,
     attributes: defaultPlayerAttrs(),
     currentStamina: 50,
     lastStaminaRegenAt: now,
@@ -72,8 +76,17 @@ function defaultPlayer(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** A level adds 1 HP, a point of Vitality 3, and a turn of rest heals 2.4% of max HP. */
+const SHARE_OF_MAX_HP = {
+  ...ORIGINAL_GAME_NUMBERS,
+  'HP_CONSTANTS.HP_PER_VITALITY': 3,
+  'HP_CONSTANTS.HP_PER_LEVEL': 1,
+  'HP_CONSTANTS.REST_HEAL_SHARE': 0.024,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getGameNumbers).mockResolvedValue(ORIGINAL_GAME_NUMBERS);
   mockPrisma.player.findUnique.mockResolvedValue(defaultPlayer());
   mockPrisma.player.update.mockResolvedValue({});
   mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
@@ -101,7 +114,7 @@ describe('getHpState', () => {
     // vitality=10 → maxHp = 100 + 10*5 + 0 = 150
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 120, lastHpRegenAt: now, isRecovering: false, recoveryCost: null })
-      .mockResolvedValueOnce({ attributes: defaultPlayerAttrs({ vitality: 10 }) });
+      .mockResolvedValueOnce({ characterLevel: 20, attributes: defaultPlayerAttrs({ vitality: 10 }) });
 
     const result = await getHpState('p1', now);
     expect(result.maxHp).toBe(150);
@@ -124,7 +137,7 @@ describe('getHpState', () => {
     // vitality=5 → regen = 0.4 + 5*0.04 = 0.6
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 80, lastHpRegenAt: now, isRecovering: false, recoveryCost: null })
-      .mockResolvedValueOnce({ attributes: defaultPlayerAttrs({ vitality: 5 }) });
+      .mockResolvedValueOnce({ characterLevel: 20, attributes: defaultPlayerAttrs({ vitality: 5 }) });
 
     const result = await getHpState('p1', now);
     expect(result.regenPerSecond).toBeCloseTo(0.6);
@@ -135,7 +148,7 @@ describe('getHpState', () => {
     // vitality=0 → regen=0.4/s → 10s → floor(4.0) = 4 HP regen
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 80, lastHpRegenAt: tenSecondsAgo, isRecovering: false, recoveryCost: null })
-      .mockResolvedValueOnce({ attributes: defaultPlayerAttrs() });
+      .mockResolvedValueOnce({ characterLevel: 20, attributes: defaultPlayerAttrs() });
 
     const result = await getHpState('p1', now);
     expect(result.currentHp).toBe(84); // 80 + 4
@@ -146,7 +159,7 @@ describe('getHpState', () => {
     // Lots of time elapsed, so regen would overshoot
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 95, lastHpRegenAt: longAgo, isRecovering: false, recoveryCost: null })
-      .mockResolvedValueOnce({ attributes: defaultPlayerAttrs() });
+      .mockResolvedValueOnce({ characterLevel: 20, attributes: defaultPlayerAttrs() });
 
     const result = await getHpState('p1', now);
     expect(result.currentHp).toBe(100); // capped at maxHp
@@ -156,7 +169,7 @@ describe('getHpState', () => {
     const tenSecondsAgo = new Date(now.getTime() - 10_000);
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 0, lastHpRegenAt: tenSecondsAgo, isRecovering: true, recoveryCost: 100 })
-      .mockResolvedValueOnce({ attributes: defaultPlayerAttrs() });
+      .mockResolvedValueOnce({ characterLevel: 20, attributes: defaultPlayerAttrs() });
 
     const result = await getHpState('p1', now);
     expect(result.currentHp).toBe(0); // no regen while recovering
@@ -168,7 +181,7 @@ describe('getHpState', () => {
     // vitality=10, equipment health=15 → maxHp = 100 + 50 + 15 = 165
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 100, lastHpRegenAt: now, isRecovering: false, recoveryCost: null })
-      .mockResolvedValueOnce({ attributes: defaultPlayerAttrs({ vitality: 10 }) });
+      .mockResolvedValueOnce({ characterLevel: 20, attributes: defaultPlayerAttrs({ vitality: 10 }) });
     vi.mocked(getEquipmentStats).mockResolvedValueOnce({
       attack: 0, rangedPower: 0, magicPower: 0, accuracy: 0,
       armor: 0, magicDefence: 0, health: 15, dodge: 0, luck: 0,
@@ -179,8 +192,22 @@ describe('getHpState', () => {
     expect(result.maxHp).toBe(165);
   });
 
-  it('throws when getVitalityLevel cannot find player', async () => {
-    // First findUnique for hpService succeeds, second for getVitalityLevel fails
+  it('follows the live numbers', async () => {
+    vi.mocked(getGameNumbers).mockResolvedValue(SHARE_OF_MAX_HP);
+    const tenSecondsAgo = new Date(now.getTime() - 10_000);
+    mockPrisma.player.findUnique.mockResolvedValue(
+      defaultPlayer({ lastHpRegenAt: tenSecondsAgo, attributes: defaultPlayerAttrs({ vitality: 10 }) })
+    );
+
+    const result = await getHpState('p1', now);
+    // 100 + 20 levels + 10*3 = 150, of which 0.48% come back each second: floor(10 * 0.72) = 7
+    expect(result.maxHp).toBe(150);
+    expect(result.regenPerSecond).toBeCloseTo(0.72);
+    expect(result.currentHp).toBe(87);
+  });
+
+  it('throws when getHealthLevels cannot find player', async () => {
+    // First findUnique for hpService succeeds, second for getHealthLevels fails
     mockPrisma.player.findUnique
       .mockResolvedValueOnce({ currentHp: 80, lastHpRegenAt: now, isRecovering: false, recoveryCost: null })
       .mockResolvedValueOnce(null);
@@ -356,6 +383,17 @@ describe('rest', () => {
     expect(result.currentHp).toBe(150);
   });
 
+  it('follows the live numbers', async () => {
+    vi.mocked(getGameNumbers).mockResolvedValue(SHARE_OF_MAX_HP);
+    mockPrisma.player.findUnique.mockResolvedValue(
+      defaultPlayer({ attributes: defaultPlayerAttrs({ vitality: 10 }) })
+    );
+
+    // 2.4% of 150 HP are 3.6 for each turn: floor(7 * 3.6) = 25
+    const result = await rest('p1', 7, now);
+    expect(result).toMatchObject({ maxHp: 150, healedAmount: 25, currentHp: 105 });
+  });
+
   it('accounts for passive regen before computing heal needed', async () => {
     // 10 seconds of passive regen (0.4/s → +4 HP), so currentHp = 80+4 = 84
     // hpNeeded = 100 - 84 = 16, healPerTurn=2, 100 turns → heals 16
@@ -457,6 +495,15 @@ describe('recover', () => {
     const result = await recover('p1', now);
     expect(result.maxHp).toBe(200);
     expect(result.currentHp).toBe(50);
+  });
+
+  it('follows the live numbers', async () => {
+    vi.mocked(getGameNumbers).mockResolvedValue(SHARE_OF_MAX_HP);
+    mockPrisma.player.findUnique.mockResolvedValue(
+      defaultPlayer({ isRecovering: true, recoveryCost: 150, attributes: defaultPlayerAttrs({ vitality: 10 }) })
+    );
+
+    expect(await recover('p1', now)).toMatchObject({ maxHp: 150, currentHp: 37 });
   });
 
   it('calculates exit HP with equipment health bonus', async () => {

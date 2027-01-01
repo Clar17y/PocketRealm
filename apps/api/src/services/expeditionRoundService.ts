@@ -184,11 +184,13 @@ async function fetchCombatDataForSnapshot(
 async function buildParticipantFromSnapshot(
   member: BuildParticipantInput,
   snapshot: ExpeditionCombatSnapshot,
+  numbers: GameNumbers,
 ): Promise<RaidParticipant> {
   const stats = buildPlayerCombatStats(
     snapshot.maxHp, snapshot.maxHp,
     { attackStyle: snapshot.attackSkill, skillLevel: snapshot.attackLevel, attributes: snapshot.progression.attributes },
     snapshot.equipmentStats,
+    numbers,
   );
   applyGuildCombatModifiers(stats, snapshot.guildMods);
 
@@ -230,8 +232,8 @@ async function fetchAndStoreSnapshots(
   aliveMembers: BuildParticipantInput[],
   expeditionId: string,
   roomIndex: number,
+  numbers: GameNumbers,
 ): Promise<{ playerId: string; snapshot: ExpeditionCombatSnapshot }[]> {
-  const numbers = await getGameNumbers();
   const snapshots = await Promise.all(
     aliveMembers.map(async m => ({
       playerId: m.playerId,
@@ -249,12 +251,11 @@ async function buildRaidParticipant(
   member: BuildParticipantInput,
   expeditionId: string,
   roomIndex: number,
+  numbers: GameNumbers,
 ): Promise<RaidParticipant> {
-  const snapshot = await getCombatSnapshot(expeditionId, roomIndex, member.playerId);
-  if (snapshot) return buildParticipantFromSnapshot(member, snapshot);
-
-  const freshSnapshot = await fetchCombatDataForSnapshot(member, await getGameNumbers());
-  return buildParticipantFromSnapshot(member, freshSnapshot);
+  const snapshot = await getCombatSnapshot(expeditionId, roomIndex, member.playerId)
+    ?? await fetchCombatDataForSnapshot(member, numbers);
+  return buildParticipantFromSnapshot(member, snapshot, numbers);
 }
 
 function isExpeditionStepDue(expedition: DueExpeditionRef | null): expedition is DueExpeditionRef {
@@ -413,15 +414,16 @@ export async function resolveExpeditionRound(
   // Both sides still stand, so a server in another language has just opened this room and is about to set its time
   if (!expedition.nextRoundAt) return;
 
+  const numbers = await getGameNumbers();
   let participants: RaidParticipant[];
   if (expedition.roundNumber === 0) {
-    const snapshots = await fetchAndStoreSnapshots(aliveMembers, expeditionId, expedition.currentRoom);
+    const snapshots = await fetchAndStoreSnapshots(aliveMembers, expeditionId, expedition.currentRoom, numbers);
     participants = await Promise.all(
-      aliveMembers.map((m, i) => buildParticipantFromSnapshot(m, snapshots[i].snapshot)),
+      aliveMembers.map((m, i) => buildParticipantFromSnapshot(m, snapshots[i].snapshot, numbers)),
     );
   } else {
     participants = await Promise.all(
-      aliveMembers.map(m => buildRaidParticipant(m, expeditionId, expedition.currentRoom)),
+      aliveMembers.map(m => buildRaidParticipant(m, expeditionId, expedition.currentRoom, numbers)),
     );
   }
 
@@ -444,6 +446,7 @@ export async function resolveExpeditionRound(
     participants,
     threatTable,
     roundNumber: nextRound,
+    numbers,
     environmentalDotPercent: currentRoomDef.environmentalDotPercent,
     summonPool,
   };
@@ -566,9 +569,10 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
     return { outcome: 'wiped', roundsResolved: 0, roundLogs: [], tokensAwarded: 0 };
   }
 
-  const snapshots = await fetchAndStoreSnapshots(aliveMembers, expeditionId, expedition.currentRoom);
+  const numbers = await getGameNumbers();
+  const snapshots = await fetchAndStoreSnapshots(aliveMembers, expeditionId, expedition.currentRoom, numbers);
   const participants: RaidParticipant[] = await Promise.all(
-    aliveMembers.map((m, i) => buildParticipantFromSnapshot(m, snapshots[i].snapshot)),
+    aliveMembers.map((m, i) => buildParticipantFromSnapshot(m, snapshots[i].snapshot, numbers)),
   );
 
   const summonPool = await buildSummonPool(expedition.themeId, expedition.guild.seasonId);
@@ -596,6 +600,7 @@ export async function autoResolveRoom(expeditionId: string): Promise<AutoResolve
       participants: alivePlayers,
       threatTable,
       roundNumber,
+      numbers,
       environmentalDotPercent: currentRoomDef.environmentalDotPercent,
       summonPool: summonPool.map(s => ({ ...s, activeEffects: [] })),
     };

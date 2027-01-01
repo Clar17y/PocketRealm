@@ -285,6 +285,7 @@ async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteSe
         buffUsesLeft,
         progression,
         equipmentStats,
+        gameNumbers,
         mobTemplates,
         zoneFamilies,
         zoneTiers,

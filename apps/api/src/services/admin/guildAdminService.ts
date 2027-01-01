@@ -6,9 +6,8 @@ import {
   ALL_SKILLS,
   EXPEDITION_CONSTANTS,
   getExpeditionLevelRequirement,
-  HP_CONSTANTS,
 } from '@pocketrealm/shared';
-import { calculateMaxMana, calculateMaxStamina } from '@pocketrealm/game-engine';
+import { calculateMaxHp, calculateMaxMana, calculateMaxStamina } from '@pocketrealm/game-engine';
 import { adminAudit } from './adminAuditService';
 
 export async function grantAdminGuildTreasury(playerId: string, amount: number) {
@@ -80,7 +79,8 @@ export async function fillAdminExpedition(playerId: string) {
     };
   }
 
-  const botLevel = getExpeditionLevelRequirement(await getGameNumbers(), expedition.tier) + 5;
+  const numbers = await getGameNumbers();
+  const botLevel = getExpeditionLevelRequirement(numbers, expedition.tier) + 5;
   const botVitality = 20;
   const botAttributes = {
     vitality: botVitality,
@@ -90,7 +90,11 @@ export async function fillAdminExpedition(playerId: string) {
     luck: 10,
     evasion: 10,
   };
-  const maxHp = HP_CONSTANTS.BASE_HP + botVitality * HP_CONSTANTS.HP_PER_VITALITY;
+  const maxHp = calculateMaxHp({
+    characterLevel: botLevel,
+    vitalityLevel: botVitality,
+    equipmentHealthBonus: 0,
+  }, numbers);
   const maxStamina = calculateMaxStamina({
     meleeLevel: 10,
     rangedLevel: 10,

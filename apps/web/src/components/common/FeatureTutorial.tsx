@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, type ReactNode } from 'react';
+import { getSeen, setSeen, type SeenKey } from '@/lib/seen';
 import { ModalOverlay } from './ModalOverlay';
 import { useOnboardingUi } from './OnboardingUiContext';
 
 interface FeatureTutorialProps {
-  storageKey: string;
+  storageKey: SeenKey;
   title: string;
   children: ReactNode;
   condition?: boolean;
@@ -22,14 +23,14 @@ export function FeatureTutorial({ storageKey, title, children, condition = true 
       return;
     }
 
-    setShow(localStorage.getItem(storageKey) === null);
+    setShow(getSeen(storageKey) === null);
   }, [storageKey, canShowTutorial]);
 
   if (!canShowTutorial || !show) return null;
 
   const dismiss = () => {
     if (!canShowTutorial) return;
-    localStorage.setItem(storageKey, '1');
+    setSeen(storageKey);
     setShow(false);
   };
 

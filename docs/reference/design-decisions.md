@@ -31,9 +31,7 @@
 - Item selling with bulk sell support
 
 ### HP & Resources
-- Base HP + vitality scaling (5 HP per vitality)
-- Passive regen: 0.4 HP/second
-- Rest: spend turns for HP recovery
+- Base HP + Vitality and level, passive regen and rest: see "Stat rules" in `game-constants.md`
 - Knockout/recovery state with turn cost to exit
 - Stamina and mana as secondary resources
 
@@ -48,6 +46,9 @@
 - Access token: 15 min expiry (configurable via `ACCESS_TOKEN_TTL_MINUTES`)
 - Refresh token: 30 days sliding expiry (configurable via `REFRESH_TOKEN_TTL_DAYS`), rotated on refresh and stored in DB
 - No external auth provider dependency
+- The browser keeps both tokens in a cookie that the websites of all backends share (`apps/web/src/lib/session.ts`). Only the website's own scripts write and read it. The servers get the access token in the `Authorization` header.
+- The cookie belongs only to the pages that need it (`apps/web/src/lib/sharedCookie.ts`), because `next.config.mjs` passes some requests on to the analytics service. Links from other pages to them have to load the page: `<a>`, not `<Link>`.
+- What a player has already seen, such as the first-time popups, is shared in the same way (`apps/web/src/lib/seen.ts`).
 
 ### Guild System
 - Guild creation, membership, join requests
