@@ -47,9 +47,9 @@ All three are new. Nothing was added to an existing table, because Rattle and Bl
 
 - `bonuses`: ids in the order in which they were taken, repeated if taken twice. `loot`: `[{"itemTemplateId": "…", "quantity": 3}]`,
   one entry per item.
-- `fight`: `null`, or a fight by hand between two rounds. Each server keeps it in a form of its own with its name in `server`
-  (`typescript`, `rattle`, `blood`). Another server shows the run without the fight, refuses `round` and `fight` with
-  `DUNGEON_FIGHT_ELSEWHERE`, and lets the player `leave`.
+- `fight`: `null`, or a fight by hand between two rounds. TypeScript keeps it in a form of its own, Rattle and Blood share another.
+  `server` names the form: `typescript` or `rattle`. A server that doesn't know it shows the run without the fight, refuses `round`
+  and `fight` with `DUNGEON_FIGHT_ELSEWHERE`, and lets the player `leave`.
 - `step` goes up by one with every change. A change or the end of a run names the step that it has read
   (`… WHERE player_id = $1 AND step = $2`). If no row matches, another request was faster: `DUNGEON_CHANGED`, and nothing is saved.
   The player is locked first, as everywhere.
