@@ -1,4 +1,4 @@
-Prisma schema at `packages/database/prisma/schema.prisma` (1613 lines, 88 models, 108 migration directories).
+Prisma schema at `packages/database/prisma/schema.prisma` (1659 lines, 91 models, 117 migration directories).
 
 To refresh these counts:
 
@@ -33,6 +33,7 @@ To refresh these counts:
 - **Crowns & Leaderboards:** PlayerCrown
 - **Guilds:** Guild, GuildMember, GuildUpgrade, GuildProject, GuildProjectContribution, GuildContract, GuildLog, GuildJoinRequest
 - **Guild Expeditions:** GuildExpedition, GuildExpeditionMember, ExpeditionCooldown
+- **Endless Dungeon:** DungeonFloor, DungeonRun, DungeonRecord (see [Tables](endless-dungeon.md#tables))
 - **Friends & Mail:** Friendship, PlayerBlock, FriendMail
 - **Notifications:** PushSubscription
 - **Diagnostics:** ApiLatencySnapshot

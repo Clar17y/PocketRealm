@@ -264,6 +264,19 @@ PATCH  /expedition/:id/heal-target
 POST   /expedition/:id/recover
 ```
 
+### Endless Dungeon (`/dungeon`)
+
+Bodies, answers and error codes are in [Endless Dungeon](endless-dungeon.md#requests).
+```
+GET    /dungeon                          # This week's dungeon, the player's run and the ranking
+POST   /dungeon/enter
+POST   /dungeon/start                    # A fight by hand
+POST   /dungeon/round                    # The template's next move, or one of the player's own
+POST   /dungeon/fight                    # The template plays the floor, or the rest of it
+POST   /dungeon/bonus
+POST   /dungeon/leave
+```
+
 ### Shop (`/shop`)
 ```
 GET    /shop

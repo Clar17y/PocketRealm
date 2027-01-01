@@ -9,6 +9,7 @@
 | **Combat Templates** | `template-combat-wiring-design`, `template-combat-wiring`, `conditional-combat-templates-design`, `conditional-combat-templates-plan`, `template-editor-ux-design` | `routes/templates.ts`, `services/combatTemplateService.ts` |
 | **Exploration** | `exploration-rework-design`, `zone-exploration-progression-design`, `zone-exploration-improvements-design` | `routes/exploration/`, `services/exploration/`, `services/zoneExplorationService.ts`, `game-engine/src/exploration/` |
 | **Encounter Sites** | `encounter-site-ux-design`, `encounter-site-ux`, `full-clear-atomic` | `routes/combat/sites.ts`, `routes/combat/start.ts`, `services/combat/startRouteService.ts` |
+| **Endless Dungeon** | none; the rules that all three servers follow are in `docs/reference/endless-dungeon.md` | `routes/dungeon.ts`, `services/dungeon/`, `game-engine/src/dungeon/`, `components/dungeon/`, `components/screens/Dungeon.tsx` |
 | **HP & Resources** | `hp-system-design`, `hp-system-implementation`, `hp-visibility-design` | `services/hpService.ts`, `services/resourceService.ts`, `game-engine/src/hp/` |
 | **Zones & Travel** | `zone-travel-discovery-design`, `zone-travel-discovery-plan`, `zone-art-backgrounds-design` | `routes/zones.ts`, `services/zoneRoutesService.ts`, `services/zoneDiscoveryService.ts` |
 | **Crafting & Forge** | `crafting-crit-system`, `rare-crafting-design`, `jewellery-crafting-design`, `mass-salvage-quick-forge-design`, `forge-salvage-turn-cost-rework` | `routes/crafting/`, `services/crafting/`, `game-engine/src/crafting/` |

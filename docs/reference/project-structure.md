@@ -26,7 +26,8 @@ pocketrealm/                       # npm workspaces monorepo
 │       │   │   └── register/
 │       │   ├── components/        # 210 component files
 │       │   │   ├── screens/       # 67 game screens/modules
-│       │   │   ├── combat/        # Combat playback UI
+│       │   │   ├── combat/        # Fight stage, grid of moves, combat playback UI
+│       │   │   ├── dungeon/       # Endless Dungeon
 │       │   │   ├── exploration/   # Exploration playback UI
 │       │   │   ├── guild/         # 15 guild UI components
 │       │   │   ├── leaderboard/   # Leaderboard table
@@ -59,6 +60,7 @@ pocketrealm/                       # npm workspaces monorepo
 │   ├── game-engine/               # Pure game logic (no I/O, no side effects)
 │   │   └── src/
 │   │       ├── combat/            # Combat engine, damage calc, boss rounds, threat
+│   │       ├── dungeon/           # Endless Dungeon: floors, monsters, bonuses, loot, examples for all servers
 │   │       ├── exploration/       # Probability model, room gen, mob tier filter
 │   │       ├── skills/            # xpCalculator
 │   │       ├── hp/                # hpCalculator, fleeMechanics

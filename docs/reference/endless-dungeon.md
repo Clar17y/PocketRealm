@@ -14,6 +14,10 @@ another. This page says what all three have to do alike. The numbers are in `DUN
 | Service | `apps/api/src/services/dungeon/` (`floors`, `loot`, `ranking`, `run`, `fight`, `visit`) |
 | Routes | `apps/api/src/routes/dungeon.ts` |
 | Types of the answers | `packages/shared/src/types/dungeon.types.ts` |
+| Website, the same for all three | `apps/web/src/components/dungeon/`, `apps/web/src/components/screens/Dungeon.tsx` |
+
+The website says that the dungeon is closed if a server answers `GET /dungeon` with 404 and `NOT_FOUND`, as Rattle and Blood do for
+a route that they don't know.
 
 ## A run
 
