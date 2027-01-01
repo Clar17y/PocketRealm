@@ -596,12 +596,12 @@ describe('friendMailService', () => {
   describe('readMail', () => {
     it('marks mail as read when recipient reads it', async () => {
       mockPrisma.friendMail.findFirst.mockResolvedValue(makeMail());
-      mockPrisma.friendMail.update.mockResolvedValue({});
+      mockPrisma.friendMail.updateMany.mockResolvedValue({ count: 1 });
 
       const result = await readMail(RECIPIENT_ID, 'mail-1');
 
       expect(result.isRead).toBe(true);
-      expect(mockPrisma.friendMail.update).toHaveBeenCalledWith({
+      expect(mockPrisma.friendMail.updateMany).toHaveBeenCalledWith({
         where: { id: 'mail-1' },
         data: { isRead: true },
       });
@@ -613,7 +613,7 @@ describe('friendMailService', () => {
       const result = await readMail(SENDER_ID, 'mail-1');
 
       expect(result.isRead).toBe(false);
-      expect(mockPrisma.friendMail.update).not.toHaveBeenCalled();
+      expect(mockPrisma.friendMail.updateMany).not.toHaveBeenCalled();
     });
 
     it('does not update when recipient has already read the mail', async () => {
@@ -622,7 +622,7 @@ describe('friendMailService', () => {
       const result = await readMail(RECIPIENT_ID, 'mail-1');
 
       expect(result.isRead).toBe(true);
-      expect(mockPrisma.friendMail.update).not.toHaveBeenCalled();
+      expect(mockPrisma.friendMail.updateMany).not.toHaveBeenCalled();
     });
 
     it('throws NOT_FOUND when mail does not exist', async () => {
@@ -637,7 +637,7 @@ describe('friendMailService', () => {
 
     it('queries with OR clause allowing both sender and recipient to read', async () => {
       mockPrisma.friendMail.findFirst.mockResolvedValue(makeMail());
-      mockPrisma.friendMail.update.mockResolvedValue({});
+      mockPrisma.friendMail.updateMany.mockResolvedValue({ count: 1 });
 
       await readMail(RECIPIENT_ID, 'mail-1');
 
@@ -671,124 +671,58 @@ describe('friendMailService', () => {
   // ─── deleteMail ────────────────────────────────────────────────────────
 
   describe('deleteMail', () => {
-    it('soft-deletes for recipient when sender has not deleted', async () => {
-      mockPrisma.friendMail.findFirst.mockResolvedValue({
-        id: 'mail-1',
-        senderId: SENDER_ACCOUNT_ID,
-        recipientId: RECIPIENT_ACCOUNT_ID,
-        isDeletedBySender: false,
-        isDeletedByRecipient: false,
-      });
-      mockPrisma.friendMail.update.mockResolvedValue({});
+    type Columns = Record<string, unknown>;
+    let mail: Columns | null;
+    const isMail = (where: Columns) => mail !== null && Object.entries(where).every(([column, value]) => mail?.[column] === value);
 
+    beforeEach(() => {
+      mail = makeMail();
+      mockPrisma.friendMail.updateMany.mockImplementation(async ({ where, data }: { where: Columns; data: Columns }) => {
+        const count = isMail(where) ? 1 : 0;
+        if (count) mail = { ...mail, ...data };
+        return { count };
+      });
+      mockPrisma.friendMail.deleteMany.mockImplementation(async ({ where }: { where: Columns }) => {
+        if (isMail(where)) mail = null;
+      });
+    });
+
+    it('soft-deletes for recipient when sender has not deleted', async () => {
       await deleteMail(RECIPIENT_ID, 'mail-1');
 
-      expect(mockPrisma.friendMail.update).toHaveBeenCalledWith({
-        where: { id: 'mail-1' },
-        data: { isDeletedByRecipient: true },
-      });
-      expect(mockPrisma.friendMail.delete).not.toHaveBeenCalled();
+      expect(mail).toMatchObject({ isDeletedBySender: false, isDeletedByRecipient: true });
     });
 
     it('soft-deletes for sender when recipient has not deleted', async () => {
-      mockPrisma.friendMail.findFirst.mockResolvedValue({
-        id: 'mail-1',
-        senderId: SENDER_ACCOUNT_ID,
-        recipientId: RECIPIENT_ACCOUNT_ID,
-        isDeletedBySender: false,
-        isDeletedByRecipient: false,
-      });
-      mockPrisma.friendMail.update.mockResolvedValue({});
-
       await deleteMail(SENDER_ID, 'mail-1');
 
-      expect(mockPrisma.friendMail.update).toHaveBeenCalledWith({
-        where: { id: 'mail-1' },
-        data: { isDeletedBySender: true },
-      });
-      expect(mockPrisma.friendMail.delete).not.toHaveBeenCalled();
+      expect(mail).toMatchObject({ isDeletedBySender: true, isDeletedByRecipient: false });
     });
 
-    it('hard-deletes when recipient deletes and sender already deleted', async () => {
-      mockPrisma.friendMail.findFirst.mockResolvedValue({
-        id: 'mail-1',
-        senderId: SENDER_ACCOUNT_ID,
-        recipientId: RECIPIENT_ACCOUNT_ID,
-        isDeletedBySender: true,
-        isDeletedByRecipient: false,
-      });
-      mockPrisma.friendMail.delete.mockResolvedValue({});
+    it.each([
+      ['recipient deletes and sender already deleted', SENDER_ID, RECIPIENT_ID],
+      ['sender deletes and recipient already deleted', RECIPIENT_ID, SENDER_ID],
+    ])('hard-deletes when %s', async (_name, first, second) => {
+      await deleteMail(first, 'mail-1');
+      await deleteMail(second, 'mail-1');
 
-      await deleteMail(RECIPIENT_ID, 'mail-1');
-
-      expect(mockPrisma.friendMail.delete).toHaveBeenCalledWith({ where: { id: 'mail-1' } });
-      expect(mockPrisma.friendMail.update).not.toHaveBeenCalled();
+      expect(mail).toBeNull();
     });
 
-    it('hard-deletes when sender deletes and recipient already deleted', async () => {
-      mockPrisma.friendMail.findFirst.mockResolvedValue({
-        id: 'mail-1',
-        senderId: SENDER_ACCOUNT_ID,
-        recipientId: RECIPIENT_ACCOUNT_ID,
-        isDeletedBySender: false,
-        isDeletedByRecipient: true,
-      });
-      mockPrisma.friendMail.delete.mockResolvedValue({});
+    it.each([
+      ['does not exist', SENDER_ID, 'mail-999'],
+      ['belongs to others', 'some-player', 'mail-1'],
+    ])('throws NOT_FOUND when mail %s', async (_name, playerId, mailId) => {
+      await expect(deleteMail(playerId, mailId)).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
 
+      expect(mail).toEqual(makeMail());
+    });
+
+    it('holds the account before it changes the mail', async () => {
       await deleteMail(SENDER_ID, 'mail-1');
 
-      expect(mockPrisma.friendMail.delete).toHaveBeenCalledWith({ where: { id: 'mail-1' } });
-      expect(mockPrisma.friendMail.update).not.toHaveBeenCalled();
-    });
-
-    it('throws NOT_FOUND when mail does not exist', async () => {
-      mockPrisma.friendMail.findFirst.mockResolvedValue(null);
-
-      await expect(deleteMail(SENDER_ID, 'mail-999')).rejects.toThrow(AppError);
-      await expect(deleteMail(SENDER_ID, 'mail-999')).rejects.toMatchObject({
-        statusCode: 404,
-        code: 'NOT_FOUND',
-      });
-    });
-
-    it('queries with OR clause for sender or recipient', async () => {
-      mockPrisma.friendMail.findFirst.mockResolvedValue(null);
-
-      await expect(deleteMail('some-player', 'mail-1')).rejects.toThrow();
-
-      expect(mockPrisma.friendMail.findFirst).toHaveBeenCalledWith({
-        where: {
-          id: 'mail-1',
-          OR: [{ senderId: 'account:some-player' }, { recipientId: 'account:some-player' }],
-        },
-        select: {
-          id: true,
-          senderId: true,
-          recipientId: true,
-          isDeletedBySender: true,
-          isDeletedByRecipient: true,
-        },
-      });
-    });
-
-    it('recipient soft-delete takes priority when player is recipient', async () => {
-      // If the player is the recipient, isDeletedByRecipient should be set,
-      // even though the code checks isSender first
-      mockPrisma.friendMail.findFirst.mockResolvedValue({
-        id: 'mail-1',
-        senderId: 'account:other-player',
-        recipientId: 'account:my-player',
-        isDeletedBySender: false,
-        isDeletedByRecipient: false,
-      });
-      mockPrisma.friendMail.update.mockResolvedValue({});
-
-      await deleteMail('my-player', 'mail-1');
-
-      expect(mockPrisma.friendMail.update).toHaveBeenCalledWith({
-        where: { id: 'mail-1' },
-        data: { isDeletedByRecipient: true },
-      });
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [SENDER_ACCOUNT_ID]);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.friendMail.updateMany);
     });
   });
 

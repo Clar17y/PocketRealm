@@ -1183,6 +1183,41 @@ describe('startManualEncounterRoom', () => {
     expect((thrown as Error).message).toBe('Combat session storage is unavailable. Try again shortly.');
     expect(isManualCombatSessionPersistenceError(thrown)).toBe(true);
   });
+
+  describe('with a fight that is still open', () => {
+    const openFight = { ...makeManualEncounterState({ totalRooms: 2 }), roundNumber: 4 };
+    const start = () => startManualEncounterRoom('test-player', 'site-1', 'Tester');
+
+    beforeEach(() => {
+      redisMock.get.mockResolvedValue(JSON.stringify(openFight));
+    });
+
+    it('resumes it in the same room', async () => {
+      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+
+      expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
+      expect(redisMock.del).not.toHaveBeenCalled();
+      expect(redisMock.set).not.toHaveBeenCalled();
+    });
+
+    it('resumes it at a site that is gone, whose last round then refuses it', async () => {
+      databaseMocks.prisma.encounterSite.findFirst.mockResolvedValue(null);
+
+      expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
+    });
+
+    it('begins the next room if its own was cleared elsewhere', async () => {
+      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1, { status: 'defeated' }), makeEncounterSlot(2, { room: 2 })]);
+      databaseMocks.prisma.encounterSite.findFirst.mockResolvedValue({
+        ...await databaseMocks.prisma.encounterSite.findFirst(),
+        currentRoom: 2,
+      });
+
+      expect(await start()).toMatchObject({ currentRoom: 2, roundNumber: 0 });
+      expect(redisMock.del).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1');
+      expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ currentRoom: 2, roundNumber: 0 });
+    });
+  });
 });
 
 describe('resolveManualEncounterRound', () => {

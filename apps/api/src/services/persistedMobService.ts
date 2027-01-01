@@ -38,16 +38,11 @@ export async function persistMobHp(
   }
 
   // Upsert: one persisted mob per player per mob template per zone
-  const existing = await prisma.persistedMob.findFirst({
+  const { count } = await prisma.persistedMob.updateMany({
     where: { playerId, mobTemplateId, zoneId },
+    data: { currentHp, maxHp, damagedAt: new Date() },
   });
-
-  if (existing) {
-    await prisma.persistedMob.update({
-      where: { id: existing.id },
-      data: { currentHp, maxHp, damagedAt: new Date() },
-    });
-  } else {
+  if (count === 0) {
     await prisma.persistedMob.create({
       data: { playerId, mobTemplateId, zoneId, currentHp, maxHp },
     });
@@ -69,7 +64,7 @@ export async function checkPersistedMobReencounter(
 
   // Fully healed mobs are no longer eligible for persisted reencounters.
   if (regenHp >= row.maxHp) {
-    await prisma.persistedMob.delete({ where: { id: row.id } });
+    await removePersistedMob(row.id);
     return null;
   }
 

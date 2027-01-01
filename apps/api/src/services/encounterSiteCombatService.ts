@@ -49,6 +49,7 @@ export { parseEncounterMobSlot, makeEncounterMobId };
 
 // Re-exports from encounterSiteCombatCore so existing importers don't break
 export {
+  isSiteUnavailable,
   resolveEncounterRoomCombat,
   computeDefeatedMobXp,
   accumulateEncounterSiteXpContribution,
@@ -150,7 +151,7 @@ export async function autoResolveEncounterRoom(
 
   // All remaining rooms decayed — auto-clear site with chest reward
   if (!advanceResult) {
-    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site);
+    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site.currentRoom);
     return {
       outcome: 'site_cleared' as const,
       roundsResolved: 0,

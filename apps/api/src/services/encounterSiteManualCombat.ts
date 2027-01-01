@@ -229,9 +229,18 @@ export async function startManualEncounterRoom(
   siteId: string,
   username: string,
 ): Promise<StartManualRoomResult> {
-  // If an active session exists for this player+site, resume it instead of creating a new one
   const existingState = await getCombatSession(playerId, siteId);
-  if (existingState) {
+  const site = await prisma.encounterSite.findFirst({
+    where: { id: siteId, playerId },
+    include: {
+      zone: { select: { name: true } },
+      mobFamily: { select: { name: true } },
+    },
+  });
+
+  // If an active session exists for this player+site, resume it instead of creating a new one.
+  // If another server has cleared its room meanwhile, the next one begins.
+  if (existingState && (!site || site.currentRoom === existingState.currentRoom)) {
     return {
       currentRoom: existingState.currentRoom,
       totalRooms: existingState.totalRooms,
@@ -253,15 +262,8 @@ export async function startManualEncounterRoom(
       roundLogs: existingState.roundLogs ?? [],
     };
   }
-
-  const site = await prisma.encounterSite.findFirst({
-    where: { id: siteId, playerId },
-    include: {
-      zone: { select: { name: true } },
-      mobFamily: { select: { name: true } },
-    },
-  });
   if (!site) throw new AppError(404, 'Encounter site not found', 'NOT_FOUND');
+  if (existingState) await deleteCombatSession(playerId, siteId);
 
   const hpState = await assertCanAct(playerId);
   if (hpState.currentHp <= 0) {
@@ -288,7 +290,7 @@ export async function startManualEncounterRoom(
 
   // All remaining rooms decayed — auto-clear site with chest reward
   if (!advanceResult) {
-    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site);
+    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site.currentRoom);
     return {
       currentRoom: site.currentRoom ?? 1,
       totalRooms: site.totalRooms ?? 1,

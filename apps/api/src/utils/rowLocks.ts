@@ -5,8 +5,8 @@ import { prisma, type Prisma } from '@pocketrealm/database';
  *
  * Read what you decide on after this call. Two transactions that lock in different orders can wait for each other, so
  * all servers use the same one: an expedition or a round of the wheel, players, their guild, its project, the members
- * of the expedition. For the same reason it is `NO KEY`: whoever adds a row for a player holds the player's key, and
- * the stronger `FOR UPDATE` would wait for that.
+ * of the expedition, an encounter site. For the same reason it is `NO KEY`: whoever adds a row for a player holds the
+ * player's key, and the stronger `FOR UPDATE` would wait for that.
  */
 export async function lockPlayers(tx: Prisma.TransactionClient, ...playerIds: string[]): Promise<void> {
   if (playerIds.length === 0) return;
@@ -43,6 +43,11 @@ export async function lockGuild(tx: Prisma.TransactionClient, guildId: string): 
 /** Holds an expedition until the transaction ends. See `lockPlayers` for the order. */
 export async function lockExpedition(tx: Prisma.TransactionClient, expeditionId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "guild_expeditions" WHERE id = ${expeditionId} FOR NO KEY UPDATE`;
+}
+
+/** Holds an encounter site until the transaction ends. See `lockPlayers` for the order. */
+export async function lockEncounterSite(tx: Prisma.TransactionClient, siteId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "encounter_sites" WHERE id = ${siteId} FOR NO KEY UPDATE`;
 }
 
 /** Holds the names and tags of all guilds until the transaction ends. Every server must use the same two numbers. */

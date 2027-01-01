@@ -30,6 +30,7 @@ import {
   resolveManualEncounterRound,
   clearManualCombatSession,
   isManualCombatSessionPersistenceError,
+  isSiteUnavailable,
   parseEncounterMobSlot,
 } from '../../services/encounterSiteCombatService';
 import { buildStateUpdates, mergeLootIntoStateUpdates } from '../../services/stateUpdateHelpers.js';
@@ -429,7 +430,7 @@ export function registerSiteRoutes(router: Router): void {
       try {
         result = await startManualEncounterRoom(playerId, siteId, username);
       } catch (err) {
-        if (isManualCombatSessionPersistenceError(err)) {
+        if (isManualCombatSessionPersistenceError(err) || isSiteUnavailable(err)) {
           await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } }).catch(() => {});
         }
         throw err;
@@ -478,7 +479,17 @@ export function registerSiteRoutes(router: Router): void {
       const siteId = z.guid().parse(req.params.id);
       const body = roundSchema.parse(req.body ?? {});
       const playerId = req.player!.playerId;
-      const result = await resolveManualEncounterRound(playerId, siteId, body);
+
+      let result: Awaited<ReturnType<typeof resolveManualEncounterRound>>;
+      try {
+        result = await resolveManualEncounterRound(playerId, siteId, body);
+      } catch (err) {
+        // The room has ended in another request, and so has this fight
+        if (isSiteUnavailable(err)) {
+          await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } }).catch(() => {});
+        }
+        throw err;
+      }
 
       const combatEnded = result.outcome !== 'ongoing';
 

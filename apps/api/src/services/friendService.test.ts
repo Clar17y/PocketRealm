@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { mockPrisma } from '../__test__/setup';
 import { AppError } from '../middleware/errorHandler';
@@ -19,6 +19,14 @@ const TARGET_ID = 'player-2';
 const FRIENDSHIP_ID = 'friendship-1';
 const PLAYER_ACCOUNT_ID = 'account-1';
 const TARGET_ACCOUNT_ID = 'account-2';
+
+function expectHeldBefore(accountIds: string[], ...steps: Mock[]) {
+  expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(
+    expect.arrayContaining([expect.stringContaining('account_id = ANY(')]),
+    accountIds,
+  );
+  for (const step of steps) expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(step);
+}
 
 describe('friendService', () => {
   beforeEach(() => {
@@ -70,12 +78,7 @@ describe('friendService', () => {
 
       await sendFriendRequest(PLAYER_ID, TARGET_ID);
 
-      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(
-        expect.arrayContaining([expect.stringContaining('account_id = ANY(')]),
-        [PLAYER_ACCOUNT_ID, TARGET_ACCOUNT_ID],
-      );
-      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerBlock.findMany);
-      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.friendship.findFirst);
+      expectHeldBefore([PLAYER_ACCOUNT_ID, TARGET_ACCOUNT_ID], mockPrisma.playerBlock.findMany, mockPrisma.friendship.findFirst);
     });
 
     it('throws SELF_REQUEST when sending to self', async () => {
@@ -210,6 +213,8 @@ describe('friendService', () => {
         where: { id: FRIENDSHIP_ID, status: 'pending' },
         data: { status: 'accepted', acceptedAt: expect.any(Date) },
       });
+      // Both can become friends with somebody else at the same moment
+      expectHeldBefore([PLAYER_ACCOUNT_ID, TARGET_ACCOUNT_ID], mockPrisma.friendship.count);
     });
 
     it('throws NOT_FOUND when the sender takes the request back at the same moment', async () => {
@@ -282,6 +287,7 @@ describe('friendService', () => {
           OR: [{ senderId: PLAYER_ACCOUNT_ID }, { receiverId: PLAYER_ACCOUNT_ID }],
         },
       });
+      expectHeldBefore([PLAYER_ACCOUNT_ID], mockPrisma.friendship.deleteMany);
     });
 
     it('deletes pending request when sender cancels', async () => {

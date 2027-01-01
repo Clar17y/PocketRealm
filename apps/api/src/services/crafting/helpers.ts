@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   ALL_SKILLS,
   CRAFTING_CONSTANTS,
@@ -227,6 +227,17 @@ export async function getValidatedSacrificialItem(params: {
     templateId: sacrificial.templateId,
     rarity: sacrificial.rarity,
   };
+}
+
+/**
+ * Destroys single items. Returns false if one of them has gone or was put on since it was checked, then the transaction
+ * must not go on. The player must be held, as `spendWithTaxTx` does.
+ */
+export async function takeUnwornItems(tx: Prisma.TransactionClient, playerId: string, itemIds: string[]): Promise<boolean> {
+  const { count } = await tx.item.deleteMany({
+    where: { id: { in: itemIds }, ownerId: playerId, quantity: 1, equipment: { none: {} } },
+  });
+  return count === itemIds.length;
 }
 
 // ── Zod schemas ──────────────────────────────────────────────────────

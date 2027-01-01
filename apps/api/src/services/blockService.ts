@@ -86,15 +86,15 @@ export async function unblockPlayer(playerId: string, blockId: string): Promise<
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const block = await prisma.playerBlock.findFirst({
-    where: { id: blockId, blockerId: player.accountId },
-    select: { id: true },
+  const { count } = await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, player.accountId);
+    return tx.playerBlock.deleteMany({
+      where: { id: blockId, blockerId: player.accountId },
+    });
   });
-  if (!block) {
+  if (count === 0) {
     throw new AppError(404, 'Block not found', 'NOT_FOUND');
   }
-
-  await prisma.playerBlock.delete({ where: { id: blockId } });
 }
 
 export async function getBlockList(playerId: string): Promise<BlockedPlayer[]> {

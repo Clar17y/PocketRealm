@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { getAllAliveMobsInRoom, parseEncounterSiteMobs } from './helpers';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EncounterMobSlot } from '@pocketrealm/shared';
+
+import { mockPrisma } from '../../__test__/setup';
+import { applyEncounterSiteDecayAndPersist, getAllAliveMobsInRoom, parseEncounterSiteMobs } from './helpers';
 
 describe('parseEncounterSiteMobs', () => {
   it('parses current mini_boss roles', () => {
@@ -80,5 +83,66 @@ describe('getAllAliveMobsInRoom', () => {
       'elite',
       'mini_boss',
     ]);
+  });
+});
+
+describe('applyEncounterSiteDecayAndPersist', () => {
+  const discoveredAt = new Date('2026-01-01T00:00:00Z');
+  const afterHours = (hours: number) => new Date(discoveredAt.getTime() + hours * 60 * 60 * 1000);
+  const mobs = (...states: EncounterMobSlot['status'][]) => ({
+    mobs: states.map((status, slot) => ({ slot, mobTemplateId: 'wolf', role: 'trash', status, prefix: null, room: 1 })),
+  });
+  const site = (...states: EncounterMobSlot['status'][]) => ({ id: 'site-1', playerId: 'p1', discoveredAt, mobs: mobs(...states) });
+
+  /** What a fight that ends meanwhile makes of the site. */
+  function mockHeldSite(row: { mobs: unknown } | null) {
+    mockPrisma.encounterSite.findFirst.mockImplementation(async () => (mockPrisma.$queryRaw.mock.calls.length > 0 ? row : site('alive')));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('saves nothing while nobody has decayed since the last time', async () => {
+    const result = await applyEncounterSiteDecayAndPersist(site('decayed', 'defeated', 'alive'), afterHours(7));
+
+    expect(result).toMatchObject({ state: { alive: 1, defeated: 1, decayed: 1 }, nextMob: { slot: 2 } });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('starts from the held site, so nobody whom a fight has defeated meanwhile comes back', async () => {
+    mockHeldSite({ mobs: mobs('defeated', 'defeated', 'alive', 'alive') });
+
+    const result = await applyEncounterSiteDecayAndPersist(site('alive', 'alive', 'alive', 'alive'), afterHours(4));
+
+    const left = mobs('defeated', 'defeated', 'decayed', 'alive');
+    expect(result).toMatchObject({ mobs: left.mobs, state: { alive: 1, defeated: 2, decayed: 1 }, nextMob: { slot: 3 } });
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['site-1']);
+    expect(mockPrisma.encounterSite.update).toHaveBeenCalledExactlyOnceWith({ where: { id: 'site-1' }, data: { mobs: left } });
+    expect(mockPrisma.encounterSite.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing if the held site has decayed as far already', async () => {
+    mockHeldSite({ mobs: mobs('decayed', 'defeated', 'alive') });
+
+    const result = await applyEncounterSiteDecayAndPersist(site('alive', 'alive', 'alive'), afterHours(4));
+
+    expect(result).toMatchObject({ state: { alive: 1, defeated: 1, decayed: 1 } });
+    expect(mockPrisma.encounterSite.update).not.toHaveBeenCalled();
+    expect(mockPrisma.encounterSite.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the last one decays', site('defeated', 'alive'), { mobs: mobs('defeated', 'alive') }],
+    ['the last one was defeated meanwhile', site('alive', 'alive'), { mobs: mobs('defeated', 'defeated') }],
+    ['nobody was left', site('defeated'), { mobs: mobs('defeated') }],
+    ['it holds no mobs', site(), { mobs: mobs() }],
+    ['it is gone already', site('alive', 'alive'), null],
+  ])('deletes the site if %s', async (_name, read, held) => {
+    mockHeldSite(held);
+
+    expect(await applyEncounterSiteDecayAndPersist(read, afterHours(4))).toBeNull();
+    expect(mockPrisma.encounterSite.deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { id: 'site-1', playerId: 'p1' } });
+    expect(mockPrisma.encounterSite.update).not.toHaveBeenCalled();
   });
 });

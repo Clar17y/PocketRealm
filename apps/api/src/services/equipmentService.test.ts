@@ -243,6 +243,22 @@ describe('equipItem', () => {
     expect(mockPrisma.playerEquipment.upsert).toHaveBeenCalled();
   });
 
+  it('refuses a piece that was sold while the request waited for the player', async () => {
+    mockPrisma.item.findUnique.mockResolvedValue({
+      id: 'item-1',
+      ownerId: 'p1',
+      quantity: 1,
+      template: { itemType: 'armor', slot: 'chest', requiredLevel: 5 },
+    });
+    mockPrisma.player.findUnique.mockResolvedValue({ characterLevel: 10 });
+    mockPrisma.$queryRaw.mockResolvedValueOnce([{ attributes: {} }]);
+    mockPrisma.item.count.mockImplementationOnce(async () => (mockPrisma.$queryRaw.mock.calls.length > 0 ? 0 : 1));
+
+    await expect(equipItem('p1', 'item-1', 'chest')).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+    expect(mockPrisma.item.count).toHaveBeenCalledExactlyOnceWith({ where: { id: 'item-1', ownerId: 'p1' } });
+    expect(mockPrisma.playerEquipment.upsert).not.toHaveBeenCalled();
+  });
+
   it('throws for insufficient skill level (weapon)', async () => {
     mockPrisma.item.findUnique.mockResolvedValue({
       id: 'item-1',

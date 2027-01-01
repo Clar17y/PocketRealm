@@ -212,6 +212,10 @@ export async function equipItem(
     if (required && normalizePlayerAttributes(player?.attributes)[required.attribute] < required.points) {
       throw new AppError(400, `Insufficient ${required.attribute} to equip item (requires ${required.points})`, 'INSUFFICIENT_ATTRIBUTE');
     }
+    // It can have been sold or salvaged since it was read above
+    if (await tx.item.count({ where: { id: itemId, ownerId: playerId } }) === 0) {
+      throw new AppError(404, 'Item not found', 'NOT_FOUND');
+    }
 
     // Ensure the item isn't equipped in another slot (same player)
     await tx.playerEquipment.updateMany({

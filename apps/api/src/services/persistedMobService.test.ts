@@ -32,13 +32,12 @@ describe('persistedMobService', () => {
           zoneId: 'zone-1',
         },
       });
-      expect(mockPrisma.persistedMob.findFirst).not.toHaveBeenCalled();
       expect(mockPrisma.persistedMob.create).not.toHaveBeenCalled();
-      expect(mockPrisma.persistedMob.update).not.toHaveBeenCalled();
+      expect(mockPrisma.persistedMob.updateMany).not.toHaveBeenCalled();
     });
 
     it('creates a new persisted mob when none exists', async () => {
-      mockPrisma.persistedMob.findFirst.mockResolvedValue(null);
+      mockPrisma.persistedMob.updateMany.mockResolvedValue({ count: 0 });
       mockPrisma.persistedMob.create.mockResolvedValue({});
 
       await persistMobHp('player-1', 'mob-1', 'zone-1', 50, 100);
@@ -55,15 +54,15 @@ describe('persistedMobService', () => {
     });
 
     it('updates existing persisted mob', async () => {
-      mockPrisma.persistedMob.findFirst.mockResolvedValue({ id: 'pm-1' });
-      mockPrisma.persistedMob.update.mockResolvedValue({});
+      mockPrisma.persistedMob.updateMany.mockResolvedValue({ count: 1 });
 
       await persistMobHp('player-1', 'mob-1', 'zone-1', 30, 100);
 
-      expect(mockPrisma.persistedMob.update).toHaveBeenCalledWith({
-        where: { id: 'pm-1' },
+      expect(mockPrisma.persistedMob.updateMany).toHaveBeenCalledWith({
+        where: { playerId: 'player-1', mobTemplateId: 'mob-1', zoneId: 'zone-1' },
         data: expect.objectContaining({ currentHp: 30, maxHp: 100 }),
       });
+      expect(mockPrisma.persistedMob.create).not.toHaveBeenCalled();
     });
   });
 
@@ -134,7 +133,7 @@ describe('persistedMobService', () => {
 
       const result = await checkPersistedMobReencounter('p-1', 'z-1', 'm-1');
       expect(result).toBeNull();
-      expect(mockPrisma.persistedMob.delete).toHaveBeenCalledWith({
+      expect(mockPrisma.persistedMob.deleteMany).toHaveBeenCalledWith({
         where: { id: 'pm-1' },
       });
 
@@ -158,7 +157,7 @@ describe('persistedMobService', () => {
       const result = await checkPersistedMobReencounter('p-1', 'z-1', 'm-1');
 
       expect(result).toBeNull();
-      expect(mockPrisma.persistedMob.delete).toHaveBeenCalledWith({
+      expect(mockPrisma.persistedMob.deleteMany).toHaveBeenCalledWith({
         where: { id: 'pm-1' },
       });
       expect(randomSpy).not.toHaveBeenCalled();
