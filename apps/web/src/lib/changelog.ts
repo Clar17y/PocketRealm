@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.81',
+    date: '2027-01-01',
+    title: 'Cleaner Pictures',
+    summary:
+      'Monsters, items and materials no longer have white marks around them or see-through spots in their light parts. The Goblin Chieftain, four monsters of the guild expeditions and two mana potions had no picture at all, and now they have one.',
+  },
+  {
     version: '0.80',
     date: '2026-12-31',
     title: 'A Fairer Balance',
