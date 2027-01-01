@@ -235,33 +235,35 @@ describe('companionRaidService', () => {
 
       const { outcome, tokensAwarded, raid } = await fight();
 
-      expect({ outcome, tokensAwarded }).toEqual({ outcome: 'cleared', tokensAwarded: 5 });
-      expect(raid).toMatchObject({ currentRoom: 1, roundNumber: 0, tokensEarned: 5, mobs: [{ id: 'mob-1-0' }], roundLogs: [{ round: 1 }] });
+      // A quarter of the 5 tokens that a guild gets for this room
+      expect({ outcome, tokensAwarded }).toEqual({ outcome: 'cleared', tokensAwarded: 1 });
+      expect(raid).toMatchObject({ currentRoom: 1, roundNumber: 0, tokensEarned: 1, mobs: [{ id: 'mob-1-0' }], roundLogs: [{ round: 1 }] });
       expect(savedRaid().party[1]).toEqual({
         ...member('torvin'), currentHp: 60, currentStamina: 88, currentMana: 26, maxHp: 300, maxStamina: 160, maxMana: 50,
         totalDamage: 125, totalHealing: 5, roomDamage: 0, threatValue: 0, tauntRoundsRemaining: 0, templateRound: 5,
       });
-      expect(mockPrisma.player.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { expeditionTokens: { increment: 5 } } });
+      expect(mockPrisma.player.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { expeditionTokens: { increment: 1 } } });
     });
 
-    it('pays a quarter more for a room in one go, but not if it began by hand', async () => {
+    it('pays more for a room in one go, but not if it began by hand', async () => {
       endFight({ mobs: [], rounds: 9 });
-      expect(await fight({ mode: 'room' })).toMatchObject({ tokensAwarded: 6 });
+      expect(await fight({ mode: 'room' })).toMatchObject({ tokensAwarded: 2 });
       expect(vi.mocked(fightRaidRounds).mock.lastCall![1]).toBe(100);
 
       mockPrisma.companionRaid.findFirst.mockResolvedValue(raidRow({ roundNumber: 2 }));
-      expect(await fight({ mode: 'room' })).toMatchObject({ tokensAwarded: 5 });
+      expect(await fight({ mode: 'room' })).toMatchObject({ tokensAwarded: 1 });
       expect(vi.mocked(fightRaidRounds).mock.lastCall![1]).toBe(98);
     });
 
     it('ends the raid after the last room and pays all rooms once more', async () => {
-      mockPrisma.companionRaid.findFirst.mockResolvedValue(raidRow({ currentRoom: 2, tokensEarned: 13 }));
+      mockPrisma.companionRaid.findFirst.mockResolvedValue(raidRow({ currentRoom: 2, tokensEarned: 3 }));
       endFight({ mobs: [] });
 
       const { raid, tokensAwarded } = await fight();
 
-      expect(tokensAwarded).toBe(20 + 33);
-      expect(raid).toMatchObject({ status: 'completed', currentRoom: 2, tokensEarned: 66, roundLogs: [{ round: 1 }] });
+      // A quarter of 20 for the room and of 33 for all three
+      expect(tokensAwarded).toBe(13);
+      expect(raid).toMatchObject({ status: 'completed', currentRoom: 2, tokensEarned: 16, roundLogs: [{ round: 1 }] });
       expect(savedRaid()).toMatchObject({ status: 'completed', completedAt: NOW, roundLogs: [] });
     });
 

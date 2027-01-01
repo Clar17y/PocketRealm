@@ -161,11 +161,11 @@ describe('RaidsScreen', () => {
     const { props, view } = await open({ ...OVERVIEW, raid: RAID });
     expect(props.onSceneChange).toHaveBeenLastCalledWith({ theme: 'wolf_pack', isBossRoom: false });
     api.fightCompanionRaid.mockResolvedValue({
-      data: { raid: { ...RAID, currentRoom: 1, roundNumber: 0, tokensEarned: 5 }, outcome: 'cleared', tokensAwarded: 5, stateUpdates: {} },
+      data: { raid: { ...RAID, currentRoom: 1, roundNumber: 0, tokensEarned: 1 }, outcome: 'cleared', tokensAwarded: 1, stateUpdates: {} },
     });
 
     click('Fight the room');
-    expect(await screen.findByText(/^Room 1 cleared for 5 tokens\./)).toBeTruthy();
+    expect(await screen.findByText(/^Room 1 cleared for 1 token\./)).toBeTruthy();
     expect(props.onSceneChange).toHaveBeenLastCalledWith({ theme: 'wolf_pack', isBossRoom: true });
 
     view.unmount();
@@ -188,12 +188,12 @@ describe('RaidsScreen', () => {
   it('shows the result of the last fight until the player goes back to the raids', async () => {
     await open({ ...OVERVIEW, raid: RAID });
     api.fightCompanionRaid.mockResolvedValue({
-      data: { raid: { ...RAID, status: 'completed', mobs: [], tokensEarned: 96 }, outcome: 'cleared', tokensAwarded: 68, stateUpdates: {} },
+      data: { raid: { ...RAID, status: 'completed', mobs: [], tokensEarned: 26 }, outcome: 'cleared', tokensAwarded: 17, stateUpdates: {} },
     });
     api.getCompanionRaids.mockResolvedValue({ data: OVERVIEW });
 
     click('Fight the room');
-    expect(await screen.findByText('Victory! The raid brought you 96 tokens.')).toBeTruthy();
+    expect(await screen.findByText('Victory! The raid brought you 26 tokens.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Fight/ })).toBeNull();
 
     click('Back to the raids');

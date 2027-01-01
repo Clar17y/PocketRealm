@@ -162,7 +162,7 @@ export function RaidsScreen({
           },
           {
             heading: 'Fight at your own pace',
-            text: 'Go round by round and choose whom everybody attacks and who gets the heals. Or fight a room in one go for 25% more tokens. You can leave at any time and go on later.',
+            text: 'Go round by round and choose whom everybody attacks and who gets the heals. Or fight a room in one go for more tokens. You can leave at any time and go on later.',
           },
           {
             heading: 'After a defeat',
@@ -170,7 +170,7 @@ export function RaidsScreen({
           },
           {
             heading: 'Tokens',
-            text: 'They buy equipment whose set bonuses count in raids. Once you have cleared a room, the same raid opens again a week after you started it.',
+            text: 'They buy equipment whose set bonuses count in raids. All four raids together pay about as many as one guild expedition. Once you have cleared a room, the same raid opens again a week after you started it.',
           },
         ]}
       />

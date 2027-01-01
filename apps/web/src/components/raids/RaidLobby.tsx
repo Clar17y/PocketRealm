@@ -148,8 +148,9 @@ export function RaidLobby({
       <PixelCard>
         <h2 className="mb-1 text-sm font-bold text-[var(--rpg-text-primary)]">Raids for one player</h2>
         <p className="text-xs text-[var(--rpg-text-secondary)]">
-          Hire companions and take on the raids of the guild expeditions without a guild, for the same tokens.
-          Nobody has to wait for the next round, and you can leave and go on later.
+          Hire companions and take on the raids of the guild expeditions without a guild. Nobody has to wait for the
+          next round, and you can leave and go on later. Each raid opens once a week, and all four together pay about as
+          many tokens as one guild expedition.
         </p>
       </PixelCard>
 

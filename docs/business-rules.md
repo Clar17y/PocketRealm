@@ -398,7 +398,7 @@ recruiting ──(signup window ends + min players)──→ in_progress ──(
 
 ## Raids for One Player
 
-The tier 1 themes of the guild expeditions, for one player with hired companions. No guild, no timer: a round is fought when the player asks for it. Rooms, mobs, round resolver, tokens and set bonuses are those of the guild expeditions.
+The tier 1 themes of the guild expeditions, for one player with hired companions. No guild, no timer: a round is fought when the player asks for it. Rooms, mobs, round resolver and set bonuses are those of the guild expeditions.
 
 ### Start
 - Costs `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` turns and the gold for the companions, asks for the level of tier 1
@@ -416,9 +416,9 @@ The tier 1 themes of the guild expeditions, for one player with hired companions
 - A room is lost when all have fallen, or if it isn't cleared after `AUTO_RESOLVE_MAX_ROUNDS` rounds
 
 ### After a Room
-- Cleared: tokens as in a guild expedition, `AUTO_RESOLVE_TOKEN_BONUS_PERCENT` more if the room was fought in one request from its first round. The party rests at once (20% HP, 30% stamina, 30% mana) and the fallen get up
+- Cleared: `COMPANION_TOKEN_SHARE` of the tokens of a guild expedition, rounded half up for each room. As in a guild, a room that was fought in one request from its first round counts `AUTO_RESOLVE_TOKEN_BONUS_PERCENT` more before that. A whole raid pays 21 tokens, or 26 with every room in one go, so four raids a week pay about as much as one expedition pays a guild member (86 to 96), and a set of equipment (420) takes four to five weeks. The party rests at once (20% HP, 30% stamina, 30% mana) and the fallen get up
 - Lost: the same room begins again, with everybody at full strength. The third loss (`MAX_ATTEMPTS`) ends the raid as `failed`. Tokens of cleared rooms stay
-- Last room cleared: completion bonus as in a guild expedition, status `completed`
+- Last room cleared: its tokens include the completion bonus of a guild expedition, reduced by the same share. Status `completed`
 - Kills count for the raid bestiary, those of summoned mobs too. No guild XP, no loot
 
 ### Cooldown
