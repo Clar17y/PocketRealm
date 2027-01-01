@@ -9,9 +9,9 @@ export const changelog: ChangelogEntry[] = [
   {
     version: '0.88',
     date: '2027-01-01',
-    title: 'New Faces in the Raids',
+    title: 'New Faces, New Armour',
     summary:
-      'All 29 monsters of the four raids have new pictures, larger and each with a shape of its own: wolves that snarl and howl, spiders that weave, spit and carry their eggs, bandits in the middle of a strike, and plants that bite. The four bosses have twice the detail. You see them in the fights, in the Raids tab and in the raid bestiary.',
+      'All 29 monsters of the four raids have new pictures, larger and each with a shape of its own: wolves that snarl and howl, spiders that weave, spit and carry their eggs, bandits in the middle of a strike, and plants that bite. The four bosses have twice the detail. Six monsters that were too dark to see are redrawn as well: Dire Wolf, Bat Swarm Lord, Venomous Spider, Shard Elemental, Tentacle Horror and Eldritch Abomination. The 15 pieces of the Vanguard, Sharpshooter and Arcanist sets have pictures of their own instead of borrowed ones, and your hero wears them in fights.',
   },
   {
     version: '0.87',
