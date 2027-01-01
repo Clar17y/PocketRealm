@@ -1,7 +1,6 @@
 import type {
   ActionDefinition,
   BossActiveEffect,
-  CombatPotion,
   DefensiveActionEntry,
   EffectTickEntry,
   ExpeditionMobState,
@@ -27,7 +26,7 @@ import {
   type RaidRoundRng,
 } from '../raidPlayerPhase';
 import { resolveMobActions } from '../raidMobPhase';
-import { findStrongestResourcePotionIndex, isResourcePotionType } from '../potionSelection';
+import { findCleansableEffects, findPotionForMove } from '../potionSelection';
 
 export function resolveRaidOutcomePhases({
   input,
@@ -93,7 +92,6 @@ export function resolveRaidOutcomePhases({
   const allPotionsConsumed: PotionConsumed[] = [];
   const perParticipantPotions: Map<number, PotionConsumed[]> = new Map();
   const potionSicknessToApply: { participantIndex: number }[] = [];
-  const consumedPotionIndices: Map<number, Set<number>> = new Map();
   const cleanseResults: Map<number, { debuffNames: Set<string>; dotNamesToRemove: Set<string> }> = new Map();
   const buffPotionResults: Map<number, BossActiveEffect[]> = new Map();
   const potionFallbackIndices: number[] = [];
@@ -106,42 +104,22 @@ export function resolveRaidOutcomePhases({
       continue;
     }
 
-    const isPotionAction = definition.actionType === 'use_potion'
-      || definition.actionType === 'use_cleanse_potion'
-      || definition.actionType === 'use_buff_potion';
-    if (!isPotionAction) {
+    const potions = participant.availablePotions ?? [];
+    const activeEffects = participant.activeEffects ?? [];
+    const potionIndex = findPotionForMove(definition, potions, activeEffects);
+    if (potionIndex === null) {
       continue;
     }
-
-    const hasSickness = (participant.activeEffects ?? []).some((effect: { stat: string }) => effect.stat === 'potionSickness');
-    if (hasSickness) {
+    if (potionIndex === -1) {
       if (state.alternateActionDef) {
         potionFallbackIndices.push(index);
       }
       continue;
     }
-
-    const potions = participant.availablePotions ?? [];
-    const usedIndices = consumedPotionIndices.get(index);
+    const potion = potions[potionIndex];
 
     if (definition.actionType === 'use_potion') {
       const potionType = definition.potionType ?? 'hp';
-      if (!isResourcePotionType(potionType)) {
-        if (state.alternateActionDef) {
-          potionFallbackIndices.push(index);
-        }
-        continue;
-      }
-
-      const potionIndex = findStrongestResourcePotionIndex(potions, potionType, usedIndices);
-      if (potionIndex === -1) {
-        if (state.alternateActionDef) {
-          potionFallbackIndices.push(index);
-        }
-        continue;
-      }
-
-      const potion = potions[potionIndex];
       let actualRestore = 0;
       if (potionType === 'hp') {
         actualRestore = Math.min(potion.healAmount, participant.maxHp - state.hp);
@@ -156,11 +134,6 @@ export function resolveRaidOutcomePhases({
         actualRestore = Math.min(potion.healAmount, participant.maxMana - state.mana);
         state.mana += actualRestore;
       }
-
-      if (!consumedPotionIndices.has(index)) {
-        consumedPotionIndices.set(index, new Set());
-      }
-      consumedPotionIndices.get(index)!.add(potionIndex);
 
       const consumed: PotionConsumed = {
         templateId: potion.templateId,
@@ -189,31 +162,7 @@ export function resolveRaidOutcomePhases({
     }
 
     if (definition.actionType === 'use_cleanse_potion') {
-      const potionIndex = potions.findIndex((potion: CombatPotion, potionIdx: number) =>
-        potion.potionType === 'cleanse' && (!usedIndices || !usedIndices.has(potionIdx)),
-      );
-      if (potionIndex === -1) {
-        if (state.alternateActionDef) {
-          potionFallbackIndices.push(index);
-        }
-        continue;
-      }
-
-      const effects = participant.activeEffects ?? [];
-      const statDebuffs = effects.filter(
-        (effect: BossActiveEffect) => effect.stat !== 'potionSickness' && effect.modifier < 0 && !effect.damagePerRound,
-      );
-      const magicDots = effects.filter(
-        (effect: BossActiveEffect) => effect.damagePerRound && effect.damagePerRound > 0 && effect.dotDamageType === 'magic',
-      );
-      if (statDebuffs.length === 0 && magicDots.length === 0) {
-        if (state.alternateActionDef) {
-          potionFallbackIndices.push(index);
-        }
-        continue;
-      }
-
-      const potion = potions[potionIndex];
+      const { statDebuffs, magicDots } = findCleansableEffects(activeEffects);
       const cleansedNames: string[] = [];
       const debuffNames = new Set(statDebuffs.map((effect: BossActiveEffect) => effect.name));
       for (const name of debuffNames) {
@@ -243,10 +192,6 @@ export function resolveRaidOutcomePhases({
       if (!cleanseResults.has(index)) {
         cleanseResults.set(index, { debuffNames, dotNamesToRemove });
       }
-      if (!consumedPotionIndices.has(index)) {
-        consumedPotionIndices.set(index, new Set());
-      }
-      consumedPotionIndices.get(index)!.add(potionIndex);
 
       const consumed: PotionConsumed = { templateId: potion.templateId, name: potion.name, healAmount: 0, round: input.roundNumber };
       allPotionsConsumed.push(consumed);
@@ -268,21 +213,9 @@ export function resolveRaidOutcomePhases({
     }
 
     if (definition.actionType === 'use_buff_potion') {
-      const potionType = definition.potionType as 'buff_attack' | 'buff_defence';
-      const potionIndex = potions.findIndex((potion: CombatPotion, potionIdx: number) =>
-        potion.potionType === potionType && (!usedIndices || !usedIndices.has(potionIdx)),
-      );
-      if (potionIndex === -1) {
-        if (state.alternateActionDef) {
-          potionFallbackIndices.push(index);
-        }
-        continue;
-      }
-
-      const potion = potions[potionIndex];
       const duration = potion.buffDuration ?? 5;
       const value = potion.buffValue ?? 0;
-      const buffsToApply: BossActiveEffect[] = potionType === 'buff_attack'
+      const buffsToApply: BossActiveEffect[] = potion.potionType === 'buff_attack'
         ? [{
           name: 'Elixir of Power',
           stat: 'attackPercent',
@@ -299,10 +232,6 @@ export function resolveRaidOutcomePhases({
       }
       buffPotionResults.get(index)!.push(...buffsToApply);
 
-      if (!consumedPotionIndices.has(index)) {
-        consumedPotionIndices.set(index, new Set());
-      }
-      consumedPotionIndices.get(index)!.add(potionIndex);
       const consumed: PotionConsumed = { templateId: potion.templateId, name: potion.name, healAmount: 0, round: input.roundNumber };
       allPotionsConsumed.push(consumed);
       if (!perParticipantPotions.has(index)) {

@@ -144,7 +144,11 @@ For each find:
    no entry there. Only items of the player's own realm count (`item_templates.season_id`).
 3. One entry by its chance, in the quantity of that entry, at least one. Without an entry there is nothing.
 
-Everything comes as a common item when the run ends. What has no room in the backpack waits as pending loot, as after a chest.
+The entries count as they stand in `chest_drop_tables`. Most families have nothing but a potion in a common chest, so the first two
+floors give little.
+
+Everything comes as a common item when the run ends. What has no room in the backpack waits as pending loot, as after a chest. It is
+stored before the end of the run is saved, so that it can't get lost in between.
 Leaving pays all of it. A defeat, or leaving in the middle of a fight, pays `100 - 50 + safeLootPoints` percent of each entry,
 at most all of it, rounded to the nearest whole number with halves up.
 
@@ -174,7 +178,9 @@ All under `/api/v1/dungeon`. Everything but `GET /` needs a season that is still
 - `rounds` have the form of an encounter site's `auto-resolve`, also by hand: `{ roundNumber, log, mobStates, playerState }` with every
   monster in `mobStates`, the fallen ones too.
 - `mobs` and `initialMobs` have the form of `initialMobs` in `auto-resolve`.
-- `nextAction` is what the template does next. `intendedActionId` differs from `actionId` if the player is too tired for it.
+- `nextAction` is what the template does next, exactly as the round will play it. If a step's condition asks for a potion that is no
+  use now (none left, potion sickness, nothing to cleanse), both ids name the other move of that step. `intendedActionId` differs
+  from `actionId` if the player defends because they are too tired for the move, or rooted.
 - `potions` counts those in the backpack by kind, as in `{ "hp": 2 }`.
 - Each entry of `loot` and `found` has the `name` and the `itemType` of its template. One whose template is gone is left out.
 

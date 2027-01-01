@@ -37,7 +37,7 @@ export interface RoundInteraction {
 
 export const DEFEND_FALLBACK: ActionDefinition = BASE_ACTION_DEFINITIONS['defend'];
 
-function canAfford(
+export function canAfford(
   action: ActionDefinition,
   currentStamina: number,
   currentMana: number,

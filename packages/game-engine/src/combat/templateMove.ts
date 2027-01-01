@@ -1,5 +1,6 @@
 import type { NextTemplateAction, RaidParticipant } from '@pocketrealm/shared';
 import { isRooted, resolveParticipantActions, type CombatParticipantState } from './combatHelpers';
+import { findPotionForMove } from './potionSelection';
 
 /** For a round in which the player picks the move. It takes the place of a step of the template, which goes on after it. */
 export function withMoveByHand(participant: RaidParticipant, actionId: string): RaidParticipant {
@@ -20,8 +21,13 @@ export function getNextTemplateAction(participant: RaidParticipant): NextTemplat
     actionDef: null,
   };
   resolveParticipantActions([participant], [state]);
-  return {
-    actionId: isRooted(participant) ? 'defend' : state.actionId,
-    intendedActionId: state.intendedActionId ?? state.actionId,
-  };
+  const { actionId, intendedActionId, actionDef, alternateActionDef } = state;
+  if (isRooted(participant)) return { actionId: 'defend', intendedActionId: intendedActionId ?? actionId };
+
+  // As in the round: if the potion of a step is no use now, the other move of its condition takes its place
+  const potion = actionDef && findPotionForMove(actionDef, participant.availablePotions, participant.activeEffects);
+  if (potion === -1 && alternateActionDef) {
+    return { actionId: alternateActionDef.id, intendedActionId: alternateActionDef.id };
+  }
+  return { actionId, intendedActionId: intendedActionId ?? actionId };
 }

@@ -35,7 +35,6 @@ import { getDungeonFloor, loadDungeonMobs } from './floors';
 import {
   addDungeonLoot,
   describeDungeonLoot,
-  describeDungeonPayout,
   grantDungeonLootTx,
   rollDungeonFinds,
   type DungeonLoot,
@@ -197,7 +196,7 @@ async function settleRounds(
     rounds,
     byHand,
     found: await describeDungeonLoot(found),
-    payout: granted && await describeDungeonPayout(playerId, kept, granted.overflow),
+    payout: granted && { loot: await describeDungeonLoot(kept), pendingLootSessionId: granted.pendingLootSessionId },
     xpGrants: cleared
       ? await splitAndGrantXp(
         playerId, xpReward, fight.attackSkill, damageByScalingStat, resourceCostByScalingStat, fight.guildXpBoost,

@@ -14,7 +14,7 @@ import { getInventoryState } from '../inventoryService';
 import { leaderboardUtcMondayFor, leaderboardWeekKeyFor } from '../leaderboardKeys';
 import type { GrantedItemIds } from '../stateUpdateHelpers';
 import { getDungeonFloor } from './floors';
-import { describeDungeonPayout, grantDungeonLootTx } from './loot';
+import { describeDungeonLoot, grantDungeonLootTx } from './loot';
 import { getDungeonRanking } from './ranking';
 import {
   endDungeonRunTx,
@@ -86,9 +86,9 @@ export async function leaveDungeon(playerId: string): Promise<{ payout: DungeonP
   const run = await requireDungeonRun(playerId, 'ready', 'fighting', 'choosing');
   const loot = run.state === 'fighting' ? keepDungeonLootAfterDefeat(run.loot, run.bonuses) : run.loot;
   const { availableSlots } = await getInventoryState(playerId);
-  const { overflow, ...items } = await prisma.$transaction(async (tx) => {
+  const { pendingLootSessionId, ...items } = await prisma.$transaction(async (tx) => {
     await endDungeonRunTx(tx, run);
     return grantDungeonLootTx(tx, playerId, loot, availableSlots);
   });
-  return { payout: await describeDungeonPayout(playerId, loot, overflow), items };
+  return { payout: { loot: await describeDungeonLoot(loot), pendingLootSessionId }, items };
 }

@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
+import { canAfford, canUsePotion, isRooted } from '@pocketrealm/game-engine';
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
-import type { ActionDefinition, CombatPotion, NextTemplateAction } from '@pocketrealm/shared';
+import type { ActionDefinition, BossActiveEffect, CombatPotion, NextTemplateAction } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
 import { getTemplatePickerSections } from '@/components/screens/templatePickerActions';
 import { cn } from '@/lib/utils';
@@ -14,6 +15,8 @@ export interface MoveGridProps {
   next: NextTemplateAction;
   stamina: number;
   mana: number;
+  /** What works on the player after the last round */
+  activeEffects: BossActiveEffect[];
   /** Those in the backpack, by kind */
   potions: Partial<Record<CombatPotion['potionType'], number>>;
   disabled?: boolean;
@@ -33,11 +36,18 @@ function formatCost({ cost: { stamina, mana } }: ActionDefinition): string {
 }
 
 /** The next round of a fight: the template's move, or another one in its place. */
-export function MoveGrid({ unlockedActions, next, stamina, mana, potions, disabled, onPlay }: MoveGridProps) {
+export function MoveGrid({
+  unlockedActions, next, stamina, mana, activeEffects, potions, disabled, onPlay,
+}: MoveGridProps) {
   const moves = useMemo(() => {
     const all = getTemplatePickerSections(unlockedActions).flatMap(({ actions }) => actions);
     return [...all.filter(({ potionType }) => !potionType), ...all.filter(({ potionType }) => potionType)];
   }, [unlockedActions]);
+
+  const isHeld = isRooted({ activeEffects });
+  const isPossible = (move: ActionDefinition) => !isHeld
+    && canAfford(move, stamina, mana)
+    && (!move.potionType || canUsePotion(move.potionType, activeEffects));
 
   return (
     <div className="space-y-2">
@@ -46,7 +56,9 @@ export function MoveGrid({ unlockedActions, next, stamina, mana, potions, disabl
       </PixelButton>
       {next.intendedActionId !== next.actionId && (
         <p className="text-center text-xs text-[var(--rpg-text-secondary)]">
-          You are too tired for your template&apos;s {moveName(next.intendedActionId)}.
+          {isHeld
+            ? 'You can\'t move, so you can only defend.'
+            : `You are too tired for your template's ${moveName(next.intendedActionId)}.`}
         </p>
       )}
 
@@ -60,7 +72,7 @@ export function MoveGrid({ unlockedActions, next, stamina, mana, potions, disabl
               key={move.id}
               type="button"
               title={move.description}
-              disabled={disabled || move.cost.stamina > stamina || move.cost.mana > mana}
+              disabled={disabled || !isPossible(move)}
               onClick={() => onPlay(isNext ? undefined : move.id)}
               className={cn(
                 'flex min-h-12 flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-center leading-tight',

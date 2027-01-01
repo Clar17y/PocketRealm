@@ -3,8 +3,9 @@ import type { DungeonBonusId, DungeonLootItem, DungeonPayout, EncounterMobRole }
 import { getDungeonLootDifficulty, getDungeonLootRarity, rollDungeonLootCount } from '@pocketrealm/game-engine';
 import { pickWeighted } from '../../utils/pickWeighted';
 import { getChestDropEntriesTx } from '../chestService';
-import { grantDropsTx, rollDrop, type DropGrantResult } from '../dropRollingService';
+import { grantDropsTx, rollDrop } from '../dropRollingService';
 import { storePendingLoot } from '../pendingLootService';
+import type { GrantedItemIds } from '../stateUpdateHelpers';
 
 /** Loot as a run keeps it until it ends */
 export type DungeonLoot = Pick<DungeonLootItem, 'itemTemplateId' | 'quantity'>[];
@@ -52,13 +53,16 @@ export async function describeDungeonLoot(loot: DungeonLoot): Promise<DungeonLoo
   });
 }
 
-/** Puts loot into the backpack. What has no room there is in the overflow. */
+/**
+ * Puts loot into the backpack. What has no room there waits like any other loot. It is stored before the run is gone, so
+ * that it can't get lost in between.
+ */
 export async function grantDungeonLootTx(
   tx: Prisma.TransactionClient,
   playerId: string,
   loot: DungeonLoot,
   availableSlots: number,
-): Promise<DropGrantResult> {
+): Promise<GrantedItemIds & Pick<DungeonPayout, 'pendingLootSessionId'>> {
   const templates = await tx.itemTemplate.findMany({
     where: { id: { in: loot.map(({ itemTemplateId }) => itemTemplateId) } },
     select: { id: true, itemType: true, stackable: true, maxDurability: true },
@@ -68,17 +72,10 @@ export async function grantDungeonLootTx(
     const itemTemplate = templateById.get(entry.itemTemplateId);
     return itemTemplate ? [{ ...entry, itemTemplate }] : [];
   });
-  return grantDropsTx(tx, playerId, drops, 'common', availableSlots);
-}
-
-/** What the player takes home. What had no room in the backpack waits like any other loot. */
-export async function describeDungeonPayout(
-  playerId: string,
-  loot: DungeonLoot,
-  overflow: DropGrantResult['overflow'],
-): Promise<DungeonPayout> {
+  const { newItemIds, updatedItemIds, overflow } = await grantDropsTx(tx, playerId, drops, 'common', availableSlots);
   return {
-    loot: await describeDungeonLoot(loot),
+    newItemIds,
+    updatedItemIds,
     pendingLootSessionId: overflow.length > 0 ? await storePendingLoot(playerId, overflow) : null,
   };
 }

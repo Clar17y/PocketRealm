@@ -108,6 +108,7 @@ export function DungeonRun({
               next={fight.nextAction}
               stamina={run.player.stamina}
               mana={run.player.mana}
+              activeEffects={fight.rounds.at(-1)?.playerState.activeEffects ?? []}
               potions={fight.potions}
               disabled={disabled}
               onPlay={(action) => {

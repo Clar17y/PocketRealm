@@ -11,9 +11,10 @@ export * from './combat/bossContribution';
 export * from './combat/conditionEvaluator';
 export { resolveRaidRound } from './combat/raidRoundResolver';
 export type { RaidRoundRng } from './combat/raidRoundResolver';
-export { resolveParticipantActions, resolveSupportiveActions, applyResourceCosts } from './combat/combatHelpers';
+export { isRooted, resolveParticipantActions, resolveSupportiveActions, applyResourceCosts } from './combat/combatHelpers';
 export type { CombatParticipantInput, CombatParticipantState } from './combat/combatHelpers';
 export * from './combat/templateMove';
+export { canUsePotion } from './combat/potionSelection';
 
 // Turns
 export * from './turns/turnCalculator';

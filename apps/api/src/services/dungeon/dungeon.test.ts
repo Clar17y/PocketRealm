@@ -198,6 +198,10 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       const blade = await prisma.itemTemplate.create({ data: { name: 'Blade', seasonId, itemType: 'weapon' } });
       await prisma.item.createMany({ data: Array.from({ length: 200 }, () => ({ ownerId: playerId, templateId: blade.id })) });
 
+      // Without a place for the loot, the run goes on
+      vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('No connection'));
+      await expect(leaveDungeon(playerId)).rejects.toThrow('No connection');
+
       const { payout } = await leaveDungeon(playerId);
 
       expect(payout.pendingLootSessionId).toEqual(expect.any(String));
