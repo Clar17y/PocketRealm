@@ -203,6 +203,23 @@ describe('distributeBossLoot', () => {
     );
   });
 
+  it('holds the player before it picks a recipe that they do not know', async () => {
+    const recipe = (id: string) => ({ id, resultTemplateId: `item-${id}`, soulbound: false, resultTemplate: { name: `Item ${id}` } });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    mockPrisma.craftingRecipe.findMany.mockResolvedValue([recipe('r1'), recipe('r2')]);
+    mockPrisma.playerRecipe.findMany.mockResolvedValue([{ recipeId: 'r1' }]);
+
+    const result = await distributeBossLoot('mob-1', 10, [
+      { playerId: 'p1', totalDamage: 100, totalHealing: 0, damageAbsorbed: 0, roundsSurvived: 1 },
+    ], 1);
+    random.mockRestore();
+
+    expect(result.p1).toMatchObject({ recipeUnlocked: { recipeId: 'r2', recipeName: 'Item r2' } });
+    expect(mockPrisma.playerRecipe.create).toHaveBeenCalledExactlyOnceWith({ data: { playerId: 'p1', recipeId: 'r2' } });
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerRecipe.findMany);
+  });
+
   it('should stop processing remaining contributors if one fails', async () => {
     // Setup: 3 contributors, mock grantSkillXp to fail on 2nd contributor
     const contributors = [

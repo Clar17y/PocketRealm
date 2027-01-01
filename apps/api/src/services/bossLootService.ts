@@ -2,6 +2,7 @@ import { prisma } from '@pocketrealm/database';
 import { PREMIUM_CONSTANTS, WORLD_EVENT_CONSTANTS, ALL_SKILLS, type BossPlayerReward, type SkillType } from '@pocketrealm/shared';
 import { calculateContributionScore } from '@pocketrealm/game-engine';
 import { randomIntInclusive } from '../utils/random';
+import { lockPlayers } from '../utils/rowLocks';
 import { rollAndGrantLoot, enrichLootWithNames } from './lootService';
 import { addStackableItem } from './inventoryService';
 import { grantSkillXp } from './xpService';
@@ -34,28 +35,32 @@ async function rollBossRecipeDrop(
 
   if (advancedRecipes.length === 0) return undefined;
 
-  const known = await prisma.playerRecipe.findMany({
-    where: {
-      playerId,
-      recipeId: { in: advancedRecipes.map((r) => r.id) },
-    },
-    select: { recipeId: true },
+  return prisma.$transaction(async (tx) => {
+    // A chest or a scroll can teach the player the same recipe at this moment
+    await lockPlayers(tx, playerId);
+    const known = await tx.playerRecipe.findMany({
+      where: {
+        playerId,
+        recipeId: { in: advancedRecipes.map((r) => r.id) },
+      },
+      select: { recipeId: true },
+    });
+
+    const knownIds = new Set(known.map((k) => k.recipeId));
+    const unknown = advancedRecipes.filter((r) => !knownIds.has(r.id));
+    if (unknown.length === 0) return undefined;
+
+    const picked = unknown[randomIntInclusive(0, unknown.length - 1)]!;
+    await tx.playerRecipe.create({
+      data: { playerId, recipeId: picked.id },
+    });
+
+    return {
+      recipeId: picked.id,
+      recipeName: picked.resultTemplate.name,
+      soulbound: Boolean(picked.soulbound),
+    };
   });
-
-  const knownIds = new Set(known.map((k) => k.recipeId));
-  const unknown = advancedRecipes.filter((r) => !knownIds.has(r.id));
-  if (unknown.length === 0) return undefined;
-
-  const picked = unknown[randomIntInclusive(0, unknown.length - 1)]!;
-  await prisma.playerRecipe.create({
-    data: { playerId, recipeId: picked.id },
-  });
-
-  return {
-    recipeId: picked.id,
-    recipeName: picked.resultTemplate.name,
-    soulbound: Boolean(picked.soulbound),
-  };
 }
 
 export async function distributeBossLoot(

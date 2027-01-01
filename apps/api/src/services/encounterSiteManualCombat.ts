@@ -44,6 +44,7 @@ import {
   advanceToFirstAliveRoom,
   handleDecayedSiteClearance,
   lockFoughtRoom,
+  siteUnavailable,
   loadRoomMobsAsRaidState,
   handleEncounterDefeat,
   computeDefeatedMobXp,
@@ -615,33 +616,33 @@ export async function resolveManualEncounterRound(
     const allRounds = state.roundLogs;
 
     // Log room combat to activity history
-    await tx.activityLog.create({
-      data: {
-        id: state.fightId,
-        playerId,
-        activityType: 'combat',
-        turnsSpent: state.turnCostCharged,
-        result: {
-          source: 'encounter_site_room',
-          siteId: state.siteId,
-          siteName: state.siteName ?? 'Unknown Site',
-          mobFamilyName: state.mobFamilyName ?? 'Unknown',
-          mobFamilyId: state.mobFamilyId,
-          zoneId: state.zoneId ?? '',
-          zoneName: state.zoneName ?? 'Unknown Zone',
-          room: state.currentRoom,
-          totalRooms: state.totalRooms,
-          outcome: roomCleared ? 'cleared' : 'defeated',
-          mode: 'manual',
-          roundsResolved: state.roundNumber,
-          rounds: allRounds,
-          initialMobs: state.initialMobs ?? [],
-          siteCleared,
-          chestReward: completionRewards,
-          rewards: { xp: xpAwarded },
-        } as unknown as Prisma.InputJsonObject,
-      },
-    });
+    const roomLog = {
+      source: 'encounter_site_room',
+      siteId: state.siteId,
+      siteName: state.siteName ?? 'Unknown Site',
+      mobFamilyName: state.mobFamilyName ?? 'Unknown',
+      mobFamilyId: state.mobFamilyId,
+      zoneId: state.zoneId ?? '',
+      zoneName: state.zoneName ?? 'Unknown Zone',
+      room: state.currentRoom,
+      totalRooms: state.totalRooms,
+      outcome: roomCleared ? 'cleared' : 'defeated',
+      mode: 'manual',
+      roundsResolved: state.roundNumber,
+      rounds: allRounds,
+      initialMobs: state.initialMobs ?? [],
+      siteCleared,
+      chestReward: completionRewards,
+      rewards: { xp: xpAwarded },
+    } as unknown as Prisma.InputJsonObject;
+    try {
+      await tx.activityLog.create({
+        data: { id: state.fightId, playerId, activityType: 'combat', turnsSpent: state.turnCostCharged, result: roomLog },
+      });
+    } catch (err) {
+      // The log is there already, so another request has saved this fight
+      throw isUniqueViolation(err) ? siteUnavailable() : err;
+    }
 
     return {
       turnSpend: spent,
@@ -652,9 +653,6 @@ export async function resolveManualEncounterRound(
       xpAwarded,
       newlyDefeatedMobs,
     };
-  }).catch((err: unknown) => {
-    // The log is there already, so another request has saved this fight
-    throw isUniqueViolation(err) ? noCombatSession() : err;
   });
 
   // Update player HP/resources

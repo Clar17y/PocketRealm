@@ -406,7 +406,7 @@ export function countDefeatedPromotedEncounterRoles(
 // ---------------------------------------------------------------------------
 
 const SITE_UNAVAILABLE = 'ENCOUNTER_SITE_UNAVAILABLE';
-const siteUnavailable = () => new AppError(409, 'Encounter site is no longer available', SITE_UNAVAILABLE);
+export const siteUnavailable = () => new AppError(409, 'Encounter site is no longer available', SITE_UNAVAILABLE);
 
 /** Whether a fight was refused because its room has ended in another request. */
 export function isSiteUnavailable(error: unknown): boolean {

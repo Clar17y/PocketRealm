@@ -1278,7 +1278,13 @@ describe('resolveManualEncounterRound', () => {
     return resolveManualEncounterRound(state.playerId, state.siteId, {});
   }
 
-  it('charges the price that the room had at its start and logs the fight under its own id', async () => {
+  it.each([
+    ['', () => Promise.resolve(1)],
+    [' after another request has deleted it', () => Promise.resolve(0)],
+    [' without Redis', () => Promise.reject(new Error('ERR monthly request limit exceeded'))],
+  ])('charges the price that the room had at its start and logs the fight under its own id%s', async (_name, del) => {
+    redisMock.del.mockImplementation(del);
+
     await playRound({ burns: true });
 
     expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, 'test-player', 130);
@@ -1290,14 +1296,17 @@ describe('resolveManualEncounterRound', () => {
   it('refuses the end of a fight that another request has saved already', async () => {
     databaseMocks.tx.activityLog.create.mockRejectedValue({ code: 'P2002' });
 
-    await expect(playRound({ burns: true })).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
+    await expect(playRound({ burns: true })).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
     expect(serviceMocks.setAllResources).not.toHaveBeenCalled();
   });
 
-  it('keeps every other error at the end of a fight', async () => {
-    databaseMocks.tx.activityLog.create.mockRejectedValue(new Error('no connection'));
+  it.each([
+    ['of the log', databaseMocks.tx.activityLog.create, new Error('no connection')],
+    ['of the chest, although it looks the same', serviceMocks.grantEncounterSiteChestRewardsTx, { code: 'P2002' }],
+  ])('keeps every other error at the end of a fight: %s', async (_name, step, error) => {
+    step.mockRejectedValue(error);
 
-    await expect(playRound({ burns: true })).rejects.toThrow('no connection');
+    await expect(playRound({ burns: true })).rejects.toBe(error);
   });
 
   it('does not bring back a fight that another request has ended', async () => {
