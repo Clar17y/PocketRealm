@@ -158,6 +158,18 @@ export const CHARACTER_CONSTANTS = {
 
   /** How much a point of the Luck attribute counts in crafting and gathering. Forging and hidden caches count it fully. */
   PROFESSION_LUCK_PER_LUCK: 0,
+
+  /** Spirit: max stamina and max mana per point, and how much more of both comes back in a round and in a turn of rest. */
+  STAMINA_AND_MANA_PER_SPIRIT: 0,
+  REGEN_PER_SPIRIT: 0,
+
+  /** Speed: chance per point that a hit is followed by a second one, and the bonus to initiative. */
+  DOUBLE_HIT_CHANCE_PER_SPEED: 0,
+  INITIATIVE_PER_SPEED: 0,
+
+  /** Perception: how much more often a player finds encounter sites, resource nodes and hidden caches, per point and at most. */
+  FIND_BONUS_PER_PERCEPTION: 0,
+  MAX_FIND_BONUS: 0.6,
 } as const;
 
 // =============================================================================

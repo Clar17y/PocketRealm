@@ -40,6 +40,11 @@ describe('beatOfLogEntry', () => {
       .toEqual({ words: ['hero: +20 STA (heal)'], strikes: [] });
   });
 
+  it('lets the same fighter step forward again for a second hit', () => {
+    expect(seen(beatOfLogEntry([line({ damage: 9, doubleHit: true })], 0)))
+      .toEqual({ words: ['foe: -9 (damage)'], strikes: [STAGE_HERO] });
+  });
+
   it('keeps the guard up for the whole round of a defence', () => {
     const log = [line({ action: 'defend' }), line({ actor: 'combatantB', roll: 50, damage: 5 }), line({ round: 2, roll: 50, damage: 9 })];
     expect(log.map((_, index) => beatOfLogEntry(log, index).isHeroGuarding)).toEqual([true, true, false]);
@@ -53,6 +58,7 @@ const attack: PlayerAttackEntry = {
   actionLabel: 'Power Strike',
   targetMobId: 'wolf',
   targetMobName: 'Young Wolf',
+  hitRollValue: 0.4,
   hit: true,
   crit: false,
   totalDamage: 20,
@@ -103,6 +109,19 @@ describe('beatOfRound', () => {
     expect(delays).toEqual([...delays].sort((a, b) => a - b));
     expect(new Set(delays).size).toBe(3);
     expect(pops.map(({ target, text }) => `${target}: ${text}`)).toEqual(['wolf: -20', 'hero: -7', 'hero: Blocked']);
+  });
+
+  it('shows a second hit after the first and before the answers', () => {
+    const { strikes, pops } = beatOfRound(round({
+      playerAttacks: [attack, { ...attack, hitRollValue: undefined, totalDamage: 11 }],
+      mobActions: [answer('wolf', { damageTaken: 7 })],
+    }));
+
+    expect(strikes.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf']);
+    expect(pops.map(({ text }) => text)).toEqual(['-20', '-11', '-7']);
+    const delays = pops.map(({ delayMs }) => delayMs);
+    expect(delays).toEqual([...delays].sort((a, b) => a - b));
+    expect(new Set(delays).size).toBe(3);
   });
 
   it('shows the damage of a missed attack where it bounced to', () => {

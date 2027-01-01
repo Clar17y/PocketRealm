@@ -181,6 +181,24 @@ describe('resolveBossRound', () => {
       );
       expect(critResult.participantResults[0].isCritical).toBe(true);
     });
+
+    it.each([
+      { name: 'adds the second hit of a fast player', secondHitRoll: 0.24, damage: 18 },
+      { name: 'leaves it at one hit when the roll is not below the chance', secondHitRoll: 0.25, damage: 9 },
+    ])('$name', ({ secondHitRoll, damage }) => {
+      const hitRolls = [0, secondHitRoll];
+      const participant = makeParticipant({ stats: makeStats({ damageMin: 10, damageMax: 10, doubleHitChance: 0.25 }) });
+
+      const result = resolveBossRound(
+        makeInput({ participants: [participant] }),
+        { ...alwaysHitRng, rollHit: () => hitRolls.shift()! },
+      );
+
+      // 10 against 10 defence is 9
+      expect(result.participantResults[0].damageDealt).toBe(damage);
+      expect(result.bossHpAfter).toBe(500 - damage);
+      expect(result.threatTableAfter[0].threat).toBe(damage);
+    });
   });
 
   describe('boss single-target targets highest threat', () => {

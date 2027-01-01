@@ -18,7 +18,7 @@ export type ActivityType =
   | 'foraging'
   | 'woodcutting';
 
-/** Create an activity log entry. Returns the created record (including id). */
+/** Create an activity log entry. Returns only its id, because the result can be long. */
 export async function createActivityLog(params: {
   playerId: string;
   activityType: ActivityType;
@@ -35,5 +35,6 @@ export async function createActivityLog(params: {
       turnsSpent: params.turnsSpent,
       result: params.result as Prisma.InputJsonValue,
     },
+    select: { id: true },
   });
 }

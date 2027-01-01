@@ -7,7 +7,7 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.82',
+    version: '0.83',
     date: '2027-01-01',
     title: 'The Fight Stage',
     summary:

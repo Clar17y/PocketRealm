@@ -58,7 +58,8 @@ vi.mock('./expeditionCombatCache', () => ({
   getCombatSnapshot: vi.fn().mockResolvedValue(null),
   clearRoomSnapshots: vi.fn(),
 }));
-vi.mock('./attributesService', () => ({
+vi.mock('./attributesService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./attributesService')>(),
   getPlayerProgressionState: vi.fn().mockResolvedValue({
     characterLevel: 15,
     attributes: { vitality: 5, strength: 5, dexterity: 5, intelligence: 5, luck: 5, evasion: 5 },

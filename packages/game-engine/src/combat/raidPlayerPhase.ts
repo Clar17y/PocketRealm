@@ -130,7 +130,7 @@ export function resolvePlayerOffensive(
   const effectiveAccuracy = getEffectiveStatValue(p.stats.accuracy, p.activeEffects, 'accuracy');
   const hitScore = effectiveAccuracy + (def.accuracyModifier ?? 0);
   const isMagicAttack = def.damageType === 'magic' || p.stats.damageType === 'magic';
-  const doubleHitChance = (p.setBonuses?.doubleHitPercent ?? 0) / 100;
+  const doubleHitChance = (p.setBonuses?.doubleHitPercent ?? 0) / 100 + (p.stats.doubleHitChance ?? 0);
 
   const getDefence = (mob: RaidMobState) => isMagicAttack
     ? getEffectiveStatValue(mob.stats.magicDefence, mob.activeEffects, 'magicDefence')
@@ -269,7 +269,7 @@ export function resolvePlayerOffensive(
     applyHitEffect(target, firstHit.totalDamage);
     entries.push({ ...baseEntry, hit: true, ...firstHit });
 
-    // Sharpshooter set: against the same defence, without a hit roll, an effect or a cost
+    // Speed and the Sharpshooter set: against the same defence, without a hit roll, an effect or a cost
     if (doubleHitChance > 0 && target.hp > 0 && ctx.roll.rollHitChance() < doubleHitChance) {
       entries.push({
         ...attack,

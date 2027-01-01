@@ -13,17 +13,9 @@ import { adminAudit, adminAuditTx } from './adminAuditService';
 
 type AdminSkillType = typeof ALL_SKILLS[number];
 
-type PlayerAttributeKey =
-  | 'vitality'
-  | 'strength'
-  | 'dexterity'
-  | 'intelligence'
-  | 'luck'
-  | 'evasion';
-
 export interface SetAdminPlayerAttributesInput {
   attributePoints?: number;
-  attributes?: Partial<Record<PlayerAttributeKey, number>>;
+  attributes?: Partial<PlayerAttributes>;
 }
 
 export interface GrantAdminPremiumInput {

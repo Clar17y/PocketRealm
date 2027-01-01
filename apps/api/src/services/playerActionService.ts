@@ -3,7 +3,7 @@ import { AppError } from '../middleware/errorHandler';
 import { isInMemory, runAction } from '../utils/actionEffects';
 import { hasPrismaErrorCode } from '../utils/prismaErrors';
 import { findActiveExpeditionMembership } from './expeditionLockoutService';
-import { getGameNumbers } from './gameNumbersService';
+import { getGameNumbers, readStaticDataRevision } from './gameNumbersService';
 import { inBackpack } from './inventoryService';
 import { turnBankChanged } from './turnBankService';
 
@@ -43,13 +43,13 @@ function planFor(playerId: string): MemoryPlan {
     guarded: { item: inBackpack(playerId) },
     copies: {
       // Each of these tables needs a trigger that raises this number (see the migration `add_game_numbers`).
-      version: async () => (await getGameNumbers()).STATIC_DATA_REVISION,
+      version: readStaticDataRevision,
       tables: [
         'zone', 'zoneConnection', 'zoneMobFamily', 'mobFamily', 'mobFamilyMember', 'mobTemplate',
         'itemTemplate', 'dropTable', 'craftingRecipe', 'resourceNode',
       ],
     },
-    questions: [() => findActiveExpeditionMembership(playerId)],
+    questions: [() => findActiveExpeditionMembership(playerId), getGameNumbers],
   };
 }
 
@@ -84,7 +84,10 @@ function stateChanged(table: string | undefined): AppError {
 /** The last action of each player that isn't over yet. */
 const lastActions = new Map<string, Promise<unknown>>();
 
-/** Actions of the same player wait for each other, because they change the same rows. */
+/**
+ * Actions of the same player change the same rows, so those in this thread wait for each other. If an action in another
+ * thread comes in between, this one starts again.
+ */
 async function inLine<T>(playerId: string, act: () => Promise<T>): Promise<T> {
   const before = lastActions.get(playerId);
   const action = before ? before.then(act, act) : act();

@@ -171,48 +171,70 @@ export function executeOffensiveAction(
     ? targetStats.magicDefence
     : applyActionDefenceReduction(targetStats.defence, action.defenceReduction);
 
-  let rawDamage = rollDamage(baseDamageMin, baseDamageMax);
-  const actionMultiplier = action.damageMultiplier ?? 1;
-  rawDamage = Math.floor(rawDamage * actionMultiplier * interactionDamageMultiplier);
-
-  const critical = isCriticalHit(actorStats.critChance ?? 0);
-  const { damage: damageAfterDefence, actualMultiplier } = calculateFinalDamage(
-    rawDamage,
-    effectiveDefence,
-    critical,
-    actorStats.critDamage ?? 0,
-  );
-
-  let finalDamage = damageAfterDefence;
-  if (damageReduction > 0) {
-    finalDamage = Math.max(1, Math.floor(finalDamage * (1 - damageReduction)));
-  }
-
-  state.combatants[opponent(actorKey)].hp -= finalDamage;
-
   const xpStat = resolvedScaling ?? (actorStats.damageType === 'magic' ? 'magic' as const : 'melee' as const);
-  if (actorKey === 'combatantA' && finalDamage > 0) {
-    state.damageByScalingStat[xpStat] += finalDamage;
-  }
+  const target = state.combatants[opponent(actorKey)];
 
-  let leechHeal = 0;
-  if (action.lifeLeechPercent && action.lifeLeechPercent > 0 && finalDamage > 0) {
-    const rawLeech = Math.floor(finalDamage * action.lifeLeechPercent / 100);
-    if (rawLeech > 0) {
-      const combatant = state.combatants[actorKey];
-      const before = combatant.hp;
-      combatant.hp = Math.min(combatant.maxHp, combatant.hp + rawLeech);
-      leechHeal = combatant.hp - before;
+  const landHit = () => {
+    const actionMultiplier = action.damageMultiplier ?? 1;
+    const rawDamage = Math.floor(
+      rollDamage(baseDamageMin, baseDamageMax) * actionMultiplier * interactionDamageMultiplier,
+    );
+
+    const critical = isCriticalHit(actorStats.critChance ?? 0);
+    const { damage: damageAfterDefence, actualMultiplier } = calculateFinalDamage(
+      rawDamage,
+      effectiveDefence,
+      critical,
+      actorStats.critDamage ?? 0,
+    );
+
+    let damage = damageAfterDefence;
+    if (damageReduction > 0) {
+      damage = Math.max(1, Math.floor(damage * (1 - damageReduction)));
     }
-  }
 
-  const armorReduction = Math.floor(rawDamage * actualMultiplier * calculateDefenceReduction(effectiveDefence));
-  const criticalText = critical ? ' CRITICAL HIT!' : '';
-  const leechText = leechHeal > 0 ? ` Leeches ${leechHeal} HP!` : '';
+    target.hp -= damage;
 
+    if (actorKey === 'combatantA' && damage > 0) {
+      state.damageByScalingStat[xpStat] += damage;
+    }
+
+    let leechHeal = 0;
+    if (action.lifeLeechPercent && action.lifeLeechPercent > 0 && damage > 0) {
+      const rawLeech = Math.floor(damage * action.lifeLeechPercent / 100);
+      if (rawLeech > 0) {
+        const combatant = state.combatants[actorKey];
+        const before = combatant.hp;
+        combatant.hp = Math.min(combatant.maxHp, combatant.hp + rawLeech);
+        leechHeal = combatant.hp - before;
+      }
+    }
+
+    const armorReduction = Math.floor(rawDamage * actualMultiplier * calculateDefenceReduction(effectiveDefence));
+    const criticalText = critical ? ' CRITICAL HIT!' : '';
+    const leechText = leechHeal > 0 ? ` Leeches ${leechHeal} HP!` : '';
+
+    return {
+      damage,
+      damageText: `for ${damage} damage!${criticalText}${leechText}`,
+      logFields: {
+        damage,
+        rawDamage,
+        isCritical: critical,
+        ...(critical ? { critMultiplier: actualMultiplier } : {}),
+        ...(leechHeal > 0 ? { leechHeal } : {}),
+        targetDefence: actionDamageType === 'magic' ? undefined : targetStats.defence,
+        targetMagicDefence: actionDamageType === 'magic' ? targetStats.magicDefence : undefined,
+        armorReduction: actionDamageType === 'magic' ? undefined : armorReduction,
+        magicDefenceReduction: actionDamageType === 'magic' ? armorReduction : undefined,
+      },
+    };
+  };
+
+  const firstHit = landHit();
   const appliedEffects = action.effect
     ? applyActionEffect(state, action.effect, actorKey, {
-      damageForPercentCalc: finalDamage,
+      damageForPercentCalc: firstHit.damage,
       sourceScalingStat: xpStat,
     })
     : undefined;
@@ -226,23 +248,29 @@ export function executeOffensiveAction(
     hitRollValue: hitResolution.hitRollValue,
     attackerHitScore: hitResolution.hitScore,
     defenderAvoidScore: hitResolution.avoidScore,
-    damage: finalDamage,
-    rawDamage,
-    isCritical: critical,
-    ...(critical ? { critMultiplier: actualMultiplier } : {}),
-    ...(leechHeal > 0 ? { leechHeal } : {}),
     accuracyModifier: accuracyBonus,
     targetDodge: targetStats.dodge,
     targetEvasion: targetStats.evasion,
-    targetDefence: actionDamageType === 'magic' ? undefined : targetStats.defence,
-    targetMagicDefence: actionDamageType === 'magic' ? targetStats.magicDefence : undefined,
-    armorReduction: actionDamageType === 'magic' ? undefined : armorReduction,
-    magicDefenceReduction: actionDamageType === 'magic' ? armorReduction : undefined,
+    ...firstHit.logFields,
     effectsApplied: appliedEffects && appliedEffects.length > 0 ? appliedEffects : undefined,
-    message: `${actorName} uses ${action.name} on ${targetName} for ${finalDamage} damage!${criticalText}${leechText}`,
+    message: `${actorName} uses ${action.name} on ${targetName} ${firstHit.damageText}`,
   }));
 
-  if (state.combatants[opponent(actorKey)].hp <= 0) {
+  // Speed: against the same defence, without a hit roll, an effect or a cost
+  const doubleHitChance = actorStats.doubleHitChance ?? 0;
+  if (doubleHitChance > 0 && target.hp > 0 && Math.random() < doubleHitChance) {
+    const secondHit = landHit();
+    state.log.push(buildLogEntry(state, ctx, {
+      actor: actorKey,
+      actorName,
+      action: actionToCombatAction(action),
+      doubleHit: true,
+      ...secondHit.logFields,
+      message: `${actorName} hits ${targetName} again ${secondHit.damageText}`,
+    }));
+  }
+
+  if (target.hp <= 0) {
     state.outcome = actorKey === 'combatantA' ? 'victory' : 'defeat';
     state.log.push(buildLogEntry(state, ctx, {
       actor: actorKey,

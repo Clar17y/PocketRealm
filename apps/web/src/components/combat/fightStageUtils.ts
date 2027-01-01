@@ -7,6 +7,8 @@ export const STAGE_FOE = 'foe';
 
 /** From the first step of an attack until it lands. */
 const HIT_DELAY_MS = 130;
+/** A second hit begins when the first attack is over. */
+const SECOND_HIT_DELAY_MS = 340;
 /** In a room all monsters answer in the same round, one after the other. */
 const ANSWER_DELAY_MS = 550;
 const ANSWER_GAP_MS = 90;
@@ -64,8 +66,8 @@ export function beatOfLogEntry(log: readonly LastCombatLogEntry[], index: number
   // Counter or Ward stopped the attack: the log then has no roll for it.
   const isBlocked = entry.roll === undefined && entry.action !== 'defend'
     && !!entry.interactionResult?.includes(isHero ? 'A blocked' : 'B blocked');
-  // Damage without a roll comes from an effect such as bleeding, nobody attacks.
-  const isAttack = isBlocked || entry.roll !== undefined;
+  // Other damage without a roll comes from an effect such as bleeding, nobody attacks.
+  const isAttack = isBlocked || entry.doubleHit || entry.roll !== undefined;
   const delayMs = isAttack ? HIT_DELAY_MS : 0;
 
   if (isAttack) beat.strikes.push({ by: actor, delayMs: 0 });
@@ -100,14 +102,17 @@ export function beatOfRound(log: ExpeditionRoundLog): StageBeat {
     if (attack.entryType === 'exhausted') {
       beat.pops.push(notePop(STAGE_HERO, 'Exhausted'));
     } else if (attack.entryType !== 'defensive' && attack.targetMobId) {
-      beat.strikes.push({ by: STAGE_HERO, delayMs: 0 });
+      // Only a second hit has no roll.
+      const delayMs = attack.hitRollValue === undefined ? SECOND_HIT_DELAY_MS : 0;
+      const landsAt = delayMs + HIT_DELAY_MS;
+      beat.strikes.push({ by: STAGE_HERO, delayMs });
       // A missed attack bounces on. Its damage is then that of the bounce.
       const isDirectHit = attack.hit && !attack.splashCascade;
       beat.pops.push(isDirectHit && attack.totalDamage
-        ? damagePop(attack.targetMobId, attack.totalDamage, HIT_DELAY_MS, attack.crit)
-        : missPop(attack.targetMobId, HIT_DELAY_MS));
+        ? damagePop(attack.targetMobId, attack.totalDamage, landsAt, attack.crit)
+        : missPop(attack.targetMobId, landsAt));
       for (const { targetMobId, hit, totalDamage, crit } of attack.splashCascade ?? []) {
-        if (targetMobId && hit && totalDamage) beat.pops.push(damagePop(targetMobId, totalDamage, HIT_DELAY_MS, crit));
+        if (targetMobId && hit && totalDamage) beat.pops.push(damagePop(targetMobId, totalDamage, landsAt, crit));
       }
     }
   }

@@ -45,7 +45,7 @@ vi.mock('../../services/equipmentService', () => ({
 vi.mock('../../services/attributesService', () => ({
   getPlayerProgressionState: vi.fn().mockResolvedValue({
     characterXp: 0, characterLevel: 1, attributePoints: 0,
-    attributes: { vitality: 1, strength: 1, dexterity: 1, intelligence: 1, luck: 1, evasion: 1 },
+    attributes: { vitality: 1, strength: 1, dexterity: 1, intelligence: 1, luck: 1, evasion: 1, spirit: 1, speed: 1, perception: 7 },
   }),
 }));
 vi.mock('../../services/zoneDiscoveryService', () => ({
@@ -388,6 +388,7 @@ describe('exploration tutorial path', () => {
       encounterSiteRateMultiplier: 1,
       resourceNodeRateMultiplier: 1,
       hiddenCacheRateMultiplier: 1,
+      perception: 7,
     });
   });
 
@@ -418,6 +419,7 @@ describe('exploration tutorial path', () => {
       encounterSiteRateMultiplier: 1,
       resourceNodeRateMultiplier: 1,
       hiddenCacheRateMultiplier: 1.1,
+      perception: 7,
     });
   });
 

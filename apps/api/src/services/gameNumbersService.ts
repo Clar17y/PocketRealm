@@ -2,7 +2,9 @@ import { prisma } from '@pocketrealm/database';
 import {
   findInvalidGameNumbers,
   GAME_NUMBERS_MAX_AGE_MS,
+  ORIGINAL_GAME_NUMBERS,
   readGameNumbers,
+  type GameNumberKey,
   type GameNumbers,
 } from '@pocketrealm/shared';
 import { logger } from '../logger';
@@ -15,13 +17,17 @@ function isMissingTableError(err: unknown): boolean {
   return err instanceof Error && 'code' in err && err.code === 'P2021';
 }
 
-async function readTable(): Promise<GameNumbers> {
-  const rows = await prisma.gameNumber.findMany({ select: { key: true, value: true } })
+async function readValues(key?: GameNumberKey): Promise<Record<string, number>> {
+  const rows = await prisma.gameNumber.findMany({ where: { key }, select: { key: true, value: true } })
     .catch((err: unknown) => {
       if (isMissingTableError(err)) return [];
       throw err;
     });
-  const values = Object.fromEntries(rows.map(({ key, value }) => [key, value]));
+  return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
+}
+
+async function readTable(): Promise<GameNumbers> {
+  const values = await readValues();
 
   const invalid = findInvalidGameNumbers(values);
   if (invalid.length > 0) {
@@ -54,4 +60,10 @@ export async function getGameNumbers(): Promise<GameNumbers> {
 
   running ??= refresh();
   return running;
+}
+
+/** The revision at this moment, for copies that must not be older than the rows that refer to them. */
+export async function readStaticDataRevision(): Promise<number> {
+  const { STATIC_DATA_REVISION } = await readValues('STATIC_DATA_REVISION');
+  return STATIC_DATA_REVISION ?? ORIGINAL_GAME_NUMBERS.STATIC_DATA_REVISION;
 }

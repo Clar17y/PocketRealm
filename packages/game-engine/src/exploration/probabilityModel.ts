@@ -29,6 +29,8 @@ export interface ExplorationRateOptions {
   encounterSiteRateMultiplier?: number;
   resourceNodeRateMultiplier?: number;
   hiddenCacheRateMultiplier?: number;
+  /** The player's points in Perception. They find more, but don't meet more ambushes. */
+  perception?: number;
 }
 
 /** Chances per turn from the shared table, with the multipliers of this trip. */
@@ -39,15 +41,21 @@ export function getExplorationRates(
     encounterSiteRateMultiplier = 1,
     resourceNodeRateMultiplier = 1,
     hiddenCacheRateMultiplier = 1,
+    perception = 0,
   }: ExplorationRateOptions,
 ) {
+  const findMultiplier = 1 + Math.min(
+    perception * numbers['CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION'],
+    numbers['CHARACTER_CONSTANTS.MAX_FIND_BONUS'],
+  );
   return {
     ambush: numbers['EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN'] * spawnRateMultiplier,
     encounterSite: numbers['EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN']
       * spawnRateMultiplier
-      * encounterSiteRateMultiplier,
-    resourceNode: numbers['EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE'] * resourceNodeRateMultiplier,
-    hiddenCache: numbers['EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE'] * hiddenCacheRateMultiplier,
+      * encounterSiteRateMultiplier
+      * findMultiplier,
+    resourceNode: numbers['EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE'] * resourceNodeRateMultiplier * findMultiplier,
+    hiddenCache: numbers['EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE'] * hiddenCacheRateMultiplier * findMultiplier,
   };
 }
 

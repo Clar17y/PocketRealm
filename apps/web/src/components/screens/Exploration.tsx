@@ -45,6 +45,7 @@ interface ExplorationProps {
   trackableMobFamilies?: Array<{ mobFamilyId: string; name: string; minTier: number }>;
   prospectableResourceNodes?: ProspectableResourceNodeResponse[];
   skills?: Array<{ skillType: string; level: number }>;
+  perception?: number;
   availableTurns: number;
   onStartExploration: (
     turns: number,
@@ -96,7 +97,7 @@ interface ExplorationProps {
   combatXpRate?: { skillName: string; rate: number };
 }
 
-export function Exploration({ currentZone, explorationProgress, trackableMobFamilies = [], prospectableResourceNodes = [], skills = [], availableTurns, onStartExploration, activityLog, isRecovering = false, isOverEncumbered = false, isActivityLocked = false, activityLockReason, recoveryCost, currentHp, maxHp, currentStamina, maxStamina, currentMana, maxMana, regenPerSecond, staminaRegenPerSecond, manaRegenPerSecond, playbackData, onPlaybackComplete, onPlaybackSkip, onPushLog, combatSpeedMs, explorationSpeedMs, autoSkipKnownCombat, bestiaryMobs, defaultTurns, tutorialLocked = false, lowHpWarning, onQuickRest, quickRestPercent, busyAction, isOffline, onNavigateToRest, guildTaxRate = 0, combatLogPrefetch, combatXpRate }: ExplorationProps) {
+export function Exploration({ currentZone, explorationProgress, trackableMobFamilies = [], prospectableResourceNodes = [], skills = [], perception, availableTurns, onStartExploration, activityLog, isRecovering = false, isOverEncumbered = false, isActivityLocked = false, activityLockReason, recoveryCost, currentHp, maxHp, currentStamina, maxStamina, currentMana, maxMana, regenPerSecond, staminaRegenPerSecond, manaRegenPerSecond, playbackData, onPlaybackComplete, onPlaybackSkip, onPushLog, combatSpeedMs, explorationSpeedMs, autoSkipKnownCombat, bestiaryMobs, defaultTurns, tutorialLocked = false, lowHpWarning, onQuickRest, quickRestPercent, busyAction, isOffline, onNavigateToRest, guildTaxRate = 0, combatLogPrefetch, combatXpRate }: ExplorationProps) {
   const strangerLineRef = useRef<string | null>(null);
   const prevPlaybackDataRef = useRef(playbackData);
 
@@ -162,6 +163,7 @@ export function Exploration({ currentZone, explorationProgress, trackableMobFami
       resourceNodeRateMultiplier: activeProspectingResourceNodeId
         ? RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER
         : 1,
+      perception,
     });
     return {
       expectedAmbushes: turns * rates.ambush,

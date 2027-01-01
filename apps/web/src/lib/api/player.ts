@@ -1,5 +1,5 @@
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
-import type { StateUpdates, SkillStateDTO } from '@pocketrealm/shared';
+import type { AttributeType, PlayerAttributes, StateUpdates, SkillStateDTO } from '@pocketrealm/shared';
 
 export async function getPlayer() {
   return fetchApi<{
@@ -39,14 +39,7 @@ export async function getPlayer() {
       showNpcDialogue: boolean;
       showItemFlavourText: boolean;
       showBestiaryLore: boolean;
-      attributes: {
-        vitality: number;
-        strength: number;
-        dexterity: number;
-        intelligence: number;
-        luck: number;
-        evasion: number;
-      };
+      attributes: PlayerAttributes;
     };
   }>('/api/v1/player');
 }
@@ -94,33 +87,19 @@ export async function getPlayerAttributes() {
     characterXp: number;
     characterLevel: number;
     attributePoints: number;
-    attributes: {
-      vitality: number;
-      strength: number;
-      dexterity: number;
-      intelligence: number;
-      luck: number;
-      evasion: number;
-    };
+    attributes: PlayerAttributes;
   }>('/api/v1/player/attributes');
 }
 
 export async function allocatePlayerAttribute(
-  attribute: 'vitality' | 'strength' | 'dexterity' | 'intelligence' | 'luck' | 'evasion',
+  attribute: AttributeType,
   points: number = 1
 ) {
   return fetchApi<{
     characterXp: number;
     characterLevel: number;
     attributePoints: number;
-    attributes: {
-      vitality: number;
-      strength: number;
-      dexterity: number;
-      intelligence: number;
-      luck: number;
-      evasion: number;
-    };
+    attributes: PlayerAttributes;
   }>('/api/v1/player/attributes', {
     method: 'POST',
     body: JSON.stringify({ attribute, points }),

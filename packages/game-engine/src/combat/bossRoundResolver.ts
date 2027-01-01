@@ -206,19 +206,26 @@ export function resolveBossRound(
       continue;
     }
 
-    const rawDmg = roll.rollDamage(p.stats.damageMin, p.stats.damageMax);
-    const scaledDmg = Math.floor(rawDmg * (def.damageMultiplier ?? 1.0));
-    const crit = roll.rollCrit(p.stats.critChance ?? 0);
     const effectiveDefence = (def.damageType === 'magic' || p.stats.damageType === 'magic')
       ? bossStats.magicDefence
       : bossStats.defence;
-    const { damage } = calculateFinalDamage(scaledDmg, effectiveDefence, crit, p.stats.critDamage ?? 0);
 
-    bossHp -= damage;
-    s.damageDealt = damage;
+    const landHit = () => {
+      const rawDmg = roll.rollDamage(p.stats.damageMin, p.stats.damageMax);
+      const scaledDmg = Math.floor(rawDmg * (def.damageMultiplier ?? 1.0));
+      const crit = roll.rollCrit(p.stats.critChance ?? 0);
+      if (crit) s.isCritical = true;
+      s.damageDealt += calculateFinalDamage(scaledDmg, effectiveDefence, crit, p.stats.critDamage ?? 0).damage;
+    };
+
     s.hit = true;
-    s.isCritical = crit;
-    addDamageThreat(input.threatTable, s.playerId, damage);
+    landHit();
+    // Speed: a second hit without a hit roll or a cost
+    const doubleHitChance = p.stats.doubleHitChance ?? 0;
+    if (doubleHitChance > 0 && roll.rollHit() < doubleHitChance) landHit();
+
+    bossHp -= s.damageDealt;
+    addDamageThreat(input.threatTable, s.playerId, s.damageDealt);
   }
 
   const bossDefeated = bossHp <= 0;

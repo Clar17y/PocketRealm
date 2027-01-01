@@ -4,10 +4,14 @@ import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
 import BossEncountersPage from './bosses/encounters/page';
 import CriticalHitsPage from './combat/critical-hits/page';
+import DamagePage from './combat/damage/page';
 import HitChancePage from './combat/hit-chance/page';
 import CraftingCritsPage from './crafting/crits/page';
 import GatheringPage from './crafting/gathering/page';
+import ProbabilityPage from './exploration/probability/page';
 import HealthPage from './resources/health/page';
+import ManaPage from './resources/mana/page';
+import StaminaPage from './resources/stamina/page';
 
 vi.mock('@/hooks/useGameNumbers', () => ({ useGameNumbers: vi.fn() }));
 
@@ -18,6 +22,11 @@ const RULES_ON = {
   'HP_CONSTANTS.REST_HEAL_SHARE': 0.024,
   'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': 0.015,
   'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': 1,
+  'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': 5,
+  'CHARACTER_CONSTANTS.REGEN_PER_SPIRIT': 0.3,
+  'CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED': 0.0125,
+  'CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED': 0.5,
+  'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': 0.03,
   'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5,
   'WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS': 1,
 };
@@ -52,6 +61,15 @@ describe('wiki text about rules that a number switches on', () => {
   it.each([
     [HitChancePage, 'it only glances off and deals 50% of its damage'],
     [BossEncountersPage, 'An attack that is sure to hit deals only 50% of its damage if you would have dodged it.'],
+    [StaminaPage, 'maxStamina = 100 + avgLevel * 3 + spiritAttribute * 5'],
+    [StaminaPage, 'regenPerRound = 10 + avgLevel * 0.2 + spiritAttribute * 0.3'],
+    [StaminaPage, 'restHealPerTurn = 5 + avgLevel * 0.3 + spiritAttribute * 0.3'],
+    [ManaPage, 'maxMana = 50 + magicLevel * 3 + spiritAttribute * 5'],
+    [ManaPage, 'regenPerRound = 5 + magicLevel * 0.15 + spiritAttribute * 0.3'],
+    [ManaPage, 'restHealPerTurn = 3 + magicLevel * 0.2 + spiritAttribute * 0.3'],
+    [DamagePage, 'Each point of the Speed attribute adds 1.25% to the chance that your hit is followed by a second one'],
+    [DamagePage, 'Each point of Speed also adds 0.5 to your initiative'],
+    [ProbabilityPage, 'raises the chances of encounter sites, resource nodes and hidden caches by 3%, up to 60%.'],
   ])('%o leaves out a rule that is switched off', (Page, rule) => {
     expect(pageText(Page, RULES_ON)).toContain(rule);
     cleanup();

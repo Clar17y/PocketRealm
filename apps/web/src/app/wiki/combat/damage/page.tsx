@@ -4,6 +4,7 @@ import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
+import { GameRule } from '@/components/wiki/GameRule';
 import { COMBAT_CONSTANTS, CHARACTER_CONSTANTS } from '@pocketrealm/shared';
 
 const SCALING = COMBAT_CONSTANTS.DEFENCE_SCALING_FACTOR;
@@ -147,6 +148,20 @@ export default function DamagePage() {
         reduction (see <a href="/wiki/combat/critical-hits">Critical Hits</a>).
       </p>
 
+      <GameRule name="CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED">
+        <h2>Double Hits</h2>
+        <p>
+          Each point of the Speed attribute adds{' '}
+          <GameNumber name="CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED" percent />{' '}
+          to the chance that your hit is followed by a second one on the same
+          target. The second hit rolls its own damage and its own critical hit.
+          It cannot miss, costs nothing and does not repeat the effect of the
+          action. Each point of Speed also adds{' '}
+          <GameNumber name="CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED" /> to your
+          initiative, so you go first more often.
+        </p>
+      </GameRule>
+
       <h2>Constants Reference</h2>
       <ConstantsTable
         rows={[
@@ -178,7 +193,7 @@ export default function DamagePage() {
           {
             name: 'EVASION_TO_SPEED_DIVISOR',
             value: CHARACTER_CONSTANTS.EVASION_TO_SPEED_DIVISOR,
-            description: 'Evasion points per 1 speed (for initiative)',
+            description: 'Evasion points per 1 initiative',
           },
         ]}
       />

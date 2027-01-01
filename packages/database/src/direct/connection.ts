@@ -101,6 +101,10 @@ export class Connection {
   private lastUse = Date.now();
   private wasOpen = false;
   private lost: Error | undefined;
+  /** The names of the statements that are prepared here. */
+  private readonly prepared = new Set<string>();
+  /** The names of those that are still on the way. They aren't prepared if their transaction fails, so nobody else relies on them. */
+  private readonly preparing = new Set<string>();
 
   constructor(private readonly settings: Settings, private readonly onLost: (connection: Connection) => void) {
     this.client = new Client(settings.client);
@@ -129,7 +133,16 @@ export class Connection {
 
   async query(text: string, values: SqlText[]): Promise<Answer> {
     const name = this.settings.prepares ? statementName(text) : undefined;
-    return this.send(() => this.client.query<SqlText[]>({ name, text, values, types: asText, rowMode: 'array' }));
+    if (name === undefined || this.prepared.has(name)) return this.ask(name, text, values);
+    if (this.preparing.has(name)) return this.ask(undefined, text, values);
+    this.preparing.add(name);
+    try {
+      const answer = await this.ask(name, text, values);
+      this.prepared.add(name);
+      return answer;
+    } finally {
+      this.preparing.delete(name);
+    }
   }
 
   /** BEGIN, COMMIT or ROLLBACK. */
@@ -140,6 +153,10 @@ export class Connection {
   async close(): Promise<void> {
     this.socket.ref();
     await this.client.end();
+  }
+
+  private ask(name: string | undefined, text: string, values: SqlText[]): Promise<Answer> {
+    return this.send(() => this.client.query<SqlText[]>({ name, text, values, types: asText, rowMode: 'array' }));
   }
 
   private async send<T>(submit: () => Promise<T>): Promise<T> {

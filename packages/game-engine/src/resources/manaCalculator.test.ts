@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MANA_CONSTANTS } from '@pocketrealm/shared';
+import { MANA_CONSTANTS, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import {
   calculateMaxMana,
   calculateManaRegenPerSecond,
@@ -9,31 +9,30 @@ import {
   calculateManaRestHealPerTurn,
 } from './manaCalculator';
 
+const WITH_SPIRIT = {
+  ...ORIGINAL_GAME_NUMBERS,
+  'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': 5,
+  'CHARACTER_CONSTANTS.REGEN_PER_SPIRIT': 0.3,
+};
+
 describe('calculateMaxMana', () => {
-  it('returns base pool with zero magic and no equipment', () => {
-    expect(
-      calculateMaxMana({ magicLevel: 0, equipmentManaBonus: 0 })
-    ).toBe(MANA_CONSTANTS.BASE_POOL);
+  it('returns base pool with zero magic', () => {
+    expect(calculateMaxMana({ magicLevel: 0, spirit: 0 }, ORIGINAL_GAME_NUMBERS)).toBe(MANA_CONSTANTS.BASE_POOL);
   });
 
   it('scales with magic level', () => {
-    const result = calculateMaxMana({ magicLevel: 20, equipmentManaBonus: 0 });
-    expect(result).toBe(
+    expect(calculateMaxMana({ magicLevel: 20, spirit: 0 }, ORIGINAL_GAME_NUMBERS)).toBe(
       MANA_CONSTANTS.BASE_POOL + 20 * MANA_CONSTANTS.POOL_PER_MAGIC_LEVEL
     );
   });
 
-  it('adds equipment mana bonus', () => {
-    const result = calculateMaxMana({ magicLevel: 0, equipmentManaBonus: 30 });
-    expect(result).toBe(MANA_CONSTANTS.BASE_POOL + 30);
+  it('leaves Spirit out while it is switched off', () => {
+    expect(calculateMaxMana({ magicLevel: 0, spirit: 10 }, ORIGINAL_GAME_NUMBERS)).toBe(MANA_CONSTANTS.BASE_POOL);
   });
 
-  it('combines magic level and equipment bonus', () => {
-    const result = calculateMaxMana({ magicLevel: 10, equipmentManaBonus: 15 });
-    expect(result).toBe(
-      MANA_CONSTANTS.BASE_POOL +
-        10 * MANA_CONSTANTS.POOL_PER_MAGIC_LEVEL +
-        15
+  it('adds what Spirit gives', () => {
+    expect(calculateMaxMana({ magicLevel: 10, spirit: 6 }, WITH_SPIRIT)).toBe(
+      MANA_CONSTANTS.BASE_POOL + 10 * MANA_CONSTANTS.POOL_PER_MAGIC_LEVEL + 30
     );
   });
 });
@@ -55,15 +54,23 @@ describe('calculateManaRegenPerSecond', () => {
 
 describe('calculateManaRegenPerRound', () => {
   it('returns base regen at zero magic', () => {
-    expect(calculateManaRegenPerRound(0)).toBe(
+    expect(calculateManaRegenPerRound({ magicLevel: 0, spirit: 0 }, ORIGINAL_GAME_NUMBERS)).toBe(
       MANA_CONSTANTS.BASE_REGEN_PER_ROUND
     );
   });
 
   it('scales with magic level', () => {
-    expect(calculateManaRegenPerRound(20)).toBeCloseTo(
+    expect(calculateManaRegenPerRound({ magicLevel: 20, spirit: 0 }, ORIGINAL_GAME_NUMBERS)).toBeCloseTo(
       MANA_CONSTANTS.BASE_REGEN_PER_ROUND +
         20 * MANA_CONSTANTS.REGEN_PER_MAGIC_LEVEL
+    );
+  });
+
+  it('adds what Spirit gives back', () => {
+    expect(calculateManaRegenPerRound({ magicLevel: 20, spirit: 10 }, WITH_SPIRIT)).toBeCloseTo(
+      MANA_CONSTANTS.BASE_REGEN_PER_ROUND +
+        20 * MANA_CONSTANTS.REGEN_PER_MAGIC_LEVEL +
+        3
     );
   });
 });
@@ -101,15 +108,23 @@ describe('calculateCurrentMana', () => {
 
 describe('calculateManaRestHealPerTurn', () => {
   it('returns base heal at zero magic level', () => {
-    expect(calculateManaRestHealPerTurn(0)).toBe(
+    expect(calculateManaRestHealPerTurn({ magicLevel: 0, spirit: 0 }, ORIGINAL_GAME_NUMBERS)).toBe(
       MANA_CONSTANTS.REST_HEAL_PER_TURN
     );
   });
 
   it('scales with magic level', () => {
-    expect(calculateManaRestHealPerTurn(20)).toBeCloseTo(
+    expect(calculateManaRestHealPerTurn({ magicLevel: 20, spirit: 0 }, ORIGINAL_GAME_NUMBERS)).toBeCloseTo(
       MANA_CONSTANTS.REST_HEAL_PER_TURN +
         20 * MANA_CONSTANTS.REST_HEAL_PER_MAGIC_LEVEL
+    );
+  });
+
+  it('adds what Spirit gives back', () => {
+    expect(calculateManaRestHealPerTurn({ magicLevel: 20, spirit: 10 }, WITH_SPIRIT)).toBeCloseTo(
+      MANA_CONSTANTS.REST_HEAL_PER_TURN +
+        20 * MANA_CONSTANTS.REST_HEAL_PER_MAGIC_LEVEL +
+        3
     );
   });
 });
@@ -150,7 +165,7 @@ describe('calculateManaRestHealing', () => {
   });
 
   it('heals faster with higher heal-per-turn rate', () => {
-    const scaledHealPerTurn = calculateManaRestHealPerTurn(50);
+    const scaledHealPerTurn = calculateManaRestHealPerTurn({ magicLevel: 50, spirit: 0 }, ORIGINAL_GAME_NUMBERS);
     const resultLow = calculateManaRestHealing(0, 50, 5, healPerTurn);
     const resultHigh = calculateManaRestHealing(0, 50, 5, scaledHealPerTurn);
     expect(resultHigh.healedAmount).toBeGreaterThan(resultLow.healedAmount);
