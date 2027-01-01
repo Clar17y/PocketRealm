@@ -73,6 +73,9 @@ so two who get there together meet the same one. To see the next floor is enough
 3. Each monster is picked from the family with equal chances, and rolls a prefix like any other.
 4. One bonus of each kind, with equal chances.
 
+The same dice roll the same floor on every server: first the family, then the number of ordinary monsters, each monster, the prefix
+of each, and the three bonuses. Families and their members are read in the order of their ids.
+
 ## The monsters
 
 Each monster of the floor goes through four steps:
@@ -145,6 +148,9 @@ For each find:
 2. The chest of that family in that zone, in the quality for the floor (`getDungeonLootRarity`), or the one without a zone if it has
    no entry there. Only items of the player's own realm count (`item_templates.season_id`).
 3. One entry by its chance, in the quantity of that entry, at least one. Without an entry there is nothing.
+
+Here too the order of the dice is fixed: first the one for the fraction, then one find after the other. The pairs are read in the order
+of the ids of their zones and families.
 
 The entries count as they stand in `chest_drop_tables`. Most families have nothing but a potion in a common chest, so the first two
 floors give little.

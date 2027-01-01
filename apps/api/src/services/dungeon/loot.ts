@@ -28,17 +28,21 @@ export async function rollDungeonFinds({ floor, level, roles, bonuses, byHand, s
   seasonId: string | null;
 }): Promise<DungeonLoot> {
   const count = rollDungeonLootCount(roles, bonuses, byHand);
+  // In a fixed order and one find after the other, so that the same dice find the same on every server
   const sources = await prisma.zoneMobFamily.findMany({
     where: { zone: { seasonId, difficulty: getDungeonLootDifficulty(level) } },
+    orderBy: [{ zoneId: 'asc' }, { mobFamilyId: 'asc' }],
     select: { zoneId: true, mobFamilyId: true },
   });
-  const finds = await Promise.all(Array.from({ length: count }, async () => {
+  const finds: DungeonLoot = [];
+  for (let i = 0; i < count; i++) {
     const source = pickWeighted(sources, () => 1);
-    return source && rollDrop(await getChestDropEntriesTx(
+    const find = source && rollDrop(await getChestDropEntriesTx(
       prisma, source.mobFamilyId, getDungeonLootRarity(floor), source.zoneId, seasonId,
     ));
-  }));
-  return addDungeonLoot([], finds.filter((find) => find !== null));
+    if (find) finds.push(find);
+  }
+  return addDungeonLoot([], finds);
 }
 
 export async function describeDungeonLoot(loot: DungeonLoot): Promise<DungeonLootItem[]> {

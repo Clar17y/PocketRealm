@@ -17,10 +17,16 @@ export async function getDungeonFloor(week: string, floor: number): Promise<Dung
   const known = await findFloor(week, floor);
   if (known) return known;
 
+  // In a fixed order, so that the same dice roll the same floor on every server
   const families = await prisma.mobFamily.findMany({
+    orderBy: { id: 'asc' },
     select: {
       id: true,
-      members: { where: { mobTemplate: { seasonId: null } }, select: { mobTemplateId: true, role: true } },
+      members: {
+        where: { mobTemplate: { seasonId: null } },
+        orderBy: { mobTemplateId: 'asc' },
+        select: { mobTemplateId: true, role: true },
+      },
     },
   });
   const plan = rollDungeonFloor(floor, families);
