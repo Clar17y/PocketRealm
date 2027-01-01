@@ -19,10 +19,15 @@ interface Scene {
 }
 
 const MIGRATIONS = resolve(process.cwd(), 'prisma', 'migrations');
-const scenes: Scene[] = readdirSync(MIGRATIONS)
-  .map((name) => resolve(MIGRATIONS, name, 'migration.sql'))
-  .filter(existsSync)
-  .flatMap((file) => JSON.parse(/\$scenes\$(.*)\$scenes\$/s.exec(readFileSync(file, 'utf8'))?.[1] ?? '[]'));
+/** By their keys, so that the last version counts if a later migration changes a scene. */
+const scenes = [...new Map(
+  readdirSync(MIGRATIONS)
+    .sort()
+    .map((name) => resolve(MIGRATIONS, name, 'migration.sql'))
+    .filter(existsSync)
+    .flatMap((file): Scene[] => JSON.parse(/\$scenes\$(.*)\$scenes\$/s.exec(readFileSync(file, 'utf8'))?.[1] ?? '[]'))
+    .map((scene) => [scene.key, scene]),
+).values()];
 
 const families = getAllMobFamilies();
 const mobs = new Map(getAllMobTemplates().map((mob) => [mob.id, mob]));
@@ -79,8 +84,4 @@ describe.each(scenes.map((scene) => [scene.key, scene] as const))('the road scen
       expect(earlier?.options.map(({ key }) => key)).toContain(scene.after_option);
     }
   });
-});
-
-it('has a scene with a key only once', () => {
-  expect(new Set(scenes.map(({ key }) => key)).size).toBe(scenes.length);
 });

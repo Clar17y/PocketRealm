@@ -91,6 +91,7 @@ Use Grep/Glob/Read for: exact text matching, file patterns, reading current work
 - **Database Schema (50 models):** `docs/reference/database-schema.md`
 - **Design Decisions:** `docs/reference/design-decisions.md`
 - **Feature Routing Table:** `docs/reference/feature-routing.md`
+- **Road Scenes (how to write one):** `docs/reference/road-scenes.md`
 - **Testing Distribution:** `docs/reference/testing.md`
 - **Deployment:** `docs/reference/deployment.md`
 - **Business Rules:** `docs/business-rules.md`
