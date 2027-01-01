@@ -22,6 +22,7 @@ import {
   getSpawnRateModifiers,
   getAllActiveEvents,
   spawnWorldEvent,
+  startPersonalEventTx,
   expireStaleEvents,
   getActiveEventSummaries,
   getEventById,
@@ -55,7 +56,7 @@ describe('worldEventService', () => {
     it('returns transformed event data for a zone', async () => {
       mockPrisma.worldEvent.findMany.mockResolvedValue([makeEventRow()]);
 
-      const result = await getActiveEventsForZone('zone-1');
+      const result = await getActiveEventsForZone('zone-1', 'player-1');
       expect(result).toHaveLength(1);
       expect(result[0]).toEqual(expect.objectContaining({
         id: 'evt-1',
@@ -72,8 +73,88 @@ describe('worldEventService', () => {
 
     it('returns empty array when no events exist', async () => {
       mockPrisma.worldEvent.findMany.mockResolvedValue([]);
-      const result = await getActiveEventsForZone('zone-1');
+      const result = await getActiveEventsForZone('zone-1', 'player-1');
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('the effects that only one player has', () => {
+    const makeEffectRow = (overrides: Record<string, unknown> = {}) => ({
+      playerId: 'player-1',
+      zoneId: 'zone-1',
+      source: 'injured_bandit',
+      title: 'A Bandit\'s Word',
+      description: 'He nods.',
+      effectType: 'spawn_rate_down',
+      effectValue: 0.5,
+      targetFamily: 'bandits',
+      targetResource: null,
+      startedAt: new Date('2026-02-04T12:00:00Z'),
+      expiresAt: new Date('2026-02-05T12:00:00Z'),
+      zone: { name: 'Dark Forest' },
+      ...overrides,
+    });
+    const event = {
+      id: 'zone-1:injured_bandit',
+      type: 'mob',
+      scope: 'zone',
+      zoneId: 'zone-1',
+      zoneName: 'Dark Forest',
+      title: 'A Bandit\'s Word',
+      description: 'He nods.',
+      effectType: 'spawn_rate_down',
+      effectValue: 0.5,
+      targetMobId: null,
+      targetFamily: 'bandits',
+      targetResource: null,
+      startedAt: '2026-02-04T12:00:00.000Z',
+      expiresAt: '2026-02-05T12:00:00.000Z',
+      status: 'active',
+      createdBy: 'player_discovery',
+      personal: true,
+    };
+
+    it('come after the events of the zone, as long as they last', async () => {
+      mockPrisma.worldEvent.findMany.mockResolvedValue([makeEventRow()]);
+      mockPrisma.playerZoneEffect.findMany.mockResolvedValueOnce([makeEffectRow()]);
+
+      expect(await getActiveEventsForZone('zone-1', 'player-1')).toEqual([expect.objectContaining({ id: 'evt-1' }), event]);
+      expect(mockPrisma.playerZoneEffect.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { playerId: 'player-1', zoneId: 'zone-1', expiresAt: { gt: expect.any(Date) } },
+      }));
+
+      mockPrisma.playerZoneEffect.findMany.mockResolvedValueOnce([makeEffectRow({ effectType: 'yield_up' })]);
+      expect(await getAllActiveEvents('player-1')).toMatchObject([{ id: 'evt-1' }, { type: 'resource', personal: true }]);
+      expect(mockPrisma.playerZoneEffect.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: { playerId: 'player-1', expiresAt: { gt: expect.any(Date) } },
+      }));
+    });
+
+    it('multiply with the events of everybody', async () => {
+      mockPrisma.worldEvent.findMany
+        .mockResolvedValueOnce([makeEventRow({ effectType: 'spawn_rate_up', effectValue: 0.5, targetFamily: 'bandits' })])
+        .mockResolvedValueOnce([]);
+      mockPrisma.playerZoneEffect.findMany.mockResolvedValueOnce([makeEffectRow()]);
+
+      const { byFamily, global } = await getSpawnRateModifiers('zone-1', 'player-1');
+      expect(byFamily.get('bandits')).toBeCloseTo(0.75);
+      expect(global).toBe(1);
+    });
+
+    it('take the place of an earlier one from the same scene, and of what is over', async () => {
+      vi.useFakeTimers({ now: new Date('2026-02-04T12:00:00Z') });
+      const { playerId, zoneId, source, startedAt, expiresAt, zone: _, ...effect } = makeEffectRow();
+      mockPrisma.playerZoneEffect.upsert.mockResolvedValue(makeEffectRow());
+
+      expect(await startPersonalEventTx(mockPrisma as never, { playerId, zoneId, source, ...effect }, 24)).toEqual(event);
+
+      expect(mockPrisma.playerZoneEffect.deleteMany).toHaveBeenCalledWith({ where: { playerId, expiresAt: { lte: startedAt } } });
+      expect(mockPrisma.playerZoneEffect.upsert).toHaveBeenCalledWith(expect.objectContaining({
+        where: { playerId_zoneId_source: { playerId, zoneId, source } },
+        create: { playerId, zoneId, source, ...effect, startedAt, expiresAt },
+        update: { ...effect, startedAt, expiresAt },
+      }));
+      vi.useRealTimers();
     });
   });
 
@@ -94,7 +175,7 @@ describe('worldEventService', () => {
     it('returns neutral modifiers when no events exist', async () => {
       mockPrisma.worldEvent.findMany.mockResolvedValue([]);
 
-      const mods = await getActiveZoneModifiers('zone-1');
+      const mods = await getActiveZoneModifiers('zone-1', 'player-1');
       expect(mods.mobDamageMultiplier).toBe(1);
       expect(mods.mobHpMultiplier).toBe(1);
       expect(mods.resourceYieldMultiplier).toBe(1);
@@ -105,7 +186,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([makeEventRow({ effectType: 'damage_up', effectValue: 0.5 })])
         .mockResolvedValueOnce([]); // world-wide events
 
-      const mods = await getActiveZoneModifiers('zone-1');
+      const mods = await getActiveZoneModifiers('zone-1', 'player-1');
       expect(mods.mobDamageMultiplier).toBe(1.5);
     });
 
@@ -114,7 +195,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([makeEventRow({ effectType: 'damage_down', effectValue: 0.99 })])
         .mockResolvedValueOnce([]);
 
-      const mods = await getActiveZoneModifiers('zone-1');
+      const mods = await getActiveZoneModifiers('zone-1', 'player-1');
       // max(0.1, 1 - 0.99) = 0.1
       expect(mods.mobDamageMultiplier).toBeCloseTo(0.1, 2);
     });
@@ -124,7 +205,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([makeEventRow({ effectType: 'hp_up', effectValue: 1 })])
         .mockResolvedValueOnce([]);
 
-      const mods = await getActiveZoneModifiers('zone-1');
+      const mods = await getActiveZoneModifiers('zone-1', 'player-1');
       expect(mods.mobHpMultiplier).toBe(2);
     });
 
@@ -133,7 +214,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([makeEventRow({ zoneId: null, effectType: 'yield_up', effectValue: 0.3 })]);
 
-      const mods = await getActiveZoneModifiers('zone-1');
+      const mods = await getActiveZoneModifiers('zone-1', 'player-1');
       expect(mods.resourceYieldMultiplier).toBeCloseTo(1.3, 2);
     });
 
@@ -142,7 +223,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([makeEventRow({ effectType: 'damage_up', effectValue: 0.5 })])
         .mockResolvedValueOnce([makeEventRow({ zoneId: null, effectType: 'damage_up', effectValue: 0.5 })]);
 
-      const mods = await getActiveZoneModifiers('zone-1');
+      const mods = await getActiveZoneModifiers('zone-1', 'player-1');
       expect(mods.mobDamageMultiplier).toBeCloseTo(2.25, 2); // 1.5 * 1.5
     });
 
@@ -154,7 +235,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([]);
 
       // Wrong family - should not apply
-      const mods1 = await getActiveZoneModifiers('zone-1', { mobFamilyId: 'goblins' });
+      const mods1 = await getActiveZoneModifiers('zone-1', 'player-1', { mobFamilyId: 'goblins' });
       expect(mods1.mobDamageMultiplier).toBe(1);
 
       mockPrisma.worldEvent.findMany
@@ -164,7 +245,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([]);
 
       // Matching family - should apply
-      const mods2 = await getActiveZoneModifiers('zone-1', { mobFamilyId: 'wolves' });
+      const mods2 = await getActiveZoneModifiers('zone-1', 'player-1', { mobFamilyId: 'wolves' });
       expect(mods2.mobDamageMultiplier).toBe(1.5);
     });
   });
@@ -378,7 +459,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([makeEventRow({ effectType: 'damage_up', effectValue: 0.5 })])
         .mockResolvedValueOnce([makeEventRow({ id: 'evt-2', zoneId: null, effectType: 'yield_up', effectValue: 0.3 })]);
 
-      const result = await getActiveEventSummaries('zone-1');
+      const result = await getActiveEventSummaries('zone-1', 'player-1');
       expect(result).toHaveLength(2);
       expect(result[0]).toEqual({ title: 'Test Event', effectType: 'damage_up', effectValue: 0.5 });
     });
@@ -408,7 +489,7 @@ describe('worldEventService', () => {
         makeEventRow({ id: 'evt-2', zoneId: null, zone: null }),
       ]);
 
-      const result = await getAllActiveEvents();
+      const result = await getAllActiveEvents('player-1');
       expect(result).toHaveLength(2);
     });
   });
@@ -421,7 +502,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const badges = await getEventModifiersForEntity('zone-1', { mobFamilyId: 'wolves' });
+      const badges = await getEventModifiersForEntity('zone-1', 'player-1', { mobFamilyId: 'wolves' });
       expect(badges).toHaveLength(1);
       expect(badges[0]).toEqual({
         title: 'Test Event',
@@ -438,7 +519,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const badges = await getEventModifiersForEntity('zone-1', { resourceType: 'iron_ore' });
+      const badges = await getEventModifiersForEntity('zone-1', 'player-1', { resourceType: 'iron_ore' });
       expect(badges).toHaveLength(1);
       expect(badges[0]).toEqual({
         title: 'Test Event',
@@ -455,7 +536,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const badges = await getEventModifiersForEntity('zone-1', { mobFamilyId: 'wolves' });
+      const badges = await getEventModifiersForEntity('zone-1', 'player-1', { mobFamilyId: 'wolves' });
       expect(badges).toHaveLength(1);
       expect(badges[0].effectType).toBe('hp_up');
     });
@@ -467,7 +548,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const badges = await getEventModifiersForEntity('zone-1', { mobFamilyId: 'wolves' });
+      const badges = await getEventModifiersForEntity('zone-1', 'player-1', { mobFamilyId: 'wolves' });
       expect(badges).toHaveLength(0);
     });
 
@@ -478,7 +559,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const badges = await getEventModifiersForEntity('zone-1', { resourceType: 'iron_ore' });
+      const badges = await getEventModifiersForEntity('zone-1', 'player-1', { resourceType: 'iron_ore' });
       expect(badges).toHaveLength(0);
     });
 
@@ -491,7 +572,7 @@ describe('worldEventService', () => {
           makeEventRow({ id: 'evt-world', zoneId: null, type: 'mob', effectType: 'hp_up', effectValue: 0.3 }),
         ]);
 
-      const badges = await getEventModifiersForEntity('zone-1', { mobFamilyId: 'wolves' });
+      const badges = await getEventModifiersForEntity('zone-1', 'player-1', { mobFamilyId: 'wolves' });
       expect(badges).toHaveLength(2);
       expect(badges[0].isGlobal).toBe(false);
       expect(badges[1].isGlobal).toBe(true);
@@ -504,7 +585,7 @@ describe('worldEventService', () => {
         .mockResolvedValueOnce([]) // zone events
         .mockResolvedValueOnce([]); // world-wide events
 
-      const result = await getSpawnRateModifiers('zone-1');
+      const result = await getSpawnRateModifiers('zone-1', 'player-1');
       expect(result.global).toBe(1);
       expect(result.byFamily.size).toBe(0);
     });
@@ -516,7 +597,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const result = await getSpawnRateModifiers('zone-1');
+      const result = await getSpawnRateModifiers('zone-1', 'player-1');
       expect(result.byFamily.get('wolves')).toBeCloseTo(1.75);
       expect(result.global).toBe(1);
     });
@@ -528,7 +609,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const result = await getSpawnRateModifiers('zone-1');
+      const result = await getSpawnRateModifiers('zone-1', 'player-1');
       expect(result.global).toBeCloseTo(1.5);
       expect(result.byFamily.size).toBe(0);
     });
@@ -540,7 +621,7 @@ describe('worldEventService', () => {
         ])
         .mockResolvedValueOnce([]);
 
-      const result = await getSpawnRateModifiers('zone-1');
+      const result = await getSpawnRateModifiers('zone-1', 'player-1');
       expect(result.global).toBeCloseTo(0.5);
     });
 
@@ -554,7 +635,7 @@ describe('worldEventService', () => {
           makeEventRow({ id: 'evt-3', zoneId: null, effectType: 'spawn_rate_up', effectValue: 0.5, targetFamily: null }),
         ]);
 
-      const result = await getSpawnRateModifiers('zone-1');
+      const result = await getSpawnRateModifiers('zone-1', 'player-1');
       // wolves: 1.5 * 1.25 = 1.875
       expect(result.byFamily.get('wolves')).toBeCloseTo(1.875);
       // global: 1.5

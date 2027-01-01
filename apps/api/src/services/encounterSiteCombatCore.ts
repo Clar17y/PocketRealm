@@ -501,6 +501,7 @@ export async function handleDecayedSiteClearance(
  * modifiers, and convert them to ExpeditionMobState[] via buildEncounterRaidMob.
  */
 export async function loadRoomMobsAsRaidState(
+  playerId: string,
   roomMobs: EncounterMobSlot[],
   zoneId: string,
   mobFamilyId: string,

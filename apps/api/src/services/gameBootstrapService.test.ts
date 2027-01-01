@@ -265,7 +265,7 @@ describe('getGameBootstrap', () => {
       where: { id: STARTER_ZONE_ID },
       select: { name: true, maxCraftingLevel: true },
     });
-    expect(serviceMocks.getActiveEventsForZone).toHaveBeenCalledWith(STARTER_ZONE_ID);
+    expect(serviceMocks.getActiveEventsForZone).toHaveBeenCalledWith(STARTER_ZONE_ID, PLAYER_ID);
     expect(result.zoneEvents.events).toEqual([{ id: 'event-1', name: 'Festival' }]);
     expect(result.templates.templates).toEqual([
       {

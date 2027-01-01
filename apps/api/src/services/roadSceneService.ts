@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { prisma } from '@pocketrealm/database';
 import { cumulativeProbability, findPossibleRoadScenes } from '@pocketrealm/game-engine';
-import type { GameNumbers, RoadSceneData, RoadScenePlace, RoadSceneResult } from '@pocketrealm/shared';
+import {
+  TUTORIAL_STEP_DONE,
+  TUTORIAL_STEP_WELCOME,
+  type GameNumbers,
+  type RoadSceneData,
+  type RoadScenePlace,
+  type RoadSceneResult,
+} from '@pocketrealm/shared';
 import { logger } from '../logger';
 import { AppError } from '../middleware/errorHandler';
 import { pickWeighted } from '../utils/pickWeighted';
@@ -82,6 +89,9 @@ export async function meetRoadScene(
 ): Promise<RoadSceneData | null> {
   const chance = cumulativeProbability(gameNumbers[CHANCE_PER_TURN[place]], turns);
   if (chance === 0 || Math.random() >= chance) return null;
+
+  const { tutorialStep } = await prisma.player.findUniqueOrThrow({ where: { id: playerId }, select: { tutorialStep: true } });
+  if (tutorialStep >= TUTORIAL_STEP_WELCOME && tutorialStep < TUTORIAL_STEP_DONE) return null;
 
   const waiting = await getWaitingRoadScene(playerId);
   if (waiting) return waiting;

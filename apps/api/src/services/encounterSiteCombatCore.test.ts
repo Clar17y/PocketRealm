@@ -302,6 +302,7 @@ describe('countEncounterSiteHits', () => {
 describe('loadRoomMobsAsRaidState', () => {
   it('applies role modifiers per slot when the same template is trash and elite', async () => {
     const result = await loadRoomMobsAsRaidState(
+      'player-1',
       [
         makeEncounterSlot(0, 'trash'),
         makeEncounterSlot(1, 'elite'),
@@ -336,6 +337,7 @@ describe('loadRoomMobsAsRaidState', () => {
 
   it('stacks prefixes before role modifiers and keeps XP per encounter mob', async () => {
     const result = await loadRoomMobsAsRaidState(
+      'player-1',
       [
         makeEncounterSlot(0, 'elite'),
         makeEncounterSlot(1, 'elite', 'gigantic'),
