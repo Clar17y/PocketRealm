@@ -57,6 +57,9 @@ services:
       - &tickets
         key: DISCORD_SUPPORT_TRIAGE_WEBHOOK_URL
         fromService: { type: web, name: PocketRealm, envVarKey: DISCORD_SUPPORT_TRIAGE_WEBHOOK_URL }
+      - &payments # Without the webhook's secret, because Stripe reports the payments of all websites to the API.
+        key: STRIPE_SECRET_KEY
+        fromService: { type: web, name: PocketRealm, envVarKey: STRIPE_SECRET_KEY }
 
   - type: web
     name: pocketrealm-blood
@@ -89,3 +92,4 @@ services:
       - *push-private
       - *push-contact
       - *tickets
+      - *payments
