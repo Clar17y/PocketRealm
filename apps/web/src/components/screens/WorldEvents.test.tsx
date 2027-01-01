@@ -74,6 +74,22 @@ describe('WorldEvents', () => {
     expect(onNavigate).toHaveBeenCalledWith('vex');
   });
 
+  it('marks an event that only this player has', async () => {
+    const event = {
+      id: 'event-1', type: 'mob', scope: 'zone' as const, zoneId: 'woods', zoneName: 'Woods', title: 'Bad Blood',
+      description: 'They remember you.', effectType: 'damage_up', effectValue: 0.25, targetFamily: null, targetResource: null,
+      startedAt: '2027-01-01T00:00:00.000Z', expiresAt: null, status: 'active' as const,
+    };
+    vi.mocked(getActiveEvents).mockResolvedValue({
+      data: { events: [event, { ...event, id: 'event-2', title: 'Songs of You', personal: true }] },
+    });
+
+    renderWorldEvents();
+
+    expect((await screen.findByText('Songs of You')).parentElement?.textContent).toBe('Songs of YouONLY YOUMOB');
+    expect(screen.getByText('Bad Blood').parentElement?.textContent).toBe('Bad BloodMOB');
+  });
+
   it('keeps Vex camp visible when a boss encounter is active', async () => {
     vi.mocked(getActiveBossEncounters).mockResolvedValue({
       data: {

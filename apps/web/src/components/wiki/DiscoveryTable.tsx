@@ -19,12 +19,14 @@ function pct(value: number): string {
 /** Chance of at least one discovery of each kind, with the per-turn chances that the server uses now. */
 export function DiscoveryTable() {
   const numbers = useGameNumbers();
+  const sceneRate = numbers['EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN'];
   const rates = [
     { label: 'Ambush', rate: numbers['EXPLORATION_CONSTANTS.AMBUSH_CHANCE_PER_TURN'] },
     { label: 'Encounter Site', rate: numbers['EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN'] },
     { label: 'Resource Node', rate: numbers['EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE'] },
     { label: 'Hidden Cache', rate: numbers['EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE'] },
     { label: 'World Event', rate: WORLD_EVENT_CONSTANTS.EVENT_DISCOVERY_CHANCE_PER_TURN },
+    ...(sceneRate > 0 ? [{ label: 'Road Scene', rate: sceneRate }] : []),
   ];
 
   return (

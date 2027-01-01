@@ -59,13 +59,61 @@ function toWorldEventData(row: {
 
 const ZONE_INCLUDE = { zone: { select: { name: true } } } as const;
 
-export async function getActiveEventsForZone(zoneId: string): Promise<WorldEventData[]> {
-  const rows = await prisma.worldEvent.findMany({
-    where: { zoneId, status: 'active' },
+type PersonalEffectRow = Prisma.PlayerZoneEffectGetPayload<{ include: typeof ZONE_INCLUDE }>;
+
+function toPersonalEvent(row: PersonalEffectRow): WorldEventData {
+  return {
+    ...toWorldEventData({
+      ...row,
+      id: `${row.zoneId}:${row.source}`,
+      type: row.effectType.startsWith('yield') ? 'resource' : 'mob',
+      targetMobId: null,
+      status: 'active',
+      createdBy: 'player_discovery',
+    }),
+    personal: true,
+  };
+}
+
+/** What this player's choices in road scenes have changed for some hours, in one zone or in all. */
+async function getPersonalEvents(playerId: string, zoneId?: string): Promise<WorldEventData[]> {
+  const rows = await prisma.playerZoneEffect.findMany({
+    where: { playerId, ...(zoneId ? { zoneId } : {}), expiresAt: { gt: new Date() } },
     include: ZONE_INCLUDE,
     orderBy: { startedAt: 'desc' },
   });
-  return rows.map(toWorldEventData);
+  return rows.map(toPersonalEvent);
+}
+
+/** Starts an effect that only this player notices. It takes the place of an earlier one from the same source. */
+export async function startPersonalEventTx(
+  tx: Prisma.TransactionClient,
+  { playerId, zoneId, source, ...effect }: Omit<Prisma.PlayerZoneEffectUncheckedCreateInput, 'startedAt' | 'expiresAt'>,
+  hours: number,
+): Promise<WorldEventData> {
+  const now = new Date();
+  await tx.playerZoneEffect.deleteMany({ where: { playerId, expiresAt: { lte: now } } });
+  const data = { ...effect, startedAt: now, expiresAt: new Date(now.getTime() + hours * 60 * 60 * 1000) };
+  const row = await tx.playerZoneEffect.upsert({
+    where: { playerId_zoneId_source: { playerId, zoneId, source } },
+    create: { playerId, zoneId, source, ...data },
+    update: data,
+    include: ZONE_INCLUDE,
+  });
+  return toPersonalEvent(row);
+}
+
+/** The active events of the zone as this player notices them, with the effects that only this player has. */
+export async function getActiveEventsForZone(zoneId: string, playerId: string): Promise<WorldEventData[]> {
+  const [rows, personal] = await Promise.all([
+    prisma.worldEvent.findMany({
+      where: { zoneId, status: 'active' },
+      include: ZONE_INCLUDE,
+      orderBy: { startedAt: 'desc' },
+    }),
+    getPersonalEvents(playerId, zoneId),
+  ]);
+  return [...rows.map(toWorldEventData), ...personal];
 }
 
 /** Get all active world-wide events (zoneId is null). */
@@ -144,10 +192,11 @@ export function computeZoneModifiers(
  */
 export async function getActiveZoneModifiers(
   zoneId: string,
+  playerId: string,
   context?: { mobFamilyId?: string; resourceType?: string },
 ): Promise<ActiveZoneModifiers> {
   const [zoneEvents, worldEvents] = await Promise.all([
-    getActiveEventsForZone(zoneId),
+    getActiveEventsForZone(zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   return computeZoneModifiers(zoneEvents, worldEvents, context);
@@ -196,10 +245,11 @@ export function filterEventModifiers(
 /** Return badge data for events affecting a specific entity (mob family or resource type) in a zone. */
 export async function getEventModifiersForEntity(
   zoneId: string,
+  playerId: string,
   context: { mobFamilyId?: string; resourceType?: string },
 ): Promise<EventModifierBadge[]> {
   const [zoneEvents, worldEvents] = await Promise.all([
-    getActiveEventsForZone(zoneId),
+    getActiveEventsForZone(zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   return filterEventModifiers(zoneEvents, worldEvents, context);
@@ -231,21 +281,25 @@ export function computeSpawnRateModifiers(
   return { byFamily, global };
 }
 
-export async function getSpawnRateModifiers(zoneId: string): Promise<SpawnRateModifiers> {
+export async function getSpawnRateModifiers(zoneId: string, playerId: string): Promise<SpawnRateModifiers> {
   const [zoneEvents, worldEvents] = await Promise.all([
-    getActiveEventsForZone(zoneId),
+    getActiveEventsForZone(zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   return computeSpawnRateModifiers(zoneEvents, worldEvents);
 }
 
-export async function getAllActiveEvents(): Promise<WorldEventData[]> {
-  const rows = await prisma.worldEvent.findMany({
-    where: { status: 'active' },
-    include: ZONE_INCLUDE,
-    orderBy: { startedAt: 'desc' },
-  });
-  return rows.map(toWorldEventData);
+/** Every active event, and the effects that only this player has. */
+export async function getAllActiveEvents(playerId: string): Promise<WorldEventData[]> {
+  const [rows, personal] = await Promise.all([
+    prisma.worldEvent.findMany({
+      where: { status: 'active' },
+      include: ZONE_INCLUDE,
+      orderBy: { startedAt: 'desc' },
+    }),
+    getPersonalEvents(playerId),
+  ]);
+  return [...rows.map(toWorldEventData), ...personal];
 }
 
 export async function spawnWorldEvent(params: {
@@ -401,9 +455,9 @@ export function computeEventSummaries(
 }
 
 /** Compact summary of active events affecting a zone, for embedding in combat/gathering responses. */
-export async function getActiveEventSummaries(zoneId: string): Promise<Array<{ title: string; effectType: string; effectValue: number }>> {
+export async function getActiveEventSummaries(zoneId: string, playerId: string): Promise<Array<{ title: string; effectType: string; effectValue: number }>> {
   const [zoneEvents, worldEvents] = await Promise.all([
-    getActiveEventsForZone(zoneId),
+    getActiveEventsForZone(zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   return computeEventSummaries(zoneEvents, worldEvents);

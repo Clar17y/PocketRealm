@@ -38,6 +38,7 @@ vi.mock('@/lib/api', () => ({
   craft: vi.fn(),
   getCraftingRecipes: vi.fn(),
   getGameBootstrap: vi.fn(),
+  getGameNumbers: async () => ({}),
   getEquipment: vi.fn(),
   getHpState: vi.fn(),
   getInventory: vi.fn(),

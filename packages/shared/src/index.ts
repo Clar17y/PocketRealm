@@ -16,6 +16,7 @@ export * from './types/casino.types';
 export * from './types/quest.types';
 export * from './types/expedition.types';
 export * from './types/companionRaid.types';
+export * from './types/roadScene.types';
 export type { ShopItemData, PlayerBuffData, ShopPurchaseResult } from './types/shop.types';
 export type {
   VexExchangeCategory,

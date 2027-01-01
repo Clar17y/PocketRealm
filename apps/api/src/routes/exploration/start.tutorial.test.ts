@@ -212,6 +212,7 @@ vi.mock('../../services/buffService', () => ({
   buildCombatBuffBadges: vi.fn().mockReturnValue([]),
 }));
 vi.mock('../../services/gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
+vi.mock('../../services/roadSceneService', () => ({ meetRoadScene: vi.fn() }));
 
 vi.mock('@pocketrealm/game-engine', () => ({
   applyMobEventModifiers: vi.fn((mob: any) => mob),

@@ -40,6 +40,7 @@ function planFor(playerId: string, hasFights: boolean): MemoryPlan {
         persistedMob: ofPlayer,
         playerBestiary: ofPlayer,
         playerBestiaryPrefix: ofPlayer,
+        playerZoneEffect: ofPlayer,
         worldEvent: { status: 'active' },
       }),
     },

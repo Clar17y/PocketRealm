@@ -200,6 +200,9 @@ export const EXPLORATION_CONSTANTS = {
   RESOURCE_NODE_CHANCE: 0.0005,
   HIDDEN_CACHE_CHANCE: 0.0002,
   TRAVEL_AMBUSH_CHANCE_PER_TURN: 0.04,
+  /** Chance on each turn that the exploration ends with a road scene, in which the player has to decide something */
+  SCENE_CHANCE_PER_TURN: 0,
+  TRAVEL_SCENE_CHANCE_PER_TURN: 0,
   ENCOUNTER_SITE_DECAY_RATE_PER_HOUR: 0.25,
   RESOURCE_NODE_DECAY_RATE_PER_HOUR: 0.65,
   ENCOUNTER_SIZE_SMALL: { min: 2, max: 3 },

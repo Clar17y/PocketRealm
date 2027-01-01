@@ -147,6 +147,12 @@ GET    /events/zone/:zoneId
 GET    /events/:id
 ```
 
+### Road Scenes (`/road-scenes`)
+```
+GET    /road-scenes/current
+POST   /road-scenes/choose
+```
+
 ### Achievements (`/achievements`)
 ```
 GET    /achievements

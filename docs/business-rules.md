@@ -55,6 +55,7 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 | Training | `TRAINING_CONSTANTS.TURN_COST` |
 | Stamina/Mana Rest | Variable by amount restored |
 | Zone Travel | `ZONE_CONSTANTS.TRAVEL_COST` * terrain multiplier |
+| Road scene | Price of the chosen option, often none |
 | Expedition Signup | `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` per player\* |
 | Expedition KO Recovery | 500 turns (between rooms) |
 | Raid with companions | `EXPEDITION_CONSTANTS.SIGNUP_TURN_COST` per raid\* |
@@ -223,6 +224,14 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 - Effect types: `damage_up/down`, `hp_up/down`, `spawn_rate_up/down`, `drop_rate_up/down`, `yield_up/down`
 - Multiple events in same zone **stack multiplicatively**
 - Only `status = 'active'` events apply
+- A choice in a road scene can add an effect that only this player has (`player_zone_effects`, `personal: true` in answers). It multiplies with the events of the zone
+
+## Road Scenes
+
+- An exploration or a journey can end with a scene that asks for a decision, see [Road Scenes](reference/road-scenes.md)
+- One scene waits at a time, until the player has chosen. It blocks nothing else
+- The price counts whatever happens. Choosing needs `assertCanAct()` and no active expedition
+- No scene during the tutorial or after a knockout. Health lost in a scene never knocks out
 
 ## Item Special Properties
 

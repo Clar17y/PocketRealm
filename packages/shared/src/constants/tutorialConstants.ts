@@ -1,7 +1,8 @@
 // Tutorial step constants — shared between web and API.
 // Step numbers define the tutorial progression order.
-// All servers know two of them: claiming the starter weapon leads to COMBAT, and at EXPLORE the exploration is a
-// guided one. Those two numbers can't change without the other servers. The rest only matters to the website.
+// All servers know three of them: claiming the starter weapon leads to COMBAT, at EXPLORE the exploration is a guided
+// one, and nobody meets a road scene before DONE. Those numbers can't change without the other servers. The rest only
+// matters to the website.
 
 export const TUTORIAL_STEP_WELCOME = 0;
 export const TUTORIAL_STEP_STARTER_WEAPON = 1;

@@ -25,6 +25,7 @@ import { LootPicker } from '@/components/common/LootPicker';
 import { LootReveal } from '@/components/common/LootReveal';
 import { HeroGearProvider } from '@/components/combat/HeroFigure';
 import { OnboardingUiProvider } from '@/components/common/OnboardingUiContext';
+import { ReminderBanner } from '@/components/common/ReminderBanner';
 import { XpRateTutorial } from '@/components/common/XpRateTutorial';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { BottomNav } from '@/components/BottomNav';
@@ -33,6 +34,7 @@ import { AchievementToast } from '@/components/AchievementToast';
 import { QuestToast } from '@/components/QuestToast';
 import { ForgeResultToast } from '@/components/ForgeResultToast';
 import { RateLimitToast } from '@/components/RateLimitToast';
+import { RoadSceneWindow } from '@/components/RoadSceneWindow';
 import { useRateLimitToast } from './hooks/useRateLimitToast';
 import { ErrorToast } from '@/components/ErrorToast';
 import { useErrorToast } from './hooks/useErrorToast';
@@ -63,6 +65,8 @@ import { ReportBugModal } from '@/components/support/ReportBugModal';
 import { SKILL_META } from './pageConstants';
 import { GameScreenRenderer } from './GameScreenRenderer';
 import { PASSWORD_UPDATED_RELOGIN_MESSAGE, RELOGIN_MESSAGE_KEY } from '../login/reloginMessage';
+
+const ROAD_SCENE_REMINDER_SCREENS: Screen[] = ['home', 'zones', 'explore'];
 
 export default function GamePage() {
   const router = useRouter();
@@ -102,7 +106,7 @@ export default function GamePage() {
     }
   }, [isAuthenticated]);
 
-  const gc = useGameController({ isAuthenticated });
+  const gc = useGameController({ isAuthenticated, playerId: player?.id });
   const {
     activeScreen, setActiveScreen,
     handleNavigate,
@@ -128,6 +132,8 @@ export default function GamePage() {
     handleClaimLoot, handleDismissLoot, handleReopenLoot,
     confirmAbandonLoot, abandonLootAndTravel, cancelAbandonLoot,
     lootRevealItems, handleDismissLootReveal,
+    roadScene, roadSceneEnd, roadSceneError, isRoadSceneOpen,
+    openRoadScene, chooseInScene, closeRoadScene,
     inventoryCapacity, inventoryUsedSlots,
     loadAll,
   } = gc;
@@ -327,7 +333,7 @@ export default function GamePage() {
     (lootRevealItems?.length ?? 0) > 0 ||
     (pendingLootSession && !pendingLootSession.minimized),
   );
-  const canShowChangelog = showChangelog && !tutorialFlowActive && !blockingModalActive;
+  const canShowChangelog = showChangelog && !tutorialFlowActive && !blockingModalActive && !isRoadSceneOpen;
   const featureTutorialsEnabled = !tutorialFlowActive && !canShowChangelog && !blockingModalActive;
   const canShowStarterWeaponPopup = !blockingModalActive
     && (tutorialStep === TUTORIAL_STEP_WELCOME || tutorialStep === TUTORIAL_STEP_STARTER_WEAPON);
@@ -368,6 +374,17 @@ export default function GamePage() {
               availableSlots={Math.max(0, inventoryCapacity - inventoryUsedSlots)}
               onClaim={handleClaimLoot}
               onDismiss={handleDismissLoot}
+            />
+          )}
+          {roadScene && isRoadSceneOpen && !blockingModalActive && (
+            <RoadSceneWindow
+              scene={roadScene}
+              end={roadSceneEnd}
+              wallet={{ gold: gc.gold, turns, skills, guildTaxRate: gc.guildTaxRate }}
+              error={roadSceneError}
+              isBusy={busyAction !== null}
+              onChoose={chooseInScene}
+              onClose={closeRoadScene}
             />
           )}
           <AppShell
@@ -419,12 +436,15 @@ export default function GamePage() {
         )}
 
         {pendingLootSession?.minimized && (
-          <button
-            onClick={handleReopenLoot}
-            className="mb-3 w-full p-2 rounded-lg bg-[var(--rpg-gold)]/10 border border-[var(--rpg-gold)] text-[var(--rpg-gold)] text-sm text-center hover:bg-[var(--rpg-gold)]/20 transition-colors"
-          >
+          <ReminderBanner onClick={handleReopenLoot}>
             You have unclaimed loot! Tap to pick up items.
-          </button>
+          </ReminderBanner>
+        )}
+
+        {roadScene && !isRoadSceneOpen && ROAD_SCENE_REMINDER_SCREENS.includes(activeScreen) && (
+          <ReminderBanner onClick={openRoadScene}>
+            {roadScene.title} ({roadScene.zone.name}) waits for your decision. Tap to decide.
+          </ReminderBanner>
         )}
 
         {player && hasFought && <VerificationBanner emailVerified={player.emailVerified} />}
