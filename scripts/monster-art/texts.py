@@ -2,42 +2,44 @@
 
     python scripts/monster-art/texts.py OUT     writes OUT/<monster>-<sheet>.txt and OUT/runs.json
 
-Every monster gets three sheets of four figures (see SHEETS). Codex draws one sheet per run from the text and two
-reference pictures. runs.json names both pictures for each sheet: a style picture (MAN, WOLF or SPORE, see STYLES), a figure of an
-earlier picture ("raw2/venomous_spider:1" is its quarter top right), the picture of the game so far (OOZE), or the
-ordinary figure of sheet a ("rat_king-a:0").
+Codex draws one sheet of four figures per run, from the text and two reference pictures. Creatures get three sheets
+(SHEETS), and an affix looks the same on all with the same kind of body (KINDS). Human-like monsters get four
+(PEOPLE_SHEETS), and every affix is another idea for each of them (people.py).
+
+runs.json names both references for each sheet: a style picture (WOLF or SPORE, see STYLES), a figure of an earlier
+picture ("raw2/venomous_spider:1" is its quarter top right), the picture of the game so far (OOZE), or the ordinary
+figure of sheet a ("rat_king-a:0"). Never use a human as the style picture: Codex copied his scarf, shield and sword into
+nearly everybody.
 """
 import json
 import sys
 from pathlib import Path
+
+from people import COLOURS, GHOST, PEOPLE
 
 SHEETS = {
     'a': ['normal', 'attack', 'weak', 'frail'],
     'b': ['tough', 'gigantic', 'swift', 'ferocious'],
     'c': ['venomous', 'shaman', 'ancient', 'spectral'],
 }
+# "-2" is a second drawing to choose from
+PEOPLE_SHEETS = {
+    'a': ['normal', 'attack', 'normal-2', 'attack-2'],
+    'b': ['weak', 'frail', 'tough', 'gigantic'],
+    'c': ['swift', 'ferocious', 'venomous', 'shaman'],
+    'd': ['ancient', 'spectral', 'swift-2', 'tough-2'],
+}
 PLACES = ['Top left', 'Top right', 'Bottom left', 'Bottom right']
 
-GHOST = 'the whole figure only in pale ice blue and white with a dark blue outline, glowing white eyes'
 # Ancient queens and witches get a beard without this
 OLD_WOMAN = 'very old and mighty: the wrinkled face of an old woman with a smooth chin, very long loose white hair down to the hips, golden rings and bracelets, moss and small red mushrooms growing on the shoulders'
 
-# What an affix looks like, for each kind of body. The signs are the same everywhere: bandages, iron plates, blue for fast,
+# What an affix looks like, for each kind of body. The marks are the same everywhere: bandages, iron plates, blue for fast,
 # red for wild, violet and bright green for poison, a horned skull and cyan for magic, gold, moss and white hair for age.
+ATTACK = 'in the middle of its attack to the left, mouth open, body stretched forward'
 KINDS = {
-    'humanoid': {
-        'attack': 'in the middle of its attack to the left, mouth open, body stretched forward',
-        'weak': 'clearly smaller, starved and thin, hunched, in faded colours, with tired eyes and only a poor, broken weapon',
-        'frail': 'wounded: bandages around the head and one leg, one arm in a sling, leaning on a wooden crutch',
-        'tough': 'stocky and broad, with heavy riveted iron plates on shoulders, arms and knees, scars, and a sturdier weapon with iron bands',
-        'gigantic': 'a giant of its kind: a huge, massive body with thick arms and legs, a small head, and an oversized weapon held in both hands',
-        'swift': 'lean, running to the left in one long stride, a long light blue scarf streaming behind it, a light blade in each hand',
-        'ferocious': 'roaring with bared teeth, glowing red eyes, red war paint in stripes on face and body, weapon raised high',
-        'venomous': 'poisoned and poisonous: violet blotches on the skin, bright green boils, bright green venom dripping from mouth and weapon',
-        'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan spirals and dots painted on the body, and a gnarled staff with a cyan flame',
-        'ancient': 'very old and mighty: long white hair or beard, golden rings and bracelets, moss and small red mushrooms growing on shoulders and clothes',
-        'spectral': f'a ghost: {GHOST}, the legs dissolve into a few thick curling wisps',
-    },
+    'humanoid': {'attack': ATTACK},
+    'legless': {'attack': ATTACK},
     'beast': {
         'attack': 'leaping to the left with open jaws and claws out',
         'weak': 'clearly smaller, starved, with visible ribs, hanging ears and tail, faded colours and sad eyes',
@@ -131,8 +133,7 @@ KINDS = {
     },
 }
 
-# Bodies without arms, legs or ears, which the texts above mention
-KINDS['harpy'] = KINDS['humanoid'] | {
+KINDS['harpy'] = {
     'attack': 'diving to the left with spread wings and talons stretched forward',
     'weak': 'clearly smaller and thin, with ruffled feathers, bald spots and drooping wings, in faded colours',
     'frail': 'wounded: one wing splinted and bandaged, a bandage around the head, standing on one leg',
@@ -143,14 +144,9 @@ KINDS['harpy'] = KINDS['humanoid'] | {
     'venomous': 'poisoned and poisonous: violet blotches on face and feathers, bright green boils, bright green venom dripping from mouth and talons',
     'shaman': 'with a horned animal skull and feathers as a headdress, a necklace of teeth, glowing cyan spirals and dots painted on the body, and a cyan flame held in one raised talon',
     'ancient': OLD_WOMAN,
+    'spectral': f'a ghost: {GHOST}, the legs dissolve into a few thick curling wisps',
 }
-KINDS['legless'] = KINDS['humanoid'] | {
-    'frail': 'wounded: bandages around head and chest, one arm in a sling, leaning on a wooden crutch',
-    'tough': 'stocky and broad, with heavy riveted iron plates on shoulders, arms and chest, scars, and a sturdier weapon with iron bands',
-    'gigantic': 'a giant of its kind: a huge, massive body with thick arms, a small head, and an oversized weapon held in both hands',
-    'swift': 'lean, rushing to the left, stretched far forward, a long light blue scarf streaming behind it, a light blade in each hand',
-    'spectral': f'a ghost: {GHOST}, its lower end dissolves into a few thick curling wisps',
-}
+# Bodies without ears, tail or legs, which the texts above mention
 KINDS['swamp beast'] = KINDS['beast'] | {
     'weak': 'clearly smaller, starved, with visible ribs, a hanging head, faded colours and sad eyes',
     'frail': 'wounded: bandages around the body and around one front leg, which it holds up',
@@ -200,15 +196,13 @@ MONSTERS = [
     ('Vampire Bat', 'bat', 'a sleek vampire bat with dark brown fur, glowing red eyes, long white fangs and wine-red wings with visible veins', {}),
     ('Bat Swarm Lord', 'bat', 'a large grey-brown bat with violet wings, pink ears and red eyes, and a few tiny violet bats flying around it', {}),
     # Goblins
+    ('Goblin', 'humanoid', 'a green goblin with long pointed ears and a long nose, in a brown loincloth and leather straps, with a spiked wooden club', {}),
     ('Goblin Archer', 'humanoid', 'a thin green goblin with long ears in a ragged brown hood, with a crooked shortbow tied together with twine and a quiver, aiming an arrow to the left', {
-        'attack': 'shooting: the bow fully bent, the arrow just leaving to the left', 'gigantic': 'a giant of its kind: a huge fat goblin with a small head and a bow as large as itself with a spear as an arrow',
-        'swift': 'lean, running to the left in one long stride, a long light blue scarf streaming behind it, a small bow in one hand and an arrow in the other'}),
+        'attack': 'shooting: the bow fully bent, the arrow just leaving to the left'}),
     ('Goblin Warrior', 'humanoid', 'a stocky green goblin in scavenged iron plates on a leather harness, with a notched sword and a dented round iron shield', {}),
-    ('Goblin Shaman', 'humanoid', 'a green goblin in a patchwork robe of stolen cloth and moss, hung with small bones, with glowing green eyes, a gnarled staff with a small skull, and green fire in its free hand', {
-        'shaman': 'a master of magic: a large horned skull with many feathers on its head, glowing cyan spirals and dots on the body, a huge staff with a cyan flame and two cyan flames floating beside it'}),
+    ('Goblin Shaman', 'humanoid', 'a green goblin in a patchwork robe of stolen cloth and moss, hung with small bones, with glowing green eyes, a gnarled staff with a small skull, and green fire in its free hand', {}),
     ('Goblin Miner', 'humanoid', 'a muscular green goblin covered in grey dust, in a dented iron miner helmet that is too large and carries a burning candle, with a pickaxe in both hands', {}),
-    ('Goblin Sapper', 'humanoid', 'a wiry green goblin with a mad grin and singed eyebrows, a belt of round black bombs across its chest, holding a bomb with a burning fuse', {
-        'gigantic': 'a giant of its kind: a huge fat goblin with a small head that lifts a bomb as big as a barrel over its shoulder'}),
+    ('Goblin Sapper', 'humanoid', 'a wiry green goblin with a mad grin and singed eyebrows, a belt of round black bombs across its chest, holding a bomb with a burning fuse', {}),
     ('Goblin Foreman', 'humanoid', 'a fat and strong green goblin in a leather coat with an iron badge and a miner helmet, swinging a long brown whip', {}),
     ('Goblin Chieftain', 'humanoid', 'a large muscular green goblin in dark iron armour with a fur collar, a crown of bent iron nails and a huge two-handed axe', {}),
     ('Goblin Gem Hunter', 'humanoid', 'a pale green goblin with dark round goggles, a short curved blade in one hand and a bulging sack on its back from which coloured gems look out', {}),
@@ -216,17 +210,22 @@ MONSTERS = [
     ('Goblin Artificer', 'humanoid', 'a green goblin inventor in a long leather coat, several round magnifying lenses on a brass headband, a tool belt, holding a brass gun that gives off sparks', {}),
     ('Goblin King', 'humanoid', 'the king of the goblins, tall and heavy, with a hammered golden crown with rough gems, plate armour with golden edges, a red cape with white fur and a large golden mace with a gem, standing, without a throne', {}),
     # Bandits
-    ('Bandit Scout', 'humanoid', 'a thin human bandit in a dark green hooded cloak and soft boots, a short bow on the back, a dagger in the hand, crouching and ready to jump', {}),
-    ('Woodland Bandit', 'humanoid', 'a human bandit in patched green and brown leather, a brown cloth over mouth and nose, with a worn short sword', {}),
-    ('Bandit Enforcer', 'humanoid', 'a very broad bald human bandit with a dark beard, boar leather armour with iron studs and a huge rough slab of iron as a sword', {}),
-    ('Bandit Captain', 'humanoid', 'a confident human bandit leader with a short beard, a scarred iron breastplate over dark leather, a red sash, a helmet with a red plume and a longsword', {}),
-    ('Highway Bandit', 'humanoid', 'a lean human bandit in a dusty tan leather coat and a wide brown hat, a red scarf over the nose, with a curved short blade', {}),
-    ('Bandit Archer', 'humanoid', 'a human archer in a sand-coloured hooded tunic with leather bracers, with a short recurve bow and a quiver of black-feathered arrows, aiming to the left', {
-        'attack': 'shooting: the bow fully bent, the arrow just leaving to the left',
-        'gigantic': 'a giant: a huge, massive human with a small head and a bow as large as itself with a spear as an arrow',
-        'swift': 'lean, running to the left in one long stride, a long light blue scarf streaming behind, a small bow in one hand and an arrow in the other'}),
-    ('Bandit Lieutenant', 'humanoid', 'a human officer of the bandits with short dark hair, reinforced dark leather armour with one steel shoulder plate, a longsword, a round shield painted red and a map case at the belt', {}),
-    ('Bandit Warlord', 'humanoid', 'the warlord of the bandits in full plate armour repaired with plates of different colours, a closed helmet with two horns, a torn dark red cape and a two-handed war hammer', {}),
+    ('Bandit Scout', 'humanoid', 'a wiry adult woman with dark brown skin and a thick black braid, a pointed moss green cap with one long white feather, a short green tunic, soft high boots and a brass horn at the belt, whirling a leather sling over her head', {
+        'attack': 'letting the stone fly out of the sling to the left'}),
+    ('Woodland Bandit', 'humanoid', 'a burly woodcutter with a huge ginger beard, a cap of grey badger fur, a checked rust red shirt with rolled-up sleeves and braces, a long felling axe with a wide blade over the shoulder', {
+        'attack': 'chopping down to the left with the axe'}),
+    ('Bandit Enforcer', 'humanoid', 'a mountain of a man, very fat, bald and pale, bare arms and chest covered with dark blue wave tattoos, a black leather apron, a spiked iron ball on a long chain', {
+        'attack': 'the iron ball flies to the left on its stretched chain'}),
+    ('Bandit Captain', 'humanoid', 'a tall elegant woman with long copper red hair, a wide black hat with a big white feather, a long dark blue coat with golden buttons, a slim long rapier, the other hand on the hip', {
+        'attack': 'in a deep lunge to the left with the rapier'}),
+    ('Highway Bandit', 'humanoid', 'a lean man with a black mask over the eyes, a black three-cornered hat, a long dark grey riding coat with a high collar, tall boots, a short blunderbuss with a wide brass funnel', {
+        'attack': 'firing to the left, a big orange flash at the muzzle'}),
+    ('Bandit Archer', 'humanoid', 'a very tall slim dark-skinned man with a high knot of black hair tied with a white band, a sleeveless ochre yellow tunic and wide trousers, a longbow taller than himself', {
+        'attack': 'shooting: the bow fully bent, the arrow just leaving to the left'}),
+    ('Bandit Lieutenant', 'humanoid', 'a stern broad-shouldered woman with short blond hair, chain mail down to the knees under a yellow and black tabard, a long halberd', {
+        'attack': 'thrusting the halberd to the left'}),
+    ('Bandit Warlord', 'humanoid', 'a giant in plate armour patched together from plates of different metals, a closed helmet with two long bull horns, a brown bear fur on the shoulders instead of a cape, a two-handed war hammer', {
+        'attack': 'the hammer comes down to the left'}),
     # Harpies
     ('Harpy', 'harpy', 'a harpy: wild brown hair, golden eyes, large brown feathered wings instead of arms, the whole body covered in brown feathers with a leather harness full of trinkets, strong yellow bird legs with talons, screeching', {}),
     ('Harpy Scout', 'harpy', 'a small lean harpy with narrow pointed wings instead of arms, the whole body covered in mottled grey-brown feathers, a short feather crest instead of hair, the face of a young woman with sharp eyes and thin bird legs with talons', {}),
@@ -255,9 +254,9 @@ MONSTERS = [
         'swift': 'the seven tiny pixies fly to the left in a row like an arrow, each with a bright blue scarf', 'ferocious': 'the seven tiny pixies with angry faces, glowing red eyes and red war paint, with tiny raised spears',
         'venomous': 'the seven tiny pixies in violet with bright green boils, throwing bright green drops', 'shaman': 'the seven tiny pixies around a horned skull with feathers, with cyan flames in their hands',
         'ancient': 'the seven tiny pixies with long white beards and golden rings, riding on red mushrooms', 'spectral': 'the seven tiny pixies as ghosts, only in pale ice blue and white with a dark blue outline, ending in thick curling wisps'}),
-    ('Thorn Fairy', 'humanoid', 'a fairy as big as a cat with dark skin like a rose stem, black thorns on arms and back, a short dress of dark green leaves, wings like stained glass in teal and pink, red eyes and a long thorn as a spear', {'ancient': OLD_WOMAN}),
+    ('Thorn Fairy', 'humanoid', 'a fairy as big as a cat with dark skin like a rose stem, black thorns on arms and back, a short dress of dark green leaves, wings like stained glass in teal and pink, red eyes and a long thorn as a spear', {}),
     ('Fae Knight', 'humanoid', 'a slim, proud fae knight with silver hair, armour of living brown bark with blue crystals, a long shining sword and large angular turquoise wings', {}),
-    ('Fae Queen', 'humanoid', 'the queen of the fae, tall and slender, in a long gown of leaves and light, with a crown of crystal branches, huge wings with a pattern in pale gold, rose and turquoise, and a glowing wand', {'ancient': OLD_WOMAN}),
+    ('Fae Queen', 'humanoid', 'the queen of the fae, tall and slender, in a long gown of leaves and light, with a crown of crystal branches, huge wings with a pattern in pale gold, rose and turquoise, and a glowing wand', {}),
     # Golems
     ('Clay Golem', 'golem', 'a squat round golem of reddish brown clay, unfinished, with finger marks all over, two holes pressed in as eyes and a few glowing specks', {}),
     ('Stone Golem', 'golem', 'a broad golem of fitted grey stone blocks with granite fists, a little moss in the joints and dim yellow eyes', {}),
@@ -280,7 +279,7 @@ MONSTERS = [
     # Spirits
     ('Forest Sprite', 'spirit', 'a small leaf spirit as big as a cat: its body is a plump closed bud of overlapping bright green leaves, in the middle of it a simple smiling face of pale golden light, a tuft of leaves on top, thin twig arms and two small pale green dragonfly wings, floating', {}),
     ('Wisp', 'spirit', 'a small will-o-the-wisp: a bright blue-white flame ball with two dark eyes and a few sparks around it', {}),
-    ('Dryad', 'humanoid', 'a dryad: a tall slender figure of living wood with a face of pale bark, amber eyes, long hair of green leaves, a long dress of leaves and woven vines, and a vine whip in her hand', {'ancient': OLD_WOMAN}),
+    ('Dryad', 'humanoid', 'a dryad: a tall slender figure of living wood with a face of pale bark, amber eyes, long hair of green leaves, a long dress of leaves and woven vines, and a vine whip in her hand', {}),
     ('Ancient Spirit', 'spirit', 'a towering spirit of golden light in the shape of a human, with antlers of light, bright empty eyes and a long robe that ends in broad golden ribbons', {}),
     # Swamp beasts
     ('Bog Toad', 'swamp beast', 'a toad as big as a dog with warty, mottled grey-green skin, bulging amber eyes, mud on its back and a wide open mouth with a long pink tongue', {}),
@@ -288,30 +287,27 @@ MONSTERS = [
     ('Swamp Hydra', 'swamp beast', 'a hydra with three snake heads on thick necks, dark green and black scales, a pale yellow belly, and a heavy body on four short legs, every head looks in another direction', {}),
     ('Ancient Crocodile', 'swamp beast', 'a gigantic old crocodile with a dark green-brown hide crusted with mud, algae and stones, jaws wide open with broken teeth and small yellow eyes', {}),
     # Undead
+    ('Skeleton', 'humanoid', 'a yellowish skeleton with a faint green shimmer between the ribs, a torn brown loincloth, a rusty sword and a round wooden shield', {}),
     ('Zombie', 'humanoid', 'a waterlogged zombie with swollen grey-green skin, torn brown rags, water plants hanging from its shoulders, dull white eyes and both arms stretched out', {}),
     ('Wraith', 'legless', 'a floating wraith: a ragged black and dark grey hooded robe without legs, two cold white eyes in the dark hood, and long thin pale hands', {}),
     ('Death Knight', 'humanoid', 'a death knight in full plate armour, blackened and corroded, with a closed visor behind which a cold green light glows, a torn dark cape and a greatsword with a glowing green edge', {}),
     ('Drowned Sailor', 'humanoid', 'a drowned sailor with blue-grey swollen skin in a torn navy blue jacket with a rope belt, seaweed and barnacles on him, and a rusty cutlass', {}),
     ('Skeletal Knight', 'humanoid', 'a clean white skeleton in complete dark steel armour with an open helmet and a faded red plume, a tall shield with a simple crest and a straight sword, standing like a soldier', {}),
-    ('Spectral Captain', 'legless', 'the ghost of a sea captain in glowing teal: a long uniform coat with a high collar, a three-cornered hat, a drawn sabre, legs that fade into mist', {
-        'spectral': f'almost faded away: {GHOST}, only hat, coat, sabre and eyes are still clear, everything below is thick curling wisps'}),
+    ('Spectral Captain', 'legless', 'the ghost of a sea captain in glowing teal: a long uniform coat with a high collar, a three-cornered hat, a drawn sabre, legs that fade into mist', {}),
     ('Lich', 'humanoid', 'a lich: a skeleton mage in an ancient violet robe with golden edges, a tall golden crown, green flames in the eye sockets, a staff with a green crystal and a floating open book', {}),
     # Witches
-    ('Cursed Villager', 'humanoid', 'a cursed villager with grey skin and milky white eyes in torn simple village clothes, standing stiff and crooked with a pitchfork in the hands', {}),
-    ('Hag Servant', 'humanoid', 'a stooped servant of the hags in layers of stained brown cloth, the face hidden under a low hood, both hands glowing green, a small lantern at the belt', {}),
-    ('Bog Witch', 'humanoid', 'a tall thin witch in blackish green robes with a pointed hood, glowing green spirals painted on her face, and a crooked staff from which herbs and small bottles hang', {'ancient': OLD_WOMAN}),
-    ('Coven Mother', 'humanoid', 'the mother of the witches: tall and angular with grey-green skin, glowing white eyes, a crown of antlers, a long black and violet robe, and violet magic fire in both hands', {'ancient': OLD_WOMAN}),
+    ('Cursed Villager', 'humanoid', 'a plump farmer with grey skin and milky white eyes, a wide straw hat with holes, a faded blue smock, wooden clogs and a pitchfork, standing stiff and crooked', {
+        'attack': 'stabbing to the left with the pitchfork'}),
+    ('Hag Servant', 'humanoid', 'a stooped figure in a rust brown hooded cloak, the face in the dark, a big black iron cauldron with bubbling green brew strapped to the back and a long ladle in the hand', {
+        'attack': 'flinging green brew from the ladle to the left'}),
+    ('Bog Witch', 'humanoid', 'a bent old woman with a long crooked nose and a smooth chin, a huge wide-brimmed pointed hat covered in moss with a toad sitting on it, a ragged swamp green dress, a broom of twigs', {
+        'attack': 'hurling a green flask to the left'}),
+    ('Coven Mother', 'humanoid', 'the mother of the witches: tall and angular with grey-green skin, glowing white eyes, a crown of antlers, a long black and violet robe, and violet magic fire in both hands', {}),
     # Serpents
     ('Marsh Viper', 'serpent', 'a short thick viper with a triangular head and mottled brown and green scales, coiled, head raised, showing its fangs', {}),
     ('Sea Snake', 'serpent', 'a sleek sea snake with bands of dark grey and blue-green, a narrow head, a tail like a flat fin, raised in the shape of an S', {}),
-    ('Naga Warrior', 'legless', 'a naga warrior: a human upper body in bronze scale armour with cold yellow snake eyes, a strong shining green snake tail instead of legs, with a trident and a small round shield', {
-        'ancient': OLD_WOMAN,
-        'swift': 'lean, shooting to the left on its stretched snake tail, a long light blue scarf streaming behind it, a light blade in each hand',
-        'spectral': f'a ghost: {GHOST}, the snake tail dissolves into thick curling wisps'}),
-    ('Naga Queen', 'legless', 'the queen of the naga: sapphire blue scales with golden edges all over the body like armour, a golden crown and a wide golden collar, a very long coiled snake tail instead of legs, and a golden sceptre with a white pearl', {
-        'ancient': OLD_WOMAN,
-        'swift': 'lean, shooting to the left on her stretched snake tail, a long light blue scarf streaming behind her, a light golden blade in each hand',
-        'spectral': f'a ghost: {GHOST}, the snake tail dissolves into thick curling wisps'}),
+    ('Naga Warrior', 'legless', 'a naga warrior: a human upper body in bronze scale armour with cold yellow snake eyes, a strong shining green snake tail instead of legs, with a trident and a small round shield', {}),
+    ('Naga Queen', 'legless', 'the queen of the naga: sapphire blue scales with golden edges all over the body like armour, a golden crown and a wide golden collar, a very long coiled snake tail instead of legs, and a golden sceptre with a white pearl', {}),
     # Abominations
     ('Ooze', 'spirit', 'a translucent green slime as big as a barrel, shaped like a mound, with a skull and a few bones floating inside', {
         'attack': 'the slime throws itself to the left like a wave', 'weak': 'clearly smaller: a flat pale puddle with one small bone in it', 'frail': 'dried up: grey-green crust with cracks and holes, held together with a few bandages, the skull looks out',
@@ -329,10 +325,11 @@ MONSTERS = [
         'tough': 'with riveted iron plates over the top of the body and iron rings around the tentacles', 'gigantic': 'a giant of its kind: a bloated body that fills the whole quarter, with dozens of small eyes and short thick tentacles'}),
 ]
 
-# Drawn on 2027-01-01 as samples, in the same way
-DONE = ['Goblin', 'Young Wolf', 'Skeleton']
+# Drawn on 2027-01-01 as a sample, in the same way
+DONE = ['Young Wolf']
 # Creatures that already have a new picture: the first reference shows them
 DRAWN = {
+    'Goblin': 'goblin-4a:0', 'Skeleton': 'skeleton-4a:0',
     'Dire Wolf': 'raw/dire-wolf-1:2', 'Venomous Spider': 'raw2/venomous_spider:1', 'Bat Swarm Lord': 'raw2/bat_swarm_lord:1',
     'Shard Elemental': 'raw2/shard_elemental:1', 'Tentacle Horror': 'raw2/tentacle_horror:1',
     'Eldritch Abomination': 'raw2/eldritch_abomination:1', 'Ooze': 'OOZE',
@@ -341,9 +338,8 @@ DRAWN = {
 RELATIVES = {'goblin': ('goblin-4a:0', 'an ordinary goblin, a relative with the same skin, ears and nose'),
              'wolf': ('young_wolf-4a:0', 'a young wolf, a relative')}
 WOLVES = ['Forest Wolf', 'Alpha Wolf', 'Coyote', 'Plains Wolf', 'Warg', 'Pack Alpha']
-# Style pictures, the better match first: MAN is raw2/bandit_grunt:0, WOLF is raw/dire-wolf-1:2, SPORE is raw2/fungal_spore:1
-STYLES = {'humanoid': ('MAN', 'WOLF'), 'harpy': ('MAN', 'WOLF'), 'legless': ('MAN', 'WOLF'),
-          'golem': ('MAN', 'SPORE'), 'plant': ('SPORE', 'MAN'), 'spirit': ('SPORE', 'MAN')}
+# Style pictures, the better match first: WOLF is raw/dire-wolf-1:2, SPORE is raw2/fungal_spore:1
+STYLES = {'plant': ('SPORE', 'WOLF'), 'spirit': ('SPORE', 'WOLF')}
 
 # Larger side of the ordinary figure in art pixels: common monsters are smaller than elites and leaders
 ELITES = ['Venomous Spider', 'Giant Rat', 'Tusked Boar', 'Giant Cave Spider', 'Bandit Enforcer', 'Vampire Bat', 'Goblin Warrior', 'Dire Wolf',
@@ -365,9 +361,13 @@ def size_of(name: str) -> int:
     return SMALL.get(name) or (56 if name in LEADERS else 51 if name in ELITES else 46)
 
 
+def sheets_of(name: str) -> dict[str, list[str]]:
+    return PEOPLE_SHEETS if name in PEOPLE else SHEETS
+
+
 def references(name: str, kind: str, sheet: str) -> tuple[str, str, str]:
     """Both reference pictures, and what the text says about the first one."""
-    first, second = STYLES.get(kind, ('WOLF', 'MAN'))
+    first, second = STYLES.get(kind, ('WOLF', 'SPORE'))
     if sheet != 'a':
         return f'{key_of(name)}-a:0', first, 'The first attached picture shows this creature.'
     if name in DRAWN:
@@ -378,30 +378,45 @@ def references(name: str, kind: str, sheet: str) -> tuple[str, str, str]:
     return first, second, ''
 
 
+def figure(name: str, kind: str, own: dict[str, str], place: str, affix: str) -> str:
+    affix, _, second = affix.partition('-')
+    again = ' (a second drawing of it with another pose)' if second else ''
+    if affix == 'normal':
+        return f'{place}: the ordinary {name}{again}, ready to fight, about {size_of(name)} art pixels tall or wide, whichever is larger.'
+    if affix == 'attack':
+        return f'{place}: the ordinary {name} again{again}, {own.get(affix) or KINDS[kind].get(affix)}.'
+    what = COLOURS[affix] + PEOPLE[name][affix] if name in PEOPLE else own.get(affix) or KINDS[kind].get(affix, '')
+    size = ', as large as its quarter allows: about 60 art pixels tall or wide' if affix == 'gigantic' else ''
+    return f'{place}: {affix.upper()}{again}: {what}{size}.'
+
+
 def text_of(name: str, kind: str, look: str, own: dict[str, str], sheet: str) -> str:
     _, _, about = references(name, kind, sheet)
-    figures = []
-    for place, affix in zip(PLACES, SHEETS[sheet]):
-        what = own.get(affix) or KINDS[kind].get(affix, '')
-        if affix == 'normal':
-            figures.append(f'{place}: the ordinary {name}, ready to fight, about {size_of(name)} art pixels tall or wide, whichever is larger.')
-        elif affix == 'attack':
-            figures.append(f'{place}: the ordinary {name} again, {what}.')
-        else:
-            size = ', as large as its quarter allows: about 60 art pixels tall or wide' if affix == 'gigantic' else ''
-            figures.append(f'{place}: {affix.upper()}: {what}{size}.')
-    style = 'second attached picture' if about else 'two attached pictures'
-    return ' '.join(filter(None, [
-        '$imagegen Generate exactly one square image and stop.',
+    subject = [
         'Four figures of one and the same creature for a 16-bit fantasy role-playing game, in ONE square picture, in a grid of 2 by 2, one figure in the middle of each quarter.',
         f'The creature: {look}.',
         about,
         'In every quarter it is clearly the same kind of creature with the same face and the same basic colours, but each variant can be recognised at a glance by its outline and its colours.',
-        *figures,
+    ]
+    if name in PEOPLE and sheet != 'a':
+        subject = [
+            'Four figures for a 16-bit fantasy role-playing game, in ONE square picture, in a grid of 2 by 2, one figure in the middle of each quarter.',
+            f'They are four very different variants of one monster, the {name}. The first attached picture shows its ordinary look: {look}.',
+            'In every quarter it is the same person in another state.' if name in LEADERS else
+            'In every quarter it is another one of this kind with a face, an age and a build of its own.',
+            'It keeps the kind of clothes and the main colours of the first attached picture, but never its pose, and whatever its text names takes the place of the ordinary equipment.',
+            'The four figures differ as much as possible: even as black silhouettes each one could be recognised by outline, pose and equipment.',
+        ]
+    style = 'second attached picture' if about else 'two attached pictures'
+    return ' '.join(filter(None, [
+        '$imagegen Generate exactly one square image and stop.',
+        *subject,
+        *(figure(name, kind, own, place, affix) for place, affix in zip(PLACES, sheets_of(name)[sheet])),
         'Every figure shows the whole body in a lively pose, turned slightly to the left side of the picture, where its opponent stands.',
         f'Draw it exactly in the pixel art style of the {style}: the same large square pixels, a black outline one pixel wide, muted colours, light from the top left, strong contrast and clear shapes, so that it stays readable when it is small.',
         'No figure except a gigantic one is more than 56 art pixels wide or high, and none touches another figure or the edge of its quarter.',
         'Everything is opaque, in solid colours, without speed lines and without blood.',
+        'Nobody wears a scarf.' if name in PEOPLE else '',
         'The background is flat magenta (#FF00FF) everywhere, also between arms and legs, without ground, shadow, glow, frame, grid lines, letters or text.',
     ]))
 
@@ -409,8 +424,10 @@ def text_of(name: str, kind: str, look: str, own: dict[str, str], sheet: str) ->
 def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     runs = []
-    for sheet in SHEETS:
+    for sheet in PEOPLE_SHEETS:
         for name, kind, look, own in MONSTERS:
+            if sheet not in sheets_of(name):
+                continue
             file = f'{key_of(name)}-{sheet}'
             (out / f'{file}.txt').write_text(text_of(name, kind, look, own, sheet) + '\n', encoding='utf-8')
             runs.append({'sheet': file, 'references': list(references(name, kind, sheet)[:2])})
