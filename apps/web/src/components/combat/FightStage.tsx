@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Sparkles, Swords } from 'lucide-react';
 import type { BossActiveEffect, EncounterMobRole, WornGear } from '@pocketrealm/shared';
 import { EffectPill, HpBar, MobRolePill } from '@/components/common/combat';
 import { cn } from '@/lib/utils';
 import { STAGE_HERO } from './fightStageUtils';
-import type { StageBeat, StagePop } from './fightStageUtils';
+import type { StageBeat, StagePop, StageWarning } from './fightStageUtils';
 import { HeroFigure, useHeroGear } from './HeroFigure';
 import { measureGround } from './spriteGround';
 import type { SpriteGround } from './spriteGround';
@@ -30,8 +31,7 @@ export interface StageFoe extends StageFighter {
   /** A monster has a picture, another player is drawn in what they wear. */
   imageSrc?: string;
   gear?: WornGear;
-  /** Has announced its next attack. */
-  isPreparing?: boolean;
+  warning?: StageWarning;
 }
 
 export interface FightStageProps {
@@ -89,8 +89,8 @@ function play(element: Element | null, keyframes: Keyframe[], timing: KeyframeAn
   element.animate(keyframes, timing);
 }
 
-/** The bar of the hero falls when the monsters' answer lands, not when the round begins. */
-function useDelayedValue(value: number, delayMs: number): number {
+/** Keeps the old value for a moment. What the monsters' answer changes must not change when the round begins. */
+function useDelayedValue<T>(value: T, delayMs: number): T {
   const [shown, setShown] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setShown(value), delayMs);
@@ -120,6 +120,23 @@ function StagePlate({ fighter, role }: { fighter: StageFighter; role?: Encounter
   );
 }
 
+/** The attack that is coming, above the head of the monster that makes it. */
+function WarningSign({ warning: { actionLabel, damageType, expectedDamage } }: { warning: StageWarning }) {
+  const Icon = damageType === 'magic' ? Sparkles : Swords;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center">
+      <div className="rounded border border-[var(--rpg-red-light)] bg-[#4a1414] px-1.5 py-0.5 text-center text-xs font-semibold leading-tight text-white">
+        {actionLabel}
+        {expectedDamage !== undefined && (
+          <div className="flex items-center justify-center gap-1 font-pixel text-[10px]">
+            <Icon size={12} aria-label={damageType} />{expectedDamage}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface StageFigureProps {
   id: string;
   imageSrc?: string;
@@ -130,14 +147,14 @@ interface StageFigureProps {
   reach: string;
   effects?: BossActiveEffect[];
   isFallen: boolean;
-  isPreparing?: boolean;
+  warning?: StageWarning;
   /** Stands at the right edge of the stage. */
   isLast?: boolean;
   className: string;
 }
 
 function StageFigure({
-  id, imageSrc, gear = {}, beats, pace, reach, effects = [], isFallen, isPreparing, isLast, className,
+  id, imageSrc, gear = {}, beats, pace, reach, effects = [], isFallen, warning, isLast, className,
 }: StageFigureProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const figureRef = useRef<HTMLDivElement>(null);
@@ -145,6 +162,9 @@ function StageFigure({
   const strikeRef = useRef<HTMLDivElement>(null);
   const [ground, setGround] = useState(HERO_GROUND);
   const beat = beats.at(-1);
+  const answers = beat?.strikes.filter(({ by }) => by !== STAGE_HERO) ?? [];
+  const shownWarning = useDelayedValue(warning, Math.max(0, ...answers.map(({ delayMs }) => delayMs)) * pace);
+  const currentWarning = isFallen ? undefined : shownWarning;
 
   useEffect(() => {
     if (!beat) return;
@@ -177,7 +197,7 @@ function StageFigure({
           className="absolute h-[8%] rounded-[50%] bg-black/60"
           style={{ left: percent(ground.left), right: percent(ground.right), bottom: percent(ground.bottom - 0.03) }}
         />
-        <div ref={figureRef} className={cn('stage-idle absolute inset-0', isPreparing && 'stage-preparing')}>
+        <div ref={figureRef} className={cn('stage-idle absolute inset-0', currentWarning && 'stage-preparing')}>
           {imageSrc ? (
             <img
               src={imageSrc}
@@ -193,6 +213,8 @@ function StageFigure({
           )}
         </div>
       </div>
+
+      {currentWarning && <WarningSign warning={currentWarning} />}
 
       {/* On top of the feet, so that the stage keeps still when an effect begins or ends. */}
       {effects.length > 0 && !isFallen && (
@@ -345,7 +367,7 @@ export function FightStage({
                     reach={isGroup ? '-20px 16px' : '-28px 6px'}
                     effects={foe.effects}
                     isFallen={isFallen}
-                    isPreparing={foe.isPreparing}
+                    warning={foe.warning}
                     isLast={index % perRow === perRow - 1 || index === foes.length - 1}
                     className={isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : 'size-48'}
                   />

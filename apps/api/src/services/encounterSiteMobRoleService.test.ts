@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENCOUNTER_SITE_ROLE_CONSTANTS,
+  type EncounterMobRole,
   type MobTemplate,
 } from '@pocketrealm/shared';
 import { BOSS_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/bossTemplateDefinitions';
@@ -8,6 +9,7 @@ import {
   applyEncounterRoleModifiers,
   buildEncounterSiteMobPreview,
   resolveEncounterRoleActionTemplate,
+  startAtRandomMove,
 } from './encounterSiteMobRoleService';
 
 const baseMob: MobTemplate = {
@@ -64,20 +66,36 @@ describe('applyEncounterRoleModifiers', () => {
 });
 
 describe('resolveEncounterRoleActionTemplate', () => {
-  it('gives trash mobs one basic action based on damage type', () => {
+  it('gives trash mobs two light attacks and a strong one that they announce', () => {
     expect(resolveEncounterRoleActionTemplate({
       role: 'trash',
       damageType: 'physical',
       familyName: 'Spiders',
       mobName: 'Web Spinner',
-    })).toEqual([{ actionId: 'boss_physical_attack', targetMode: 'single_target' }]);
+    })).toEqual([
+      { actionId: 'trash_attack', targetMode: 'single_target' },
+      { actionId: 'trash_attack', targetMode: 'single_target' },
+      { actionId: 'trash_heavy_blow', targetMode: 'single_target', isTelegraphed: true },
+    ]);
 
     expect(resolveEncounterRoleActionTemplate({
       role: 'trash',
       damageType: 'magic',
       familyName: 'Witches',
       mobName: 'Hedge Witch',
-    })).toEqual([{ actionId: 'boss_magic_attack', targetMode: 'single_target' }]);
+    })).toEqual([
+      { actionId: 'trash_magic_attack', targetMode: 'single_target' },
+      { actionId: 'trash_magic_attack', targetMode: 'single_target' },
+      { actionId: 'trash_magic_burst', targetMode: 'single_target', isTelegraphed: true },
+    ]);
+  });
+
+  it('lets trash mobs do as much damage as three normal attacks', () => {
+    for (const damageType of ['physical', 'magic'] as const) {
+      const actions = resolveEncounterRoleActionTemplate({ role: 'trash', damageType, familyName: 'Wolves', mobName: 'Wolf' });
+      const total = actions.reduce((sum, { actionId }) => sum + BOSS_ACTION_DEFINITIONS[actionId].damageMultiplier!, 0);
+      expect(total).toBeCloseTo(3);
+    }
   });
 
   it('gives spider elites a single-target setup and spike rotation', () => {
@@ -91,7 +109,7 @@ describe('resolveEncounterRoleActionTemplate', () => {
     expect(actions).toEqual([
       { actionId: 'boss_root', targetMode: 'single_target' },
       { actionId: 'boss_physical_attack', targetMode: 'single_target' },
-      { actionId: 'elite_venom_strike', targetMode: 'single_target' },
+      { actionId: 'elite_venom_strike', targetMode: 'single_target', isTelegraphed: true },
       { actionId: 'boss_physical_attack', targetMode: 'single_target' },
     ]);
   });
@@ -178,6 +196,22 @@ describe('resolveEncounterRoleActionTemplate', () => {
     expect(definition.damageMultiplier).toBe(
       1.6 * ENCOUNTER_SITE_ROLE_CONSTANTS.ROLE_ACTION_MULTIPLIERS.mini_boss.specialDamage,
     );
+  });
+});
+
+describe('startAtRandomMove', () => {
+  const moves = ['first', 'second', 'last'].map((actionId) => ({ actionId, targetMode: 'single_target' as const }));
+  const firstMoves = (role: EncounterMobRole) => [0, 0.5, 0.99].map((roll) =>
+    startAtRandomMove(moves, role, () => roll).map(({ actionId }) => actionId));
+
+  it('lets trash and elites begin with any move', () => {
+    const anyMove = [['first', 'second', 'last'], ['second', 'last', 'first'], ['last', 'first', 'second']];
+    expect(firstMoves('trash')).toEqual(anyMove);
+    expect(firstMoves('elite')).toEqual(anyMove);
+  });
+
+  it('never lets a mini-boss begin with its finisher', () => {
+    expect(firstMoves('mini_boss')).toEqual([['first', 'second', 'last'], ['second', 'last', 'first'], ['second', 'last', 'first']]);
   });
 });
 

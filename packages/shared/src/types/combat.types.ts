@@ -1,3 +1,4 @@
+import type { MobTelegraphEntry } from './expedition.types';
 import type { ItemRarity } from './item.types';
 
 export type DamageType = 'physical' | 'magic';
@@ -100,6 +101,8 @@ export interface CombatLogEntry {
   leechHeal?: number;
   /** The second hit of one action, from Speed: no hit roll, no effect and no cost of its own */
   doubleHit?: true;
+  /** With the action `announce`: the attack that this monster makes in the round of the entry */
+  announcement?: Pick<MobTelegraphEntry, 'damageType' | 'expectedDamage'>;
   effectsApplied?: Array<{
     stat: string;
     modifier: number;
@@ -117,7 +120,7 @@ export interface CombatLogEntry {
   }>;
 }
 
-export type CombatAction = 'attack' | 'spell' | 'defend' | 'counter' | 'ward' | 'flee' | 'potion' | 'cleanse' | 'heal' | 'regen';
+export type CombatAction = 'attack' | 'spell' | 'defend' | 'counter' | 'ward' | 'flee' | 'potion' | 'cleanse' | 'heal' | 'regen' | 'announce';
 
 export type CombatOutcome = 'victory' | 'defeat' | 'fled' | 'draw';
 

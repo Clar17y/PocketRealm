@@ -89,6 +89,8 @@ export const prisma = {
   guildLog: mockModel(),
   combatTemplate: mockModel(),
   combatTemplateSlot: mockModel(),
+  combatTemplateSlotAim: mockModel(),
+  combatTemplateReaction: mockModel(),
   skillPointAllocation: mockModel(),
   pvpScoutLog: mockModel(),
   playerBossRotation: mockModel(),

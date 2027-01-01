@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ActiveEffect, SlotCondition } from '@pocketrealm/shared';
+import type { ActiveEffect, Aim, ReactionConditionType, SlotCondition } from '@pocketrealm/shared';
 import { evaluateCondition } from './conditionEvaluator';
+import type { EnemyView } from './enemyView';
 
 describe('evaluateCondition', () => {
   // Defaults used across most tests
@@ -154,5 +155,49 @@ describe('evaluateCondition', () => {
   it('any_magic_dot: false when no DOTs active', () => {
     const cond: SlotCondition = { type: 'any_magic_dot' };
     expect(evaluateCondition(cond, 100, 100, 50, 50, 50, 50, noEffects, 'combatantA')).toBe(false);
+  });
+
+  describe('questions about the enemies', () => {
+    type Question = SlotCondition<ReactionConditionType>['type'];
+    const enemy = (id: string, hp: number, damageMax = 10) => ({ id, hp, maxHp: 200, stats: { damageMax } });
+    const view: EnemyView = {
+      enemies: [enemy('a', 150, 30), enemy('b', 100)],
+      announcements: [
+        { mobId: 'a', damageType: 'physical', expectedDamage: 12 },
+        { mobId: 'b', damageType: 'physical', expectedDamage: 9 },
+        { mobId: 'b', damageType: 'magic' }, // goes to somebody else
+        { mobId: 'b' }, // is no attack
+      ],
+    };
+    const ask = (type: Question, threshold: number, seen: EnemyView | undefined = view, aim?: Aim) => (
+      evaluateCondition({ type, threshold }, 50, 100, 50, 50, 50, 50, noEffects, 'combatantA', seen, aim)
+    );
+
+    it('physical_announced: adds up all announced attacks and compares them with the maximum HP', () => {
+      expect(ask('physical_announced', 21)).toBe(true);
+      expect(ask('physical_announced', 22)).toBe(false);
+    });
+
+    it('magic_announced: needs an attack on this player, even with threshold 0', () => {
+      expect(ask('magic_announced', 0)).toBe(false);
+      expect(ask('magic_announced', 0, { ...view, announcements: [{ mobId: 'b', damageType: 'magic', expectedDamage: 1 }] })).toBe(true);
+    });
+
+    it('enemies_at_least: counts them', () => {
+      expect(ask('enemies_at_least', 2)).toBe(true);
+      expect(ask('enemies_at_least', 3)).toBe(false);
+    });
+
+    it('target_hp_below: looks at the one that the aim picks', () => {
+      expect(ask('target_hp_below', 60)).toBe(true);
+      expect(ask('target_hp_below', 50)).toBe(false);
+      expect(ask('target_hp_below', 60, view, 'strongest')).toBe(false);
+    });
+
+    it('all are false when there is nobody to see', () => {
+      const nobody = { enemies: [], announcements: [] };
+      const questions: Question[] = ['physical_announced', 'magic_announced', 'enemies_at_least', 'target_hp_below'];
+      expect(questions.map(type => ask(type, 1, nobody))).toEqual([false, false, false, false]);
+    });
   });
 });

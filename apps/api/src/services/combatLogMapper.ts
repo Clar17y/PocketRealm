@@ -14,6 +14,7 @@ interface TemplateCombatFields {
   combatantBStaminaAfter?: number;
   combatantAManaAfter?: number;
   combatantBManaAfter?: number;
+  actionName?: string;
   wasExhausted?: boolean;
   interactionResult?: string;
   doubleHit?: true;
@@ -37,12 +38,14 @@ export function mapTemplateCombatLog<T extends TemplateCombatFields>(log: T[]): 
     const isA = entry.actor === 'combatantA';
     const actionId = isA ? entry.combatantAAction : entry.combatantBAction;
     const actionDef = actionId ? getActionDefinition(actionId) : undefined;
+    // The moves of monsters are not among the shared definitions
+    const actionName = entry.actionName ?? actionDef?.name;
     const cost = entry.doubleHit ? undefined : actionDef?.cost;
 
     return {
       ...entry,
       actionId: actionId ?? undefined,
-      actionName: actionDef && entry.doubleHit ? `${actionDef.name} (double hit)` : actionDef?.name,
+      actionName: actionName && entry.doubleHit ? `${actionName} (double hit)` : actionName,
       staminaAfter: isA ? entry.combatantAStaminaAfter : entry.combatantBStaminaAfter,
       manaAfter: isA ? entry.combatantAManaAfter : entry.combatantBManaAfter,
       staminaCost: cost?.stamina,

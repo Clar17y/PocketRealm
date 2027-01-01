@@ -211,12 +211,7 @@ async function buildParticipantFromSnapshot(
     targetMobId: member.targetMobId ?? null,
     healTargetPlayerId: member.healTargetPlayerId ?? null,
     stats,
-    template: fresh.playerTemplate.map(s => ({
-      actionId: s.actionId,
-      condition: s.condition,
-      thenActionId: s.thenActionId ?? undefined,
-      sortOrder: s.sortOrder,
-    })),
+    template: fresh.playerTemplate,
     actionDefinitions: fresh.actionDefinitions,
     // Gear that came off since the last room no longer carries HP
     hp: Math.min(member.currentHp, snapshot.maxHp),

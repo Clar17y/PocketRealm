@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpeditionRoundLog, MobActionLogEntry, PlayerAttackEntry } from '@pocketrealm/shared';
 import type { LastCombatLogEntry } from '@/app/game/gameController.types';
-import { beatOfLogEntry, beatOfRound, STAGE_FOE, STAGE_HERO } from './fightStageUtils';
+import { beatOfLogEntry, beatOfRound, STAGE_FOE, STAGE_HERO, warningAt } from './fightStageUtils';
 
 function line(entry: Partial<LastCombatLogEntry>): LastCombatLogEntry {
   return { round: 1, actor: 'combatantA', action: 'attack', message: '', ...entry };
@@ -48,6 +48,32 @@ describe('beatOfLogEntry', () => {
   it('keeps the guard up for the whole round of a defence', () => {
     const log = [line({ action: 'defend' }), line({ actor: 'combatantB', roll: 50, damage: 5 }), line({ round: 2, roll: 50, damage: 9 })];
     expect(log.map((_, index) => beatOfLogEntry(log, index).isHeroGuarding)).toEqual([true, true, false]);
+  });
+
+  it('says that a staggered monster loses its move', () => {
+    const lost = line({ actor: 'combatantB', action: 'defend', forcedActionReason: 'staggered' });
+    expect(seen(beatOfLogEntry([lost], 0))).toEqual({ words: ['foe: Staggered (note)'], strikes: [] });
+  });
+});
+
+describe('warningAt', () => {
+  const announcement = { damageType: 'physical' as const, expectedDamage: 14 };
+  const warning = { actionLabel: 'Heavy Blow', ...announcement };
+
+  it('warns from the announcement until the monster has made its move', () => {
+    const log = [
+      line({ actor: 'combatantB', roll: 50, damage: 5 }),
+      line({ round: 2, actor: 'combatantB', action: 'announce', actionName: 'Heavy Blow', announcement }),
+      line({ round: 2, roll: 50, damage: 9 }),
+      line({ round: 2, actor: 'combatantB', actionName: 'Heavy Blow', roll: 50, damage: 15 }),
+      line({ round: 3, roll: 50, damage: 9 }),
+    ];
+
+    expect(log.map((_, index) => warningAt(log, index))).toEqual([undefined, warning, warning, undefined, undefined]);
+  });
+
+  it('warns of nothing in the log of a server that announces nothing', () => {
+    expect(warningAt([line({ roll: 50, damage: 9 })], 0)).toBeUndefined();
   });
 });
 
