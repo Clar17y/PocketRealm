@@ -131,7 +131,8 @@ export default function ProbabilityPage() {
           chance to bring one, each turn of a journey{' '}
           <strong><GameNumber name="EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN" percent /></strong>.
           Every option shows its price and its odds before you choose. A scene
-          waits until you decide, and its lasting effects apply only to you.
+          waits until you decide or leave the zone, and its lasting effects
+          apply only to you.
         </p>
       </GameRule>
 
