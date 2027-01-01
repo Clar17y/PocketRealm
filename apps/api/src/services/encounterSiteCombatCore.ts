@@ -13,12 +13,13 @@ import {
   type ExpeditionRoundLog,
   type GameNumbers,
   type PlayerAttackEntry,
-  type BossActiveEffect,
   type ActionDefinition,
   type CombatPotion,
   type PotionConsumed,
   type RoomStrategyEntry,
   type EncounterMobSlot,
+  type EncounterMobSnapshot,
+  type EncounterRoundSnapshot,
   type MobTemplate,
   type SpellAction,
 } from '@pocketrealm/shared';
@@ -65,7 +66,7 @@ export interface FleeResult {
 }
 
 /** Snapshot of initial mob state for activity logs and return values. */
-export function toInitialMobSnapshot(mobs: ExpeditionMobState[]) {
+export function toInitialMobSnapshot(mobs: ExpeditionMobState[]): EncounterMobSnapshot[] {
   return mobs.map(m => ({
     mobId: m.id,
     slot: parseEncounterMobSlot(m.id) ?? 0,
@@ -81,26 +82,7 @@ export function toInitialMobSnapshot(mobs: ExpeditionMobState[]) {
 // Types
 // ---------------------------------------------------------------------------
 
-export interface RoundSnapshot {
-  roundNumber: number;
-  log: ExpeditionRoundLog;
-  mobStates: Array<{
-    slot: number;
-    hp: number;
-    maxHp: number;
-    alive: boolean;
-    activeEffects: BossActiveEffect[];
-  }>;
-  playerState: {
-    hp: number;
-    maxHp: number;
-    stamina: number;
-    maxStamina: number;
-    mana: number;
-    maxMana: number;
-    activeEffects: BossActiveEffect[];
-  };
-}
+export type RoundSnapshot = EncounterRoundSnapshot;
 
 export type CombatSkillContribution = Record<AttackSkill, number>;
 
@@ -223,6 +205,112 @@ export function rebuildEncounterSiteXpContributionsFromRoundLogs(
 // Pure combat loop (testable without DB)
 // ---------------------------------------------------------------------------
 
+/** A fight between one player and the monsters of a room, as it stands between two rounds. Can be kept as JSON. */
+export interface EncounterFight {
+  participant: RaidParticipant;
+  /** All monsters. Those that have fallen stay in the list with 0 HP. */
+  mobs: ExpeditionMobState[];
+  threatTable: RaidThreatEntry[];
+  round: number;
+  potionsConsumed: PotionConsumed[];
+  xpContributions: EncounterSiteXpContributions;
+}
+
+export function beginEncounterFight(participant: RaidParticipant, mobs: ExpeditionMobState[]): EncounterFight {
+  return {
+    participant,
+    mobs,
+    threatTable: initThreatTable([participant.playerId]),
+    round: 0,
+    potionsConsumed: [],
+    xpContributions: createEncounterSiteXpContributions(),
+  };
+}
+
+/** How a fight stands. Monsters that are still there after the last round have won it. */
+export function getEncounterFightOutcome(
+  fight: EncounterFight,
+  maxRounds: number = ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS,
+): 'ongoing' | 'cleared' | 'defeated' {
+  if (fight.mobs.every(mob => mob.hp <= 0)) return 'cleared';
+  return fight.participant.hp <= 0 || fight.round >= maxRounds ? 'defeated' : 'ongoing';
+}
+
+/** Plays the next round of a fight, which goes on from there. */
+export function playEncounterRound(
+  fight: EncounterFight,
+  numbers: GameNumbers,
+  fallbackAttackSkill: AttackSkill,
+): RoundSnapshot {
+  fight.round++;
+  const input: RaidRoundInput = {
+    mobs: fight.mobs.filter(mob => mob.hp > 0),
+    participants: [fight.participant],
+    threatTable: fight.threatTable,
+    roundNumber: fight.round,
+    numbers,
+    splashCascade: true,
+  };
+
+  const result = resolveRaidRound(input, undefined, 'pve_open_world');
+
+  const pr = result.participantResults[0];
+  if (pr) {
+    accumulateEncounterSiteXpContribution(
+      fight.xpContributions,
+      pr,
+      fight.participant.actionDefinitions,
+      fallbackAttackSkill,
+    );
+    accumulateEncounterSiteEffectTickXpContributions(
+      fight.xpContributions,
+      result.roundLog.phases.effectTicks,
+    );
+    const availablePotions = [...fight.participant.availablePotions];
+    for (const consumed of pr.potionsConsumed) {
+      const idx = availablePotions.findIndex(pot => pot.templateId === consumed.templateId);
+      if (idx >= 0) availablePotions.splice(idx, 1);
+    }
+    fight.potionsConsumed.push(...pr.potionsConsumed);
+    fight.participant = {
+      ...fight.participant,
+      hp: pr.hpAfter,
+      stamina: pr.staminaAfter,
+      mana: pr.manaAfter,
+      templateRound: pr.templateRoundAfter,
+      activeEffects: pr.activeEffectsAfter,
+      availablePotions,
+    };
+  }
+
+  // The result has only the monsters that are still alive
+  const survivors = new Map(result.mobsAfter.map(mob => [mob.id, mob]));
+  fight.mobs = fight.mobs.map(mob => survivors.get(mob.id) ?? { ...mob, hp: 0, activeEffects: [] });
+  fight.threatTable = result.threatTableAfter;
+
+  const { participant } = fight;
+  return {
+    roundNumber: fight.round,
+    log: result.roundLog,
+    mobStates: fight.mobs.map(mob => ({
+      slot: parseEncounterMobSlot(mob.id) ?? 0,
+      hp: mob.hp,
+      maxHp: mob.maxHp,
+      alive: mob.hp > 0,
+      activeEffects: mob.activeEffects,
+    })),
+    playerState: {
+      hp: participant.hp,
+      maxHp: participant.maxHp,
+      stamina: participant.stamina,
+      maxStamina: participant.maxStamina,
+      mana: participant.mana,
+      maxMana: participant.maxMana,
+      activeEffects: participant.activeEffects,
+    },
+  };
+}
+
 /**
  * Run the encounter site combat loop in memory.
  * Takes a pre-built RaidParticipant and mobs, returns the full combat result.
@@ -234,127 +322,22 @@ export function resolveEncounterRoomCombat(
   maxRounds: number = ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS,
   fallbackAttackSkill: AttackSkill = 'melee',
 ): EncounterRoomCombatResult {
-  // Track HP separately so we can report all mobs (alive and dead) at the end.
-  // resolveRaidRound filters out dead mobs in its mobsAfter result, so we
-  // maintain a parallel HP map keyed by mob ID.
-  const mobHpById = new Map<string, number>(mobs.map(m => [m.id, m.hp]));
-
-  // The live list fed into each round (only alive mobs)
-  let aliveMobList = [...mobs];
-  let currentParticipant = { ...participant };
-  let threatTable: RaidThreatEntry[] = initThreatTable([participant.playerId]);
-  const roundSnapshots: RoundSnapshot[] = [];
-  const allPotionsConsumed: PotionConsumed[] = [];
-  const xpContributions = createEncounterSiteXpContributions();
-  let roundsResolved = 0;
-
-  for (let round = 1; round <= maxRounds; round++) {
-    if (aliveMobList.length === 0) break; // cleared
-    if (currentParticipant.hp <= 0) break; // defeated
-
-    roundsResolved = round;
-
-    const input: RaidRoundInput = {
-      mobs: aliveMobList,
-      participants: [currentParticipant],
-      threatTable,
-      roundNumber: round,
-      numbers,
-      splashCascade: true,
-    };
-
-    const result = resolveRaidRound(input, undefined, 'pve_open_world');
-
-    // Carry forward participant state
-    const pr = result.participantResults[0];
-    if (pr) {
-      accumulateEncounterSiteXpContribution(
-        xpContributions,
-        pr,
-        currentParticipant.actionDefinitions,
-        fallbackAttackSkill,
-      );
-      accumulateEncounterSiteEffectTickXpContributions(
-        xpContributions,
-        result.roundLog.phases.effectTicks,
-      );
-      currentParticipant = {
-        ...currentParticipant,
-        hp: pr.hpAfter,
-        stamina: pr.staminaAfter,
-        mana: pr.manaAfter,
-        templateRound: pr.templateRoundAfter,
-        activeEffects: pr.activeEffectsAfter as typeof currentParticipant.activeEffects,
-      };
-      // Remove consumed potions from available pool
-      for (const consumed of pr.potionsConsumed) {
-        const idx = currentParticipant.availablePotions.findIndex(
-          pot => pot.templateId === consumed.templateId,
-        );
-        if (idx >= 0) currentParticipant.availablePotions.splice(idx, 1);
-        allPotionsConsumed.push(consumed);
-      }
-    }
-
-    // result.mobsAfter only contains LIVING mobs (dead ones are filtered out).
-    // Update our HP map from survivors, then rebuild aliveMobList from the survivors.
-    for (const mob of result.mobsAfter) {
-      mobHpById.set(mob.id, mob.hp);
-    }
-    // Any mob not in mobsAfter is dead (hp = 0)
-    // Build surviving map (used for both dead-mob zeroing and snapshot active effects)
-    const survivingMap = new Map(result.mobsAfter.map(s => [s.id, s]));
-    for (const [id] of mobHpById) {
-      if (!survivingMap.has(id)) mobHpById.set(id, 0);
-    }
-
-    // Next round uses the surviving mobs from the result
-    aliveMobList = result.mobsAfter;
-    threatTable = result.threatTableAfter;
-
-    // Capture per-round snapshot for frontend playback
-    roundSnapshots.push({
-      roundNumber: round,
-      log: result.roundLog,
-      mobStates: mobs.map(m => {
-        const hp = mobHpById.get(m.id) ?? 0;
-        const surviving = survivingMap.get(m.id);
-        return {
-          slot: parseEncounterMobSlot(m.id) ?? 0,
-          hp,
-          maxHp: m.maxHp,
-          alive: hp > 0,
-          activeEffects: surviving?.activeEffects ?? [],
-        };
-      }),
-      playerState: {
-        hp: currentParticipant.hp,
-        maxHp: currentParticipant.maxHp,
-        stamina: currentParticipant.stamina,
-        maxStamina: currentParticipant.maxStamina,
-        mana: currentParticipant.mana,
-        maxMana: currentParticipant.maxMana,
-        activeEffects: currentParticipant.activeEffects,
-      },
-    });
+  const fight = beginEncounterFight(participant, mobs);
+  const rounds: RoundSnapshot[] = [];
+  while (getEncounterFightOutcome(fight, maxRounds) === 'ongoing') {
+    rounds.push(playEncounterRound(fight, numbers, fallbackAttackSkill));
   }
 
-  const allMobsCleared = [...mobHpById.values()].every(hp => hp <= 0);
   return {
-    outcome: allMobsCleared ? 'cleared' : 'defeated',
-    roundsResolved,
-    rounds: roundSnapshots,
-    damageByScalingStat: { ...xpContributions.damageByScalingStat },
-    resourceCostByScalingStat: { ...xpContributions.resourceCostByScalingStat },
-    playerHpAfter: currentParticipant.hp,
-    playerStaminaAfter: currentParticipant.stamina,
-    playerManaAfter: currentParticipant.mana,
-    mobResults: mobs.map(m => ({
-      mobId: m.id,
-      alive: (mobHpById.get(m.id) ?? 0) > 0,
-      hpRemaining: mobHpById.get(m.id) ?? 0,
-    })),
-    potionsConsumed: allPotionsConsumed,
+    outcome: getEncounterFightOutcome(fight, maxRounds) === 'cleared' ? 'cleared' : 'defeated',
+    roundsResolved: fight.round,
+    rounds,
+    ...fight.xpContributions,
+    playerHpAfter: fight.participant.hp,
+    playerStaminaAfter: fight.participant.stamina,
+    playerManaAfter: fight.participant.mana,
+    mobResults: fight.mobs.map(mob => ({ mobId: mob.id, alive: mob.hp > 0, hpRemaining: mob.hp })),
+    potionsConsumed: fight.potionsConsumed,
   };
 }
 
@@ -513,23 +496,7 @@ export async function loadRoomMobsAsRaidState(
   const [mobTemplateRows, cachedZoneEvents, cachedWorldEvents] = await Promise.all([
     prisma.mobTemplate.findMany({
       where: { id: { in: mobTemplateIds } },
-      select: {
-        id: true,
-        name: true,
-        zoneId: true,
-        level: true,
-        hp: true,
-        accuracy: true,
-        defence: true,
-        magicDefence: true,
-        evasion: true,
-        damageMin: true,
-        damageMax: true,
-        damageType: true,
-        xpReward: true,
-        encounterWeight: true,
-        spellPattern: true,
-      },
+      select: ENCOUNTER_MOB_SELECT,
     }),
     getActiveEventsForZone(zoneId),
     getActiveWorldWideEvents(),
@@ -543,23 +510,51 @@ export async function loadRoomMobsAsRaidState(
     if (!template) continue;
     const prefixedTemplate = applyMobPrefix(template, slot.prefix);
     const zoneModifiedTemplate = applyMobEventModifiers(prefixedTemplate, zoneModifiers);
-    const roleModifiedTemplate = applyEncounterRoleModifiers(zoneModifiedTemplate, slot.role);
-    const modifiedTemplate = {
-      ...roleModifiedTemplate,
-      actionTemplate: resolveEncounterRoleActionTemplate({
-        role: slot.role,
-        damageType: roleModifiedTemplate.damageType,
-        familyName: mobFamilyName,
-        mobName: roleModifiedTemplate.name,
-      }),
-    };
-    mobXpByEncounterMobId[makeEncounterMobId(slot.slot)] = roleModifiedTemplate.xpReward;
-    expeditionMobs.push(buildEncounterRaidMob(slot, modifiedTemplate));
+    const { mob, xpReward } = toRoomMob(zoneModifiedTemplate, slot, mobFamilyName);
+    mobXpByEncounterMobId[mob.id] = xpReward;
+    expeditionMobs.push(mob);
   }
   return { mobs: expeditionMobs, mobXpByEncounterMobId };
 }
 
-function toEncounterMobTemplate(row: {
+/** Gives a monster the strength and the moves of its role in the room. */
+export function toRoomMob(
+  template: MobTemplate,
+  slot: Pick<EncounterMobSlot, 'slot' | 'role' | 'prefix'>,
+  mobFamilyName: string | null,
+): { mob: ExpeditionMobState; xpReward: number } {
+  const roleModifiedTemplate = applyEncounterRoleModifiers(template, slot.role);
+  const mob = buildEncounterRaidMob(slot, {
+    ...roleModifiedTemplate,
+    actionTemplate: resolveEncounterRoleActionTemplate({
+      role: slot.role,
+      damageType: roleModifiedTemplate.damageType,
+      familyName: mobFamilyName,
+      mobName: roleModifiedTemplate.name,
+    }),
+  });
+  return { mob, xpReward: roleModifiedTemplate.xpReward };
+}
+
+export const ENCOUNTER_MOB_SELECT = {
+  id: true,
+  name: true,
+  zoneId: true,
+  level: true,
+  hp: true,
+  accuracy: true,
+  defence: true,
+  magicDefence: true,
+  evasion: true,
+  damageMin: true,
+  damageMax: true,
+  damageType: true,
+  xpReward: true,
+  encounterWeight: true,
+  spellPattern: true,
+} as const satisfies Prisma.MobTemplateSelect;
+
+export function toEncounterMobTemplate(row: {
   id: string;
   name: string;
   zoneId: string;

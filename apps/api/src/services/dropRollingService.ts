@@ -53,6 +53,18 @@ export interface DropGrantResult extends GrantedItemIds {
   slotsConsumed: number;
 }
 
+export interface RolledDrop extends Pick<DropTableEntry, 'itemTemplateId' | 'itemTemplate'> {
+  quantity: number;
+}
+
+/** Pick an entry of a drop table by its chance, and how many of it. */
+export function rollDrop(dropEntries: DropTableEntry[]): RolledDrop | null {
+  const picked = pickWeighted(dropEntries, (e: DropTableEntry) => Math.max(0, decimalLikeToNumber(e.dropChance)));
+  if (!picked) return null;
+  const { itemTemplateId, itemTemplate, minQuantity, maxQuantity } = picked;
+  return { itemTemplateId, itemTemplate, quantity: Math.max(1, randomIntInclusive(minQuantity, maxQuantity)) };
+}
+
 /**
  * Roll material drops from a drop table and grant them to a player.
  * When `availableSlots` is provided, items that don't fit go to overflow.
@@ -62,6 +74,18 @@ export async function rollAndGrantDropsTx(
   playerId: string,
   dropEntries: DropTableEntry[],
   rolls: number,
+  rarity: ItemRarity = 'common',
+  availableSlots?: number,
+): Promise<DropGrantResult> {
+  const drops = Array.from({ length: rolls }, () => rollDrop(dropEntries)).filter((drop) => drop !== null);
+  return grantDropsTx(tx, playerId, drops, rarity, availableSlots);
+}
+
+/** Give a player what has been rolled. When `availableSlots` is provided, items that don't fit go to overflow. */
+export async function grantDropsTx(
+  tx: Prisma.TransactionClient,
+  playerId: string,
+  drops: RolledDrop[],
   rarity: ItemRarity = 'common',
   availableSlots?: number,
 ): Promise<DropGrantResult> {
@@ -87,18 +111,13 @@ export async function rollAndGrantDropsTx(
   const templateNameCache = new Map<string, string>();
   if (availableSlots != null) {
     const templates = await tx.itemTemplate.findMany({
-      where: { id: { in: dropEntries.map(e => e.itemTemplateId) } },
+      where: { id: { in: drops.map(drop => drop.itemTemplateId) } },
       select: { id: true, name: true },
     });
     for (const t of templates) templateNameCache.set(t.id, t.name);
   }
 
-  for (let i = 0; i < rolls; i++) {
-    const picked = pickWeighted(dropEntries, (e: DropTableEntry) => Math.max(0, decimalLikeToNumber(e.dropChance)));
-    if (!picked) continue;
-
-    const quantity = Math.max(1, randomIntInclusive(picked.minQuantity, picked.maxQuantity));
-
+  for (const { quantity, ...picked } of drops) {
     if (picked.itemTemplate.stackable) {
       const hasStack = existingStacks?.has(picked.itemTemplateId) || grantedStackableTemplates.has(picked.itemTemplateId);
       const needsNewSlot = !hasStack;

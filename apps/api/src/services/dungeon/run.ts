@@ -1,0 +1,184 @@
+import { Prisma, prisma } from '@pocketrealm/database';
+import type {
+  DungeonBonusId,
+  DungeonFloorView,
+  DungeonRunState,
+  DungeonRunView,
+  EncounterMobSnapshot,
+  EncounterRoundSnapshot,
+  RaidParticipant,
+} from '@pocketrealm/shared';
+import {
+  getDungeonMaxHp,
+  getNextTemplateAction,
+  isDungeonBonusId,
+  type DungeonMaximums,
+} from '@pocketrealm/game-engine';
+import { AppError } from '../../middleware/errorHandler';
+import { lockPlayers } from '../../utils/rowLocks';
+import { fetchFreshTemplateData } from '../combatOrchestrationService';
+import type { AttackSkill } from '../combatStatsService';
+import { toInitialMobSnapshot, type EncounterFight } from '../encounterSiteCombatCore';
+import { getGameNumbers } from '../gameNumbersService';
+import { getHpState } from '../hpService';
+import { buildPotionPool } from '../potionService';
+import { getResourceState } from '../resourceService';
+import { getDungeonFloor, loadDungeonMobs } from './floors';
+import { nameDungeonLoot, type DungeonLoot } from './loot';
+
+/** Every server keeps a fight in a form of its own. So a fight goes on where it began. */
+const THIS_SERVER = 'typescript';
+
+/** What a player can change between two rounds. So it is not kept with a fight, but read again for each of them. */
+type Moves = Pick<RaidParticipant, 'template' | 'actionDefinitions' | 'availablePotions'>;
+
+/** A fight by hand between two rounds */
+export interface DungeonFight extends EncounterFight {
+  mobFamilyName: string;
+  initialMobs: EncounterMobSnapshot[];
+  rounds: EncounterRoundSnapshot[];
+  byHand: boolean;
+  attackSkill: AttackSkill;
+  guildXpBoost: number;
+  xpReward: number;
+  turnCost: number;
+  /** The player's own, without the bonuses of the dungeon */
+  maximums: DungeonMaximums;
+}
+
+type StoredFight = Omit<DungeonFight, 'participant'> & {
+  server: string;
+  participant: Omit<RaidParticipant, keyof Moves>;
+};
+
+export interface DungeonRun {
+  playerId: string;
+  week: string;
+  level: number;
+  /** The one that comes next or is being fought. While the player is choosing, the one they have just cleared. */
+  floor: number;
+  state: DungeonRunState;
+  hp: number;
+  stamina: number;
+  mana: number;
+  bonuses: DungeonBonusId[];
+  loot: DungeonLoot;
+  /** Missing in the state `fighting` if the fight runs on another server. */
+  fight: DungeonFight | null;
+  /** Goes up with every change, so that two requests can't both make the same one */
+  step: number;
+}
+
+const runHasChanged = () => new AppError(409, 'Your run has moved on. Take another look at it.', 'DUNGEON_CHANGED');
+
+export async function findDungeonRun(playerId: string): Promise<DungeonRun | null> {
+  const row = await prisma.dungeonRun.findUnique({ where: { playerId } });
+  return row && {
+    ...row,
+    state: row.state as DungeonRunState,
+    bonuses: (row.bonuses as unknown[]).filter(isDungeonBonusId),
+    loot: row.loot as unknown as DungeonLoot,
+    fight: await resumeFight(playerId, row.fight as unknown as StoredFight | null),
+  };
+}
+
+async function resumeFight(playerId: string, stored: StoredFight | null): Promise<DungeonFight | null> {
+  if (stored?.server !== THIS_SERVER) return null;
+  const { participant } = stored;
+  const [{ playerTemplate, actionDefinitions }, availablePotions] = await Promise.all([
+    fetchFreshTemplateData(playerId, participant.maxHp),
+    buildPotionPool(playerId, participant.maxHp),
+  ]);
+  return { ...stored, participant: { ...participant, template: playerTemplate, actionDefinitions, availablePotions } };
+}
+
+function storeFight({ participant, ...fight }: DungeonFight): StoredFight {
+  const { template: _template, actionDefinitions: _actions, availablePotions: _potions, ...fighter } = participant;
+  return { ...fight, server: THIS_SERVER, participant: fighter };
+}
+
+/** The player's run, if it is in one of these states. */
+export async function requireDungeonRun(playerId: string, ...states: DungeonRunState[]): Promise<DungeonRun> {
+  const run = await findDungeonRun(playerId);
+  if (!run) throw new AppError(404, 'You are not in the dungeon', 'NO_DUNGEON_RUN');
+  if (!states.includes(run.state)) throw runHasChanged();
+  return run;
+}
+
+/** Saves a run at its next step, or refuses if another request has been faster. Holds the player from here on. */
+export async function saveDungeonRunTx(
+  tx: Prisma.TransactionClient,
+  { playerId, step, loot, fight, ...run }: DungeonRun,
+): Promise<void> {
+  await lockPlayers(tx, playerId);
+  const { count } = await tx.dungeonRun.updateMany({
+    where: { playerId, step },
+    data: {
+      ...run,
+      step: step + 1,
+      loot: loot as unknown as Prisma.InputJsonArray,
+      fight: fight ? (storeFight(fight) as unknown as Prisma.InputJsonObject) : Prisma.DbNull,
+    },
+  });
+  if (count === 0) throw runHasChanged();
+}
+
+/** Ends a run, or refuses if another request has been faster. Holds the player from here on. */
+export async function endDungeonRunTx(tx: Prisma.TransactionClient, { playerId, step }: DungeonRun): Promise<void> {
+  await lockPlayers(tx, playerId);
+  const { count } = await tx.dungeonRun.deleteMany({ where: { playerId, step } });
+  if (count === 0) throw runHasChanged();
+}
+
+export async function getDungeonMaximums(playerId: string): Promise<DungeonMaximums> {
+  const [{ maxHp }, { stamina, mana }] = await Promise.all([getHpState(playerId), getResourceState(playerId)]);
+  return { maxHp, maxStamina: stamina.max, maxMana: mana.max };
+}
+
+export async function viewDungeonRun(run: DungeonRun): Promise<DungeonRunView> {
+  const { fight } = run;
+  const depth = run.state === 'choosing' ? run.floor : run.floor - 1;
+  const [maximums, nextFloor, clearedFloor, loot] = await Promise.all([
+    fight?.maximums ?? getDungeonMaximums(run.playerId),
+    viewFloor(run, depth + 1),
+    run.state === 'choosing' ? getDungeonFloor(run.week, depth) : null,
+    nameDungeonLoot(run.loot),
+  ]);
+  const { maxStamina, maxMana } = maximums;
+  const maxHp = getDungeonMaxHp(maximums.maxHp, run.bonuses);
+
+  return {
+    week: run.week,
+    level: run.level,
+    state: run.state,
+    depth,
+    player: {
+      hp: Math.min(run.hp, maxHp),
+      maxHp,
+      stamina: Math.min(run.stamina, maxStamina),
+      maxStamina,
+      mana: Math.min(run.mana, maxMana),
+      maxMana,
+    },
+    bonuses: run.bonuses,
+    bonusOffer: clearedFloor?.bonusOffer ?? [],
+    loot,
+    nextFloor,
+    fight: fight && {
+      rounds: fight.rounds,
+      byHand: fight.byHand,
+      nextAction: getNextTemplateAction(fight.participant),
+    },
+  };
+}
+
+async function viewFloor({ week, level }: DungeonRun, floor: number): Promise<DungeonFloorView> {
+  const plan = await getDungeonFloor(week, floor);
+  const [{ mobs }, numbers] = await Promise.all([loadDungeonMobs(plan, level), getGameNumbers()]);
+  return {
+    floor,
+    mobFamilyName: plan.mobFamilyName,
+    mobs: toInitialMobSnapshot(mobs),
+    turnCost: mobs.length * numbers['COMBAT_CONSTANTS.ENCOUNTER_TURN_COST'],
+  };
+}

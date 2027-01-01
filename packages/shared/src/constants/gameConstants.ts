@@ -1086,7 +1086,7 @@ export const DUNGEON_CONSTANTS = {
   DEFEAT_LOOT_LOSS_PERCENT: 50,
 
   /** How deep a computer player gets in a week: this, plus two dice from 0 to `dice` */
-  BOT_DEPTH: { lowest: 3, dice: 5 },
+  BOT_DEPTH: { lowest: 4, dice: 6 },
 
   /** Places that the weekly ranking shows */
   RANKING_SIZE: 20,

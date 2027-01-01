@@ -20,6 +20,7 @@ import type {
 import { BOSS_ENCOUNTER_CONSTANTS, COMBAT_CONSTANTS, COMBAT_ACTION_CONSTANTS, mobDisplayName } from '@pocketrealm/shared';
 import type { CombatParticipantState } from './combatHelpers';
 import {
+  isRooted,
   resolveParticipantActions,
   resolveSupportiveActions,
   resolvePlayerBuffActions,
@@ -119,10 +120,7 @@ export function resolveRaidRound(
   // --- Step 1b: Rooted/feared override — force defend ---
   for (const s of pState) {
     if (s.hp <= 0) continue;
-    const isRooted = input.participants[pState.indexOf(s)]?.activeEffects?.some(
-      e => e.stat === 'rooted' && e.roundsRemaining > 0,
-    );
-    if (isRooted) {
+    if (isRooted(input.participants[pState.indexOf(s)])) {
       const defendDef = playerActionDefs['defend'];
       if (defendDef) {
         s.actionId = 'defend';

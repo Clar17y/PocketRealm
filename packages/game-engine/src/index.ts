@@ -13,6 +13,7 @@ export { resolveRaidRound } from './combat/raidRoundResolver';
 export type { RaidRoundRng } from './combat/raidRoundResolver';
 export { resolveParticipantActions, resolveSupportiveActions, applyResourceCosts } from './combat/combatHelpers';
 export type { CombatParticipantInput, CombatParticipantState } from './combat/combatHelpers';
+export * from './combat/templateMove';
 
 // Turns
 export * from './turns/turnCalculator';
