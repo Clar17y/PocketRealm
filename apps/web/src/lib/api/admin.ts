@@ -1,5 +1,5 @@
 import { fetchApi } from './core';
-import type { StateUpdates } from '@pocketrealm/shared';
+import type { PlayerAttributes, StateUpdates } from '@pocketrealm/shared';
 import type {
   SupportSensitivityFlag,
   SupportTicketStatus,
@@ -146,7 +146,7 @@ export async function adminGrantXp(amount: number) {
   });
 }
 
-export async function adminSetAttributes(data: { attributePoints?: number; attributes?: Record<string, number> }) {
+export async function adminSetAttributes(data: { attributePoints?: number; attributes?: Partial<PlayerAttributes> }) {
   return fetchApi<{ success: boolean; stateUpdates?: StateUpdates }>('/api/v1/admin/player/attributes', {
     method: 'POST',
     body: JSON.stringify(data),

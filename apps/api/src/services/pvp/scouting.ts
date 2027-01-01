@@ -35,14 +35,7 @@ async function calculatePowerRating(playerId: string): Promise<number> {
     + equipStats.dodge
     + equipStats.accuracy;
 
-  const attrs = normalizePlayerAttributes(player?.attributes);
-  const attrTotal = attrs.vitality
-    + attrs.strength
-    + attrs.dexterity
-    + attrs.intelligence
-    + attrs.luck
-    + attrs.evasion;
-
+  const attrTotal = Object.values(normalizePlayerAttributes(player?.attributes)).reduce((sum, points) => sum + points, 0);
   const skillTotal = combatSkills.reduce((sum, skill) => sum + skill.level, 0);
   return statTotal + attrTotal + skillTotal;
 }
@@ -117,9 +110,9 @@ export async function scoutOpponent(attackerId: string, targetId: string) {
     throw new AppError(404, 'Target player not found', 'NOT_FOUND');
   }
 
-  const { 'PVP_CONSTANTS.SCOUT_TURN_COST': turnCost } = await getGameNumbers();
+  const numbers = await getGameNumbers();
   await prisma.$transaction(async (tx) => {
-    await spendPlayerTurnsTx(tx, attackerId, turnCost);
+    await spendPlayerTurnsTx(tx, attackerId, numbers['PVP_CONSTANTS.SCOUT_TURN_COST']);
   });
 
   const [targetEquipment, [targetPower, myPower], targetTemplate, targetSkills, skillPoints] = await Promise.all([
@@ -158,16 +151,14 @@ export async function scoutOpponent(attackerId: string, targetId: string) {
     skillMap[skill.skillType] = skill.level;
   }
 
+  const { spirit } = normalizePlayerAttributes(target.attributes);
   const maxStamina = calculateMaxStamina({
     meleeLevel: skillMap.melee ?? 1,
     rangedLevel: skillMap.ranged ?? 1,
     evasionLevel: skillMap.evasion ?? 1,
-    equipmentStaminaBonus: 0,
-  });
-  const maxMana = calculateMaxMana({
-    magicLevel: skillMap.magic ?? 1,
-    equipmentManaBonus: 0,
-  });
+    spirit,
+  }, numbers);
+  const maxMana = calculateMaxMana({ magicLevel: skillMap.magic ?? 1, spirit }, numbers);
   const talentInvestment = computeTalentInvestment(skillPoints.allocations);
 
   await prisma.pvpScoutLog.create({

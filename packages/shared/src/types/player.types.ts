@@ -34,18 +34,12 @@ export interface PlayerAttributes {
   intelligence: number;
   luck: number;
   evasion: number;
+  spirit: number;
+  speed: number;
+  perception: number;
 }
 
 export type AttributeType = keyof PlayerAttributes;
-
-export const ATTRIBUTE_TYPES: AttributeType[] = [
-  'vitality',
-  'strength',
-  'dexterity',
-  'intelligence',
-  'luck',
-  'evasion',
-];
 
 export const DEFAULT_PLAYER_ATTRIBUTES: PlayerAttributes = {
   vitality: 0,
@@ -54,7 +48,12 @@ export const DEFAULT_PLAYER_ATTRIBUTES: PlayerAttributes = {
   intelligence: 0,
   luck: 0,
   evasion: 0,
+  spirit: 0,
+  speed: 0,
+  perception: 0,
 };
+
+export const ATTRIBUTE_TYPES = Object.keys(DEFAULT_PLAYER_ATTRIBUTES) as AttributeType[];
 
 export type SkillType =
   | 'melee'

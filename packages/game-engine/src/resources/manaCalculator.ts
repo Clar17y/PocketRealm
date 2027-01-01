@@ -1,15 +1,15 @@
-import { MANA_CONSTANTS } from '@pocketrealm/shared';
+import { MANA_CONSTANTS, type GameNumbers } from '@pocketrealm/shared';
 
 export interface ManaCalculationInput {
   magicLevel: number;
-  equipmentManaBonus: number;
+  spirit: number;
 }
 
-export function calculateMaxMana(input: ManaCalculationInput): number {
+export function calculateMaxMana(input: ManaCalculationInput, numbers: GameNumbers): number {
   return (
     MANA_CONSTANTS.BASE_POOL +
     input.magicLevel * MANA_CONSTANTS.POOL_PER_MAGIC_LEVEL +
-    input.equipmentManaBonus
+    input.spirit * numbers['CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT']
   );
 }
 
@@ -18,10 +18,11 @@ export function calculateManaRegenPerSecond(magicLevel: number): number {
     magicLevel * MANA_CONSTANTS.PASSIVE_REGEN_PER_MAGIC_LEVEL;
 }
 
-export function calculateManaRegenPerRound(magicLevel: number): number {
+export function calculateManaRegenPerRound(input: ManaCalculationInput, numbers: GameNumbers): number {
   return (
     MANA_CONSTANTS.BASE_REGEN_PER_ROUND +
-    magicLevel * MANA_CONSTANTS.REGEN_PER_MAGIC_LEVEL
+    input.magicLevel * MANA_CONSTANTS.REGEN_PER_MAGIC_LEVEL +
+    input.spirit * numbers['CHARACTER_CONSTANTS.REGEN_PER_SPIRIT']
   );
 }
 
@@ -37,9 +38,12 @@ export function calculateCurrentMana(
   return Math.min(storedMana + regenAmount, maxMana);
 }
 
-export function calculateManaRestHealPerTurn(magicLevel: number): number {
-  return MANA_CONSTANTS.REST_HEAL_PER_TURN +
-    magicLevel * MANA_CONSTANTS.REST_HEAL_PER_MAGIC_LEVEL;
+export function calculateManaRestHealPerTurn(input: ManaCalculationInput, numbers: GameNumbers): number {
+  return (
+    MANA_CONSTANTS.REST_HEAL_PER_TURN +
+    input.magicLevel * MANA_CONSTANTS.REST_HEAL_PER_MAGIC_LEVEL +
+    input.spirit * numbers['CHARACTER_CONSTANTS.REGEN_PER_SPIRIT']
+  );
 }
 
 export function calculateManaRestHealing(

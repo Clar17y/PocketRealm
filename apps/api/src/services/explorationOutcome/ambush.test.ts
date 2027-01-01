@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
+import { DEFAULT_PLAYER_ATTRIBUTES, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
 vi.mock('@pocketrealm/database', () => import('../../__mocks__/database.js'));
 vi.mock('@pocketrealm/game-engine', () => ({
@@ -161,7 +161,7 @@ function buildContext(): ExplorationOutcomeContext {
       characterXp: 0,
       characterLevel: 1,
       attributePoints: 0,
-      attributes: { vitality: 1, strength: 1, dexterity: 1, intelligence: 1, luck: 1, evasion: 1 },
+      attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, vitality: 1, strength: 1, dexterity: 1, intelligence: 1, luck: 1, evasion: 1 },
     },
     equipmentStats: {
       attack: 1,

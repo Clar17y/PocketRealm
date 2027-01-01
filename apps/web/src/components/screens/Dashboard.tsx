@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { capitalise, type GameNumbers } from '@pocketrealm/shared';
+import { capitalise, getAvailableAttributes, type AttributeType, type GameNumbers, type PlayerAttributes } from '@pocketrealm/shared';
 import { PixelCard } from '@/components/PixelCard';
 import { PixelButton } from '@/components/PixelButton';
 import { StatBar } from '@/components/StatBar';
 import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { ActivityLockBanner } from '@/components/common/ActivityLockBanner';
-import { Coins, TrendingUp, MapPin, Sword, Pickaxe, Hammer, Heart, Crosshair, Sparkles, Dice5, Wind } from 'lucide-react';
+import { Coins, TrendingUp, MapPin, Sword, Pickaxe, Hammer, Heart, Crosshair, Sparkles, Dice5, Wind, Flame, Zap, Eye } from 'lucide-react';
 import Image from 'next/image';
 import { getStaggerDelay } from '@/lib/animations';
 import { uiIconSrc } from '@/lib/assets';
@@ -41,32 +41,23 @@ interface DashboardProps {
   characterProgression: {
     characterLevel: number;
     attributePoints: number;
-    attributes: {
-      vitality: number;
-      strength: number;
-      dexterity: number;
-      intelligence: number;
-      luck: number;
-      evasion: number;
-    };
+    attributes: PlayerAttributes;
   };
   activityLog: ActivityLogEntry[];
-  onAllocateAttribute?: (
-    attribute: 'vitality' | 'strength' | 'dexterity' | 'intelligence' | 'luck' | 'evasion',
-    points?: number
-  ) => Promise<void>;
+  onAllocateAttribute?: (attribute: AttributeType, points?: number) => Promise<void>;
 }
 
-const ATTRIBUTE_META = {
+const ATTRIBUTE_META: Record<AttributeType, { label: string; icon: LucideIcon; color: string }> = {
   vitality: { label: 'Vitality', icon: Heart, color: 'var(--rpg-green-light)' },
   strength: { label: 'Strength', icon: Sword, color: 'var(--rpg-red)' },
   dexterity: { label: 'Dexterity', icon: Crosshair, color: 'var(--rpg-blue-light)' },
   intelligence: { label: 'Intelligence', icon: Sparkles, color: 'var(--rpg-purple)' },
   luck: { label: 'Luck', icon: Dice5, color: 'var(--rpg-gold)' },
   evasion: { label: 'Evasion', icon: Wind, color: 'var(--rpg-blue-light)' },
-} as const;
-
-type AttributeType = keyof typeof ATTRIBUTE_META;
+  spirit: { label: 'Spirit', icon: Flame, color: 'var(--rpg-purple)' },
+  speed: { label: 'Speed', icon: Zap, color: 'var(--rpg-gold)' },
+  perception: { label: 'Perception', icon: Eye, color: 'var(--rpg-green-light)' },
+};
 
 function describeLuck(numbers: GameNumbers): string {
   const critChance = numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'];
@@ -84,12 +75,16 @@ function describeAttributes(numbers: GameNumbers): Record<AttributeType, string>
     intelligence: 'Magic damage + accuracy',
     luck: describeLuck(numbers),
     evasion: 'Dodge chance',
+    spirit: `+${formatNumber(numbers['CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT'])} max stamina and mana, +${formatNumber(numbers['CHARACTER_CONSTANTS.REGEN_PER_SPIRIT'])} of both each round`,
+    speed: `+${formatPercent(numbers['CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED'])} chance to hit twice, and you go first more often`,
+    perception: `+${formatPercent(numbers['CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION'])} sites, resources and hidden caches found, up to ${formatPercent(numbers['CHARACTER_CONSTANTS.MAX_FIND_BONUS'])}`,
   };
 }
 
 export function Dashboard({ playerData, skills, onNavigate, characterProgression, activityLog, onAllocateAttribute }: DashboardProps) {
   const [allocating, setAllocating] = useState<AttributeType | null>(null);
-  const descriptions = describeAttributes(useGameNumbers());
+  const gameNumbers = useGameNumbers();
+  const descriptions = describeAttributes(gameNumbers);
 
   const handleAllocate = async (attribute: AttributeType) => {
     if (!onAllocateAttribute || characterProgression.attributePoints <= 0 || allocating) return;
@@ -302,8 +297,8 @@ export function Dashboard({ playerData, skills, onNavigate, characterProgression
           />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {Object.entries(ATTRIBUTE_META).map(([key, meta], index) => {
-            const attribute = key as AttributeType;
+          {getAvailableAttributes(gameNumbers).map((attribute, index) => {
+            const meta = ATTRIBUTE_META[attribute];
             const Icon = meta.icon;
             const disabled = characterProgression.attributePoints <= 0 || allocating !== null;
             return (

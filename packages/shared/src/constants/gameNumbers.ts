@@ -27,7 +27,10 @@ const PERCENT_RULE = { lowest: 0, highest: 100, whole: true } as const;
 const SMALL_TURN_COST_RULE = { lowest: 1, highest: 1_000, whole: true } as const;
 const TURN_COST_RULE = { lowest: 1, highest: 10_000, whole: true } as const;
 const DISCOVERY_CHANCE_RULE = { lowest: 0, highest: 0.01, whole: false } as const;
-const HP_PER_POINT_RULE = { lowest: 0, highest: 20, whole: true } as const;
+/** Max HP, max stamina and max mana for a point or a level. */
+const POOL_PER_POINT_RULE = { lowest: 0, highest: 20, whole: true } as const;
+const BONUS_PER_POINT_RULE = { lowest: 0, highest: 2, whole: false } as const;
+const CHANCE_PER_POINT_RULE = { lowest: 0, highest: 0.05, whole: false } as const;
 const SHARE_RULE = { lowest: 0, highest: 1, whole: false } as const;
 
 /**
@@ -142,11 +145,11 @@ export const GAME_NUMBER_RULES = {
   },
   'HP_CONSTANTS.HP_PER_VITALITY': {
     original: HP_CONSTANTS.HP_PER_VITALITY,
-    ...HP_PER_POINT_RULE,
+    ...POOL_PER_POINT_RULE,
   },
   'HP_CONSTANTS.HP_PER_LEVEL': {
     original: HP_CONSTANTS.HP_PER_LEVEL,
-    ...HP_PER_POINT_RULE,
+    ...POOL_PER_POINT_RULE,
   },
   'HP_CONSTANTS.REST_HEAL_SHARE': {
     original: HP_CONSTANTS.REST_HEAL_SHARE,
@@ -154,9 +157,7 @@ export const GAME_NUMBER_RULES = {
   },
   'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': {
     original: CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK,
-    lowest: 0,
-    highest: 0.05,
-    whole: false,
+    ...CHANCE_PER_POINT_RULE,
   },
   'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': {
     original: CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK,
@@ -177,6 +178,30 @@ export const GAME_NUMBER_RULES = {
     lowest: 0,
     highest: 10,
     whole: false,
+  },
+  'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': {
+    original: CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT,
+    ...POOL_PER_POINT_RULE,
+  },
+  'CHARACTER_CONSTANTS.REGEN_PER_SPIRIT': {
+    original: CHARACTER_CONSTANTS.REGEN_PER_SPIRIT,
+    ...BONUS_PER_POINT_RULE,
+  },
+  'CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED': {
+    original: CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED,
+    ...CHANCE_PER_POINT_RULE,
+  },
+  'CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED': {
+    original: CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED,
+    ...BONUS_PER_POINT_RULE,
+  },
+  'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': {
+    original: CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION,
+    ...SHARE_RULE,
+  },
+  'CHARACTER_CONSTANTS.MAX_FIND_BONUS': {
+    original: CHARACTER_CONSTANTS.MAX_FIND_BONUS,
+    ...SHARE_RULE,
   },
   /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
   STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },

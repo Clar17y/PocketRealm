@@ -258,6 +258,7 @@ import { getGameNumbers } from '../../services/gameNumbersService';
 import { spendPlayerTurnsTx } from '../../services/turnBankService';
 import { simulateExploration } from '@pocketrealm/game-engine';
 import {
+  DEFAULT_PLAYER_ATTRIBUTES,
   EXPLORATION_TRACKING_CONSTANTS,
   ORIGINAL_GAME_NUMBERS,
   RESOURCE_PROSPECTING_CONSTANTS,
@@ -334,7 +335,7 @@ const BASE_EXPLORATION_OUTCOME_CONTEXT = {
     characterXp: 0,
     characterLevel: 1,
     attributePoints: 0,
-    attributes: { vitality: 1, strength: 1, dexterity: 1, intelligence: 1, luck: 1, evasion: 1 },
+    attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, vitality: 1, strength: 1, dexterity: 1, intelligence: 1, luck: 1, evasion: 1 },
   },
   equipmentStats: {
     attack: 5,

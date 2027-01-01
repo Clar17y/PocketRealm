@@ -7,6 +7,7 @@ import { getPlayerTaxRate, calculateEffectiveTurns } from '../../services/guildT
 import { getActiveZoneModifiers } from '../../services/worldEventService';
 import { getHasActivePremiumEntitlement } from '../../services/premiumEntitlement';
 import { getGameNumbers } from '../../services/gameNumbersService';
+import { getPlayerProgressionState } from '../../services/attributesService';
 import { PREMIUM_CONSTANTS } from '@pocketrealm/shared';
 import { estimateQuerySchema } from '../../services/exploration/helpers';
 
@@ -60,11 +61,13 @@ estimateRouter.get('/estimate', asyncHandler(async (req, res) => {
     const { taxRate } = await getPlayerTaxRate(playerId);
     const effectiveTurns = calculateEffectiveTurns(query.turns, taxRate);
     const hasChampion = await getHasActivePremiumEntitlement(prisma, playerId);
+    const { attributes } = await getPlayerProgressionState(playerId);
 
     res.json({
       estimate: estimateExploration(effectiveTurns, await getGameNumbers(), zoneExitChance, {
         spawnRateMultiplier,
         hiddenCacheRateMultiplier: hasChampion ? PREMIUM_CONSTANTS.BONUS_MULTIPLIER : 1,
+        perception: attributes.perception,
       }),
       taxRate,
       effectiveTurns,

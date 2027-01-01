@@ -266,6 +266,7 @@ async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteSe
         ? RESOURCE_PROSPECTING_CONSTANTS.RESOURCE_NODE_RATE_MULTIPLIER
         : 1,
       hiddenCacheRateMultiplier: hasChampion ? PREMIUM_CONSTANTS.BONUS_MULTIPLIER : 1,
+      perception: progression.attributes.perception,
     };
 
     const outcomes = isTutorialExplore

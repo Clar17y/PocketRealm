@@ -1,42 +1,34 @@
-import { STAMINA_CONSTANTS } from '@pocketrealm/shared';
+import { STAMINA_CONSTANTS, type GameNumbers } from '@pocketrealm/shared';
 
-interface StaminaCalculationInput {
+export interface StaminaCalculationInput {
   meleeLevel: number;
   rangedLevel: number;
   evasionLevel: number;
-  equipmentStaminaBonus: number;
+  spirit: number;
 }
 
-export function calculateMaxStamina(input: StaminaCalculationInput): number {
-  const avgLevel = Math.floor(
-    (input.meleeLevel + input.rangedLevel + input.evasionLevel) / 3
-  );
+function getAverageLevel(input: StaminaCalculationInput): number {
+  return Math.floor((input.meleeLevel + input.rangedLevel + input.evasionLevel) / 3);
+}
+
+export function calculateMaxStamina(input: StaminaCalculationInput, numbers: GameNumbers): number {
   return (
     STAMINA_CONSTANTS.BASE_POOL +
-    avgLevel * STAMINA_CONSTANTS.POOL_PER_SKILL_LEVEL +
-    input.equipmentStaminaBonus
+    getAverageLevel(input) * STAMINA_CONSTANTS.POOL_PER_SKILL_LEVEL +
+    input.spirit * numbers['CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT']
   );
 }
 
-export function calculateStaminaRegenPerSecond(
-  meleeLevel: number,
-  rangedLevel: number,
-  evasionLevel: number,
-): number {
-  const avgLevel = Math.floor((meleeLevel + rangedLevel + evasionLevel) / 3);
+export function calculateStaminaRegenPerSecond(input: StaminaCalculationInput): number {
   return STAMINA_CONSTANTS.PASSIVE_REGEN_PER_SECOND +
-    avgLevel * STAMINA_CONSTANTS.PASSIVE_REGEN_PER_SKILL_LEVEL;
+    getAverageLevel(input) * STAMINA_CONSTANTS.PASSIVE_REGEN_PER_SKILL_LEVEL;
 }
 
-export function calculateStaminaRegenPerRound(
-  meleeLevel: number,
-  rangedLevel: number,
-  evasionLevel: number
-): number {
-  const avgLevel = Math.floor((meleeLevel + rangedLevel + evasionLevel) / 3);
+export function calculateStaminaRegenPerRound(input: StaminaCalculationInput, numbers: GameNumbers): number {
   return (
     STAMINA_CONSTANTS.BASE_REGEN_PER_ROUND +
-    avgLevel * STAMINA_CONSTANTS.REGEN_PER_SKILL_LEVEL
+    getAverageLevel(input) * STAMINA_CONSTANTS.REGEN_PER_SKILL_LEVEL +
+    input.spirit * numbers['CHARACTER_CONSTANTS.REGEN_PER_SPIRIT']
   );
 }
 
@@ -52,14 +44,12 @@ export function calculateCurrentStamina(
   return Math.min(storedStamina + regenAmount, maxStamina);
 }
 
-export function calculateStaminaRestHealPerTurn(
-  meleeLevel: number,
-  rangedLevel: number,
-  evasionLevel: number,
-): number {
-  const avgLevel = Math.floor((meleeLevel + rangedLevel + evasionLevel) / 3);
-  return STAMINA_CONSTANTS.REST_HEAL_PER_TURN +
-    avgLevel * STAMINA_CONSTANTS.REST_HEAL_PER_SKILL_LEVEL;
+export function calculateStaminaRestHealPerTurn(input: StaminaCalculationInput, numbers: GameNumbers): number {
+  return (
+    STAMINA_CONSTANTS.REST_HEAL_PER_TURN +
+    getAverageLevel(input) * STAMINA_CONSTANTS.REST_HEAL_PER_SKILL_LEVEL +
+    input.spirit * numbers['CHARACTER_CONSTANTS.REGEN_PER_SPIRIT']
+  );
 }
 
 export function calculateStaminaRestHealing(

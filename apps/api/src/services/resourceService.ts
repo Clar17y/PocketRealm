@@ -15,6 +15,8 @@ import {
 } from '@pocketrealm/game-engine';
 import type { ResourceState } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { normalizePlayerAttributes } from './attributesService';
+import { getGameNumbers } from './gameNumbersService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import {
   applyGuildTaxTx,
@@ -73,21 +75,25 @@ export async function getResourceState(
       lastStaminaRegenAt: true,
       currentMana: true,
       lastManaRegenAt: true,
+      attributes: true,
     },
   });
 
   if (!player) throw new AppError(404, 'Player not found', 'NOT_FOUND');
 
   const skills = preloadedSkillLevels ?? await getSkillLevels(playerId);
+  const numbers = await getGameNumbers();
+  const { spirit } = normalizePlayerAttributes(player.attributes);
 
   // Stamina
-  const maxStamina = calculateMaxStamina({
+  const staminaInput = {
     meleeLevel: skills.melee,
     rangedLevel: skills.ranged,
     evasionLevel: skills.evasion,
-    equipmentStaminaBonus: 0, // no equipment stamina bonus yet
-  });
-  const staminaRegenPerSecond = calculateStaminaRegenPerSecond(skills.melee, skills.ranged, skills.evasion);
+    spirit,
+  };
+  const maxStamina = calculateMaxStamina(staminaInput, numbers);
+  const staminaRegenPerSecond = calculateStaminaRegenPerSecond(staminaInput);
   const currentStamina = calculateCurrentStamina(
     player.currentStamina,
     player.lastStaminaRegenAt,
@@ -95,17 +101,10 @@ export async function getResourceState(
     staminaRegenPerSecond,
     now,
   );
-  const staminaRegenPerRound = calculateStaminaRegenPerRound(
-    skills.melee,
-    skills.ranged,
-    skills.evasion,
-  );
 
   // Mana
-  const maxMana = calculateMaxMana({
-    magicLevel: skills.magic,
-    equipmentManaBonus: 0, // no equipment mana bonus yet
-  });
+  const manaInput = { magicLevel: skills.magic, spirit };
+  const maxMana = calculateMaxMana(manaInput, numbers);
   const manaRegenPerSecond = calculateManaRegenPerSecond(skills.magic);
   const currentMana = calculateCurrentMana(
     player.currentMana,
@@ -114,22 +113,21 @@ export async function getResourceState(
     manaRegenPerSecond,
     now,
   );
-  const manaRegenPerRound = calculateManaRegenPerRound(skills.magic);
 
   return {
     stamina: {
       current: currentStamina,
       max: maxStamina,
-      regenPerRound: staminaRegenPerRound,
+      regenPerRound: calculateStaminaRegenPerRound(staminaInput, numbers),
       regenPerSecond: staminaRegenPerSecond,
-      restHealPerTurn: calculateStaminaRestHealPerTurn(skills.melee, skills.ranged, skills.evasion),
+      restHealPerTurn: calculateStaminaRestHealPerTurn(staminaInput, numbers),
     },
     mana: {
       current: currentMana,
       max: maxMana,
-      regenPerRound: manaRegenPerRound,
+      regenPerRound: calculateManaRegenPerRound(manaInput, numbers),
       regenPerSecond: manaRegenPerSecond,
-      restHealPerTurn: calculateManaRestHealPerTurn(skills.magic),
+      restHealPerTurn: calculateManaRestHealPerTurn(manaInput, numbers),
     },
     lastStaminaRegenAt: player.lastStaminaRegenAt,
     lastManaRegenAt: player.lastManaRegenAt,
