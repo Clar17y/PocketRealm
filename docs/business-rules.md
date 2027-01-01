@@ -28,6 +28,7 @@ All major actions call `assertCanAct()` which checks:
 | PvP Scouting | Yes | No |
 | Exploration | No | Yes |
 | Combat (encounter sites) | No | Yes |
+| Endless Dungeon | Yes | Yes |
 | Gathering | Yes (if node present) | Yes (if node present) |
 | Rest | Yes | Yes |
 | Travel | Yes | Yes |
@@ -43,6 +44,7 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 |--------|------------|
 | Combat | `COMBAT_CONSTANTS.ENCOUNTER_TURN_COST` per mob\* |
 | Full clear (pre-charged) | All remaining rooms' mob costs upfront |
+| Endless Dungeon | The same per mob\*, for each floor |
 | HP Rest | Player-chosen amount (slider) |
 | Recovery exit | `recoveryCost` (set at knockout) |
 | Exploration | Player-chosen amount (slider, 10–10,000) |
@@ -183,6 +185,23 @@ Exploration discovers site → Site created (rooms + mobs)
 - **Decay**: if room empties from decay, auto-advances to next room
 - **Abandon**: player can abandon site (loses remaining rooms)
 
+## Endless Dungeon
+
+```
+Entrance ──→ READY ──(won)──→ CHOOSING ──(bonus)──→ READY on the next floor
+               │  └──(by hand)──→ FIGHTING ──(won)──→ CHOOSING
+               │
+               └── leaving pays all of the loot; a defeat, or leaving while FIGHTING, pays half of it
+```
+
+- One dungeon a week for everybody on all three servers, from Monday 00:00 UTC. One run at a time, as many as the player likes
+- A run has its own HP, stamina and mana. Nobody is knocked out, and nothing outside waits for the run
+- Coming in and beginning a fight need what every activity needs: not recovering, not over-encumbered. It works in towns and in the wild
+- The template alone earns 1.5 times the loot. One move or target of the player's own, or another template in the middle of the fight, makes the floor pay the ordinary loot
+- Loot goes into the backpack when the run ends. What has no room waits as pending loot
+- Pays skill XP and counts for quests, but not for achievements or the bestiary
+- All rules and numbers: [Endless Dungeon](reference/endless-dungeon.md)
+
 ## Boss Encounter Lifecycle
 
 ```
@@ -293,7 +312,7 @@ Ordered action slot lists defining a player's combat rotation for auto-resolved 
 
 ## Announced Attacks
 
-- Every monster in camps, ambushes and training announces its strong attack one round ahead (`isTelegraphed`), together with its damage type and the damage to expect after the player's defence
+- Every monster in camps, ambushes, training and the Endless Dungeon announces its strong attack one round ahead (`isTelegraphed`), together with its damage type and the damage to expect after the player's defence
 - Ordinary monsters do two light attacks and a strong one (`ROLE_ACTION_MULTIPLIERS.trash`), on average as much damage as three normal attacks. Elites announce their spike, mini-bosses their special attack and their finisher
 - In ambushes and training a monster casts its spells in their fixed rounds. Of every three attacks one is strong: a damage spell if there is one among them, or else the last of the three
 - Every monster starts at a random point of its moves. Only the finisher of a mini-boss never opens a fight

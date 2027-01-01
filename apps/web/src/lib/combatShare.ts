@@ -52,6 +52,8 @@ export interface EncounterSiteShareInput {
   zoneName?: string | null;
   room?: number | null;
   totalRooms?: number | null;
+  /** In the Endless Dungeon, in place of the room */
+  floor?: number | null;
   createdAt?: string;
   chestReward?: unknown;
 }
@@ -235,6 +237,7 @@ export function formatEncounterSiteShareText(input: EncounterSiteShareInput): st
   if (input.room !== undefined && input.room !== null) {
     lines.push(input.totalRooms ? `Room: ${input.room}/${input.totalRooms}` : `Room: ${input.room}`);
   }
+  if (input.floor) lines.push(`Floor: ${input.floor}`);
   if (input.createdAt) lines.push(`Time: ${input.createdAt}`);
   lines.push('');
   lines.push('Rounds');

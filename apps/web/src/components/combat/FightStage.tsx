@@ -279,6 +279,8 @@ export function FightStage({
   const isCrowd = foes.length > 2;
   // Two to a row, or three when there are three or five.
   const perRow = isCrowd && foes.length !== 4 ? 3 : isGroup ? 2 : 1;
+  // On most phones two rows would otherwise push the hero behind the controls.
+  const isTight = foes.length > perRow;
   const landsAt = beats.at(-1)?.pops.find((pop) => pop.target === STAGE_HERO && isDamage(pop))?.delayMs ?? 0;
   const heroHp = useDelayedValue(hero.hp, landsAt * pace);
 
@@ -332,7 +334,10 @@ export function FightStage({
               reach={isGroup ? '26px -16px' : '28px -6px'}
               effects={hero.effects}
               isFallen={heroHp <= 0}
-              className={isGroup ? 'size-32 @2xl:size-48' : 'size-48'}
+              className={cn(
+                isGroup ? 'size-32 @2xl:size-48' : 'size-48',
+                isTight && 'max-sm:[@media(max-height:800px)]:size-24',
+              )}
             />
           </div>
 
@@ -369,7 +374,10 @@ export function FightStage({
                     isFallen={isFallen}
                     warning={foe.warning}
                     isLast={index % perRow === perRow - 1 || index === foes.length - 1}
-                    className={isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : 'size-48'}
+                    className={cn(
+                      isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : 'size-48',
+                      isTight && 'max-sm:[@media(max-height:800px)]:size-16',
+                    )}
                   />
                   {onSetTarget && !isFallen && (
                     <button

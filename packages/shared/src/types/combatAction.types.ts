@@ -180,6 +180,13 @@ export interface CombatTemplateData {
   updatedAt: string;
 }
 
+/** What a player does in the next round if they leave it to their template. */
+export interface NextTemplateAction {
+  actionId: string;
+  /** The move in the template. It differs if they can't make it and defend instead. */
+  intendedActionId: string;
+}
+
 // --- Resource State ---
 export interface ResourceState {
   current: number;

@@ -125,6 +125,8 @@ model Player {
   bestiaryPrefixes   PlayerBestiaryPrefix[]
   activityLogs       ActivityLog[]
   encounterSites     EncounterSite[]
+  dungeonRun         DungeonRun?
+  dungeonRecords     DungeonRecord[]
   knownRecipes       PlayerRecipe[]
   resourceNodes        PlayerResourceNode[]
   zoneDiscoveries      PlayerZoneDiscovery[]
@@ -790,6 +792,7 @@ model MobFamily {
   encounterSites  EncounterSite[]
   advancedRecipes CraftingRecipe[]
   chestDropTables ChestDropTable[]
+  dungeonFloors   DungeonFloor[]
 
   @@map("mob_families")
 }
@@ -878,6 +881,60 @@ model ChestDropTable {
   @@index([mobFamilyId, chestRarity])
   @@index([mobFamilyId, zoneId, chestRarity])
   @@map("chest_drop_tables")
+}
+
+// =============================================================================
+// ENDLESS DUNGEON
+// =============================================================================
+
+// What waits on a floor of a week's dungeon. Rolled when the first player gets there, so that everybody meets the same.
+model DungeonFloor {
+  week        String @db.VarChar(10) // The Monday on which it begins (UTC), such as 2027-01-04
+  floor       Int
+  mobFamilyId String @map("mob_family_id")
+  mobs        Json
+  bonusOffer  Json   @map("bonus_offer")
+
+  mobFamily MobFamily @relation(fields: [mobFamilyId], references: [id], onDelete: Cascade)
+
+  @@id([week, floor])
+  @@index([mobFamilyId])
+  @@map("dungeon_floors")
+}
+
+// The run a player is on. It is gone once they leave or are defeated.
+model DungeonRun {
+  id       Int    @id @default(autoincrement())
+  playerId String @unique @map("player_id")
+  week     String @db.VarChar(10)
+  level    Int
+  floor    Int    @default(1)
+  state    String @default("ready") @db.VarChar(16) // ready, fighting or choosing
+  hp       Int
+  stamina  Int
+  mana     Int
+  bonuses  Json   @default("[]")
+  loot     Json   @default("[]")
+  fight    Json?
+  step     Int    @default(0) // Grows with every change, so that of two requests at once only one counts
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@map("dungeon_runs")
+}
+
+// The most floors that a player has cleared in one run of a week
+model DungeonRecord {
+  week      String   @db.VarChar(10)
+  playerId  String   @map("player_id")
+  depth     Int
+  reachedAt DateTime @default(now()) @map("reached_at")
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([week, playerId])
+  @@index([playerId])
+  @@map("dungeon_records")
 }
 
 // =============================================================================

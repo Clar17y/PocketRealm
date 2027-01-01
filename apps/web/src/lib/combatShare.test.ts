@@ -320,6 +320,13 @@ describe('formatEncounterSiteShareText', () => {
     expect(text).toContain('R2 Goblin: Staggered');
   });
 
+  it('names the floor of the Endless Dungeon in place of a room', () => {
+    const text = formatEncounterSiteShareText({ outcome: 'Victory', siteName: 'Endless Dungeon', floor: 7, rounds: [] });
+
+    expect(text).toContain('Site: Endless Dungeon\nFloor: 7\n');
+    expect(text).not.toContain('Room:');
+  });
+
   it('includes live encounter chest materials and recipe in share text', () => {
     const text = formatEncounterSiteShareText({
       outcome: 'Victory',

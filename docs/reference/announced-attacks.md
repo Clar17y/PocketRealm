@@ -1,7 +1,8 @@
 # Announced Attacks
 
-Every monster in camps, ambushes and training shows its strong attack one round ahead. Counter or Ward against it also costs the
-monster its next move. A combat template can react to what is announced, and each of its steps can choose whom to hit.
+Every monster in camps, ambushes, training and the Endless Dungeon shows its strong attack one round ahead. Counter or Ward against it
+also costs the monster its next move. A combat template can react to what is announced, and each of its steps can choose whom to hit.
+A floor of the dungeon is a room here: what this page says about rooms is true for both.
 
 The TypeScript server, Rattle and Blood share the database, so a template saved on one of them plays on all three. This page says
 what they have to do alike. What the rules mean for players is in `../business-rules.md` ("Combat Templates", "Announced Attacks").

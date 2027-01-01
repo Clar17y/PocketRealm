@@ -1,4 +1,4 @@
-import type { CombatPotion } from '@pocketrealm/shared';
+import type { BossActiveEffect, CombatPotion } from '@pocketrealm/shared';
 
 export type ResourcePotionType = 'hp' | 'stamina' | 'mana';
 
@@ -29,4 +29,27 @@ export function findStrongestResourcePotionIndex(
   }
 
   return bestIndex;
+}
+
+/** What a cleansing potion takes away: weaker values, and damage over time from magic. */
+export function findCleansableEffects(activeEffects: readonly BossActiveEffect[]) {
+  return {
+    statDebuffs: activeEffects.filter(
+      (effect) => effect.stat !== 'potionSickness' && effect.modifier < 0 && !effect.damagePerRound,
+    ),
+    magicDots: activeEffects.filter(
+      (effect) => effect.damagePerRound && effect.damagePerRound > 0 && effect.dotDamageType === 'magic',
+    ),
+  };
+}
+
+/** Whether a potion of this kind works now: not with potion sickness, and a cleansing one not without something to cleanse. */
+export function canUsePotion(
+  potionType: CombatPotion['potionType'],
+  activeEffects: readonly BossActiveEffect[],
+): boolean {
+  if (activeEffects.some(({ stat }) => stat === 'potionSickness')) return false;
+  if (potionType !== 'cleanse') return true;
+  const { statDebuffs, magicDots } = findCleansableEffects(activeEffects);
+  return statDebuffs.length > 0 || magicDots.length > 0;
 }

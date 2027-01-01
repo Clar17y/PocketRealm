@@ -12,8 +12,10 @@ export * from './combat/conditionEvaluator';
 export { announceMoves } from './combat/raidMobPhase';
 export { resolveRaidRound } from './combat/raidRoundResolver';
 export type { RaidRoundRng } from './combat/raidRoundResolver';
-export { resolveParticipantActions, resolveSupportiveActions, applyResourceCosts } from './combat/combatHelpers';
+export { isRooted, resolveParticipantActions, resolveSupportiveActions, applyResourceCosts } from './combat/combatHelpers';
 export type { CombatParticipantInput, CombatParticipantState } from './combat/combatHelpers';
+export * from './combat/templateMove';
+export { canUsePotion } from './combat/potionSelection';
 
 // Turns
 export * from './turns/turnCalculator';
@@ -62,6 +64,12 @@ export type { BetValidation } from './casino/roulette';
 
 // Expedition
 export { generateExpeditionRooms } from './expedition/roomGenerator';
+
+// Endless dungeon
+export * from './dungeon/dungeonFloor';
+export * from './dungeon/dungeonMobs';
+export * from './dungeon/dungeonBonuses';
+export * from './dungeon/dungeonLoot';
 
 // Utils
 export { clamp, randomUnit } from './utils/math';

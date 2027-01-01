@@ -7,11 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.88',
+    version: '0.89',
     date: '2027-01-01',
     title: 'New Faces, New Armour',
     summary:
       'All 29 monsters of the four raids have new pictures, larger and each with a shape of its own: wolves that snarl and howl, spiders that weave, spit and carry their eggs, bandits in the middle of a strike, and plants that bite. The four bosses have twice the detail. Six monsters that were too dark to see are redrawn as well: Dire Wolf, Bat Swarm Lord, Venomous Spider, Shard Elemental, Tentacle Horror and Eldritch Abomination. The 15 pieces of the Vanguard, Sharpshooter and Arcanist sets have pictures of their own instead of borrowed ones, and your hero wears them in fights.',
+  },
+  {
+    version: '0.88',
+    date: '2027-01-01',
+    title: 'The Endless Dungeon',
+    summary:
+      'A dungeon without a last floor has opened in the Combat menu. Its monsters match your level and get stronger with every floor. After each floor you take one of three bonuses and go deeper, or leave with your loot. A defeat costs half of it. Let your template fight for 50% more loot, or play round by round: you see what the monsters have announced and the next move of your template, and can replace it with one of your own. Everybody meets the same monsters for a week, and a ranking shows who got deepest. A new dungeon opens every Monday.',
   },
   {
     version: '0.87',

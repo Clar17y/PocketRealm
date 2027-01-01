@@ -3,7 +3,7 @@ import { trackProgress } from './progressService';
 
 export async function trackEncounterSiteKillProgress(
   playerId: string,
-  killedMobs: EncounterMobSlot[],
+  killedMobs: readonly Pick<EncounterMobSlot, 'prefix'>[],
 ): Promise<QuestProgressUpdate[]> {
   if (killedMobs.length === 0) return [];
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PREMIUM_CONSTANTS, TURN_CONSTANTS } from '@pocketrealm/shared';
+import type { Dungeon } from '@/components/screens/Dungeon';
 import { GameScreenRenderer } from './GameScreenRenderer';
 
 const { dashboardSpy } = vi.hoisted(() => ({
@@ -15,6 +16,9 @@ const { guildScreenSpy } = vi.hoisted(() => ({
 }));
 const { vexScreenSpy } = vi.hoisted(() => ({
   vexScreenSpy: vi.fn(),
+}));
+const { dungeonSpy } = vi.hoisted(() => ({
+  dungeonSpy: vi.fn(),
 }));
 const { raidsScreenSpy } = vi.hoisted(() => ({
   raidsScreenSpy: vi.fn(),
@@ -48,6 +52,13 @@ vi.mock('@/components/screens/VexScreen', () => ({
   },
 }));
 
+vi.mock('@/components/screens/Dungeon', () => ({
+  Dungeon: (props: unknown) => {
+    dungeonSpy(props);
+    return null;
+  },
+}));
+
 vi.mock('@/components/screens/RaidsScreen', () => ({
   RaidsScreen: (props: unknown) => {
     raidsScreenSpy(props);
@@ -66,6 +77,7 @@ afterEach(() => {
   inventorySpy.mockReset();
   guildScreenSpy.mockReset();
   vexScreenSpy.mockReset();
+  dungeonSpy.mockReset();
   raidsScreenSpy.mockReset();
 });
 
@@ -417,5 +429,24 @@ describe('GameScreenRenderer', () => {
     props.onStateUpdates({ gold: 250 });
 
     expect(handleStateUpdates).toHaveBeenCalledWith({ gold: 250 });
+  });
+
+  it('routes the dungeon and takes over what a fight there has changed', () => {
+    const setTurns = vi.fn();
+    const handleStateUpdates = vi.fn();
+    const updateQuestProgress = vi.fn();
+
+    renderGameScreen(null, { activeScreen: 'dungeon', setTurns, handleStateUpdates, updateQuestProgress });
+
+    const { onSideEffects } = dungeonSpy.mock.calls[0][0] as React.ComponentProps<typeof Dungeon>;
+    onSideEffects({
+      turns: { currentTurns: 900, timeToCapMs: null, lastRegenAt: '2026-04-01T00:00:00.000Z' },
+      stateUpdates: {},
+      questProgress: [],
+    });
+
+    expect(setTurns).toHaveBeenCalledWith(900);
+    expect(handleStateUpdates).toHaveBeenCalledWith({});
+    expect(updateQuestProgress).toHaveBeenCalledWith([]);
   });
 });

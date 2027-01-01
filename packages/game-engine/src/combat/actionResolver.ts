@@ -55,7 +55,7 @@ const LOST_MOVE: ActionDefinition = {
   cost: { stamina: 0, mana: 0 },
 };
 
-function canAfford(
+export function canAfford(
   action: ActionDefinition,
   currentStamina: number,
   currentMana: number,

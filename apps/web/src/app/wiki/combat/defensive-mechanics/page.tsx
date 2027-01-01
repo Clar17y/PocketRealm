@@ -109,7 +109,8 @@ export default function DefensiveMechanicsPage() {
 
       <h2>Announced Attacks</h2>
       <p>
-        Every monster that you meet in a camp, in an ambush or in training
+        Every monster that you meet in a camp, in an ambush, in training or in
+        the <a href="/wiki/exploration/endless-dungeon">Endless Dungeon</a>{' '}
         announces its strong attack one round ahead. The sign above it shows the
         attack, whether it is physical or magic, and about how much damage it
         will do to you. Your answers:
