@@ -1,4 +1,5 @@
 import { resolveUrl } from '../resolveUrl';
+import { clearSession, isSessionMissing, readSession, storeSession } from '../session';
 
 const API_URL = resolveUrl();
 
@@ -37,91 +38,91 @@ export interface TaxInfo {
   guildId: string;
 }
 
-type RefreshOutcome =
-  | { ok: true; accessToken: string; refreshToken: string }
-  | { ok: false; reason: 'missing' | 'invalid' | 'network' | 'bad_response' };
-
 const ACCESS_TOKEN_REFRESH_WINDOW_MS = 60_000;
-let refreshInFlight: Promise<RefreshOutcome> | null = null;
+/** How long a refused refresh waits for the tokens of another tab or website. */
+const OTHER_REFRESH_WAIT_MS = 3_000;
+const OTHER_REFRESH_POLL_MS = 100;
+let refreshInFlight: Promise<boolean> | null = null;
 
-export function clearStoredTokens() {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
-}
-
-export function getJwtExpMs(token: string): number | null {
+export function readJwtPayload(token: string): { exp?: number; playerId?: string } | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
 
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const payloadJson = atob(padded);
-    const payload = JSON.parse(payloadJson) as { exp?: number };
-
-    if (typeof payload.exp !== 'number') return null;
-    return payload.exp * 1000;
+    return JSON.parse(atob(padded)) as { exp?: number; playerId?: string };
   } catch {
     return null;
   }
 }
 
-async function refreshTokens(): Promise<RefreshOutcome> {
-  if (typeof window === 'undefined') return { ok: false, reason: 'missing' };
+function getJwtExpMs(token: string): number | null {
+  const exp = readJwtPayload(token)?.exp;
+  return typeof exp === 'number' ? exp * 1000 : null;
+}
 
-  const currentRefreshToken = localStorage.getItem('refreshToken');
-  if (!currentRefreshToken) return { ok: false, reason: 'missing' };
-
-  if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      try {
-        const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: currentRefreshToken }),
-        });
-
-        const json = (await res.json().catch(() => null)) as
-          | { accessToken?: string; refreshToken?: string; error?: { message: string; code: string } }
-          | null;
-
-        if (!res.ok) {
-          const code = json?.error?.code;
-          const isInvalid = code === 'INVALID_TOKEN' || code === 'MISSING_TOKEN';
-          return { ok: false, reason: isInvalid ? 'invalid' : 'network' } as const;
-        }
-        if (!json?.accessToken || !json.refreshToken) return { ok: false, reason: 'bad_response' };
-
-        localStorage.setItem('accessToken', json.accessToken);
-        localStorage.setItem('refreshToken', json.refreshToken);
-        return { ok: true, accessToken: json.accessToken, refreshToken: json.refreshToken } as const;
-      } catch {
-        return { ok: false, reason: 'network' } as const;
-      } finally {
-        refreshInFlight = null;
-      }
-    })();
-  }
-
+/** Gets new tokens for the login, and removes the login if the server refuses it for good. */
+export function refreshTokens(): Promise<boolean> {
+  refreshInFlight ??= requestNewTokens().finally(() => {
+    refreshInFlight = null;
+  });
   return refreshInFlight;
 }
 
-export async function ensureFreshAccessToken(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
+async function requestNewTokens(): Promise<boolean> {
+  const session = readSession();
+  if (!session) return false;
 
-  const token = localStorage.getItem('accessToken');
+  const isStillStored = () => readSession()?.refreshToken === session.refreshToken;
+
+  try {
+    const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: session.refreshToken }),
+    });
+
+    const json = (await res.json().catch(() => null)) as
+      | { accessToken?: string; refreshToken?: string; error?: { message: string; code: string } }
+      | null;
+
+    if (res.ok) {
+      if (!json?.accessToken || !json.refreshToken) return false;
+      // Don't undo a logout or a change of character that happened during the request. But if the login is just gone,
+      // another tab or website has given it up, because it waited in vain for these tokens.
+      if (isStillStored() || isSessionMissing()) {
+        storeSession({ accessToken: json.accessToken, refreshToken: json.refreshToken });
+      }
+      return readSession() !== null;
+    }
+
+    const code = json?.error?.code;
+    if (code !== 'INVALID_TOKEN' && code !== 'MISSING_TOKEN') return false;
+  } catch {
+    return false;
+  }
+
+  // A refresh token works once. If another tab or website used it at the same moment, its new tokens are on the way.
+  const deadline = Date.now() + OTHER_REFRESH_WAIT_MS;
+  while (isStillStored()) {
+    if (Date.now() >= deadline) {
+      clearSession();
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, OTHER_REFRESH_POLL_MS));
+  }
+  return readSession() !== null;
+}
+
+export async function ensureFreshAccessToken(): Promise<boolean> {
+  const token = readSession()?.accessToken;
   if (!token) return false;
 
   const expMs = getJwtExpMs(token);
   const shouldRefresh = typeof expMs === 'number' && expMs - Date.now() < ACCESS_TOKEN_REFRESH_WINDOW_MS;
-  if (!shouldRefresh) return true;
-
-  const refreshed = await refreshTokens();
-  if (refreshed.ok) return true;
-  if (refreshed.reason === 'invalid') clearStoredTokens();
-  return false;
+  return shouldRefresh ? refreshTokens() : true;
 }
 
 export async function fetchApi<T>(
@@ -136,9 +137,9 @@ export async function fetchApi<T>(
   const AUTH_NO_REFRESH = ['/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/auth/refresh', '/api/v1/auth/logout', '/api/v1/auth/forgot-password', '/api/v1/auth/reset-password', '/api/v1/auth/verify-email'];
   const isAuthEndpoint = AUTH_NO_REFRESH.some(p => endpoint === p);
 
-  const token = includeAuth && typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const token = includeAuth ? readSession()?.accessToken : undefined;
 
-  if (includeAuth && !isAuthEndpoint && token) {
+  if (!isAuthEndpoint && token) {
     const expMs = getJwtExpMs(token);
     const shouldRefreshSoon = typeof expMs === 'number' && expMs - Date.now() < ACCESS_TOKEN_REFRESH_WINDOW_MS;
     if (shouldRefreshSoon) {
@@ -151,7 +152,7 @@ export async function fetchApi<T>(
     ...((requestOptions.headers as Record<string, string>) || {}),
   };
 
-  const latestToken = includeAuth && typeof window !== 'undefined' ? localStorage.getItem('accessToken') : token;
+  const latestToken = includeAuth ? readSession()?.accessToken : undefined;
   if (latestToken) {
     headers['Authorization'] = `Bearer ${latestToken}`;
   }
@@ -176,11 +177,9 @@ export async function fetchApi<T>(
 
     if (!res.ok) {
       if (includeAuth && !isAuthEndpoint && res.status === 401 && attempt === 0) {
-        const refreshed = await refreshTokens();
-        if (refreshed?.ok) {
+        if (await refreshTokens()) {
           return fetchApi<T>(endpoint, options, attempt + 1);
         }
-        if (refreshed?.reason === 'invalid') clearStoredTokens();
       }
 
       const error = (json && 'error' in json ? json.error : undefined) || {

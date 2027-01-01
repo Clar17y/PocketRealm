@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { itemImageSrc } from '@/lib/assets';
 import { getLatestVersion, CHANGELOG_STORAGE_KEY } from '@/lib/changelog';
 import { RARITY_RANK } from '@/lib/rarity';
+import { getSeen, setSeen, shareSeen } from '@/lib/seen';
 import {
   allocateSkillPoint,
   getCraftingRecipes,
@@ -384,10 +385,12 @@ export function useGameBootstrap({
     const serverTutorialStep = player.tutorialStep ?? TUTORIAL_COMPLETED;
     setTutorialStep(serverTutorialStep);
 
+    shareSeen();
+
     const latestVersion = getLatestVersion();
-    if (latestVersion && localStorage.getItem(CHANGELOG_STORAGE_KEY) !== latestVersion) {
+    if (latestVersion && getSeen(CHANGELOG_STORAGE_KEY) !== latestVersion) {
       if (serverTutorialStep === 0) {
-        localStorage.setItem(CHANGELOG_STORAGE_KEY, latestVersion);
+        setSeen(CHANGELOG_STORAGE_KEY, latestVersion);
       } else {
         setShowChangelog(true);
       }

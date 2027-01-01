@@ -1,9 +1,10 @@
 'use client';
 
+import type { SeenKey } from '@/lib/seen';
 import { FeatureTutorial } from './FeatureTutorial';
 
 interface FirstVisitHowToProps {
-  storageKey: string;
+  storageKey: SeenKey;
   title: string;
   sections: { heading: string; text: string }[];
 }

@@ -2,6 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGameBootstrap } from './useGameBootstrap';
 import { getInventory, getZoneEvents, getZones } from '@/lib/api';
+import { getSeen } from '@/lib/seen';
+import { deleteCookie, writeCookie } from '@/lib/sharedCookie';
 
 const apiMocks = vi.hoisted(() => ({
   getCraftingRecipes: vi.fn(),
@@ -33,7 +35,7 @@ vi.mock('@/lib/assets', () => ({
 
 vi.mock('@/lib/changelog', () => ({
   getLatestVersion: vi.fn(() => '0.0.0'),
-  CHANGELOG_STORAGE_KEY: 'changelog',
+  CHANGELOG_STORAGE_KEY: 'lastSeenChangelog',
 }));
 
 vi.mock('@/lib/rarity', () => ({
@@ -272,5 +274,34 @@ describe('useGameBootstrap', () => {
 
     expect(options.setTemplates).toHaveBeenCalledWith([]);
     expect(options.setGuildTaxRate).toHaveBeenCalledWith(0);
+  });
+
+  describe('news of a version', () => {
+    beforeEach(() => {
+      window.history.replaceState(null, '', '/game');
+      localStorage.clear();
+      deleteCookie('pocketrealm_seen');
+    });
+
+    it.each([
+      { title: 'show when only older ones have been seen', seen: 'older', tutorialStep: 99, shows: 1 },
+      { title: 'stay away when another website has shown them', seen: '0.0.0', tutorialStep: 99, shows: 0 },
+      { title: 'stay away from a new player', seen: '', tutorialStep: 0, shows: 0 },
+    ])('$title', async ({ seen, tutorialStep, shows }) => {
+      if (seen) writeCookie('pocketrealm_seen', `lastSeenChangelog=${seen}`);
+      apiMocks.getGameBootstrap.mockResolvedValue({
+        data: buildBootstrapPayload({ player: { player: { tutorialStep } } }),
+        error: null,
+      } as never);
+      const options = createOptions();
+
+      const { result } = renderHook(() => useGameBootstrap(options));
+      await act(async () => {
+        await result.current.loadAll();
+      });
+
+      expect(options.setShowChangelog).toHaveBeenCalledTimes(shows);
+      expect(getSeen('lastSeenChangelog')).toBe(shows ? seen : '0.0.0');
+    });
   });
 });
