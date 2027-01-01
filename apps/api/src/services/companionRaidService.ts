@@ -323,13 +323,14 @@ function getNextStep(
   return { ...fought, status: outcome === 'cleared' ? 'completed' : 'failed', completedAt: new Date() };
 }
 
-/** What clearing the current room brings. A room that was fought in one go pays more, as in the raid of a guild. */
+/** What clearing the current room brings: a share of what a guild gets for it, which is more if it was fought in one go. */
 function getTokens({ rooms, currentRoom, themeId }: Raid, isInOneGo: boolean): number {
   const { tier } = getTheme(themeId);
   const roomTokens = getRoomTokens(rooms[currentRoom].roomType, tier);
   const bonus = isInOneGo ? Math.floor(roomTokens * EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT) : 0;
   const isLastRoom = currentRoom === rooms.length - 1;
-  return roomTokens + bonus + (isLastRoom ? getCompletionTokens(rooms.map(({ roomType }) => roomType), tier) : 0);
+  const completion = isLastRoom ? getCompletionTokens(rooms.map(({ roomType }) => roomType), tier) : 0;
+  return Math.round((roomTokens + bonus + completion) * EXPEDITION_CONSTANTS.COMPANION_TOKEN_SHARE);
 }
 
 /** Fights the next round in the current room, or all that it still takes. */

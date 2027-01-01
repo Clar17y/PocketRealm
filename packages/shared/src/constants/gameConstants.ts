@@ -1738,6 +1738,8 @@ export const EXPEDITION_CONSTANTS = {
   MAX_ATTEMPTS: 3,
   /** That one player can hire for a raid. Together with the player they are as many as a guild needs. */
   MAX_COMPANIONS: 4,
+  /** What a raid with companions pays of a guild expedition's tokens, because one player has four raids a week. */
+  COMPANION_TOKEN_SHARE: 0.25,
   MAX_TOTAL_SUMMONS: 8,
   AUTO_RESOLVE_TOKEN_BONUS_PERCENT: 0.25,
   AUTO_RESOLVE_MAX_ROUNDS: 100,

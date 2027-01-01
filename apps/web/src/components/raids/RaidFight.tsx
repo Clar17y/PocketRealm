@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EXPEDITION_CONSTANTS } from '@pocketrealm/shared';
 import type {
   CombatTemplateData,
   CompanionData,
@@ -18,7 +17,6 @@ import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { DockedActionBar } from '@/components/common/DockedActionBar';
 import { AttemptBadge, MemberList } from '@/components/guild/ExpeditionViews';
 import { activateTemplate, getTemplates } from '@/lib/api/templates';
-import { formatPercent } from '@/lib/format';
 import { RaidScene } from './RaidScene';
 
 export type RaidOrders = Omit<CompanionRaidOrders, keyof CompanionRaidPosition>;
@@ -37,15 +35,17 @@ interface RaidFightProps {
   onLeave: () => void;
 }
 
+const countTokens = (count: number) => `${count} ${count === 1 ? 'token' : 'tokens'}`;
+
 function getNews({ status, attempt, currentRoom, tokensEarned }: CompanionRaidData, report: RaidReport | null): string | null {
-  if (status === 'completed') return `Victory! The raid brought you ${tokensEarned} tokens.`;
+  if (status === 'completed') return `Victory! The raid brought you ${countTokens(tokensEarned)}.`;
   if (status === 'failed') {
     return `Your party was defeated for the last time. ${tokensEarned > 0
-      ? `You keep the ${tokensEarned} tokens from the rooms that you cleared.`
+      ? `You keep the ${countTokens(tokensEarned)} from the rooms that you cleared.`
       : 'You have not cleared a room, so this raid stays open for you.'}`;
   }
   if (report?.outcome === 'cleared') {
-    return `Room ${currentRoom} cleared for ${report.tokensAwarded} tokens. Everybody is on their feet again and has recovered a little.`;
+    return `Room ${currentRoom} cleared for ${countTokens(report.tokensAwarded)}. Everybody is on their feet again and has recovered a little.`;
   }
   if (report?.outcome === 'lost') {
     return `Your party was defeated. Attempt ${attempt} begins with everybody at full strength.`;
@@ -89,7 +89,7 @@ export function RaidFight({ raid, report, companions, playerId, isBusy, onFight,
           </div>
           <div className="text-right text-xs text-[var(--rpg-text-secondary)]">
             <AttemptBadge attemptNumber={raid.attempt} />
-            <p>{raid.roundNumber > 0 ? `Round ${raid.roundNumber}` : `${raid.tokensEarned} tokens so far`}</p>
+            <p>{raid.roundNumber > 0 ? `Round ${raid.roundNumber}` : `${countTokens(raid.tokensEarned)} so far`}</p>
           </div>
         </div>
         {news && <p role="status" className="mb-2 text-sm text-[var(--rpg-text-primary)]">{news}</p>}
@@ -154,11 +154,7 @@ export function RaidFight({ raid, report, companions, playerId, isBusy, onFight,
             </PixelButton>
             <PixelButton onClick={() => fight('room')} disabled={isBusy} className="flex-1">
               Fight the room
-              {raid.roundNumber === 0 && (
-                <span className="block text-xs">
-                  {formatPercent(EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT)} more tokens
-                </span>
-              )}
+              {raid.roundNumber === 0 && <span className="block text-xs">for more tokens</span>}
             </PixelButton>
           </>
         )}

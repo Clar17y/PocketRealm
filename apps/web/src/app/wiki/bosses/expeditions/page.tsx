@@ -93,9 +93,7 @@ export default function ExpeditionsPage() {
         </li>
         <li>
           <strong>One round or the whole room:</strong> a room that you fight in
-          one go from its first round pays{' '}
-          {(EXPEDITION_CONSTANTS.AUTO_RESOLVE_TOKEN_BONUS_PERCENT * 100).toFixed(0)}%
-          more tokens.
+          one go from its first round pays more tokens.
         </li>
         <li>
           <strong>Between rooms:</strong> the party recovers as much as in a
@@ -107,9 +105,11 @@ export default function ExpeditionsPage() {
           {EXPEDITION_CONSTANTS.MAX_ATTEMPTS} times.
         </li>
         <li>
-          <strong>Rewards:</strong> the same tokens as in a guild expedition,
-          with the completion bonus. There is no guild XP. Once you have cleared
-          a room, this raid opens again{' '}
+          <strong>Rewards:</strong>{' '}
+          {(EXPEDITION_CONSTANTS.COMPANION_TOKEN_SHARE * 100).toFixed(0)}% of the
+          tokens of a guild expedition, rounded for each room, so all four
+          raids together pay about as many as one expedition. There is no guild
+          XP. Once you have cleared a room, this raid opens again{' '}
           {EXPEDITION_CONSTANTS.WEEKLY_COOLDOWN_MS / (24 * 60 * 60 * 1000)} days
           after its start. The other raids stay open.
         </li>
