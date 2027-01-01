@@ -11,6 +11,7 @@ vi.mock('@/hooks/useGameNumbers', () => ({
     'EXPLORATION_CONSTANTS.ENCOUNTER_SITE_CHANCE_PER_TURN': 0.0021,
     'EXPLORATION_CONSTANTS.RESOURCE_NODE_CHANCE': 0.0034,
     'EXPLORATION_CONSTANTS.HIDDEN_CACHE_CHANCE': 0.001,
+    'CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION': 0.03,
   }),
 }));
 
@@ -20,16 +21,18 @@ describe('Exploration', () => {
   afterEach(cleanup);
 
   it.each([
-    ['None', ['0.7', '0.21', '0.34', '10%']],
-    ['Track', ['0.5', '0.16', '0.34', '10%']],
-    ['Prospect', ['0.7', '0.07', '~1', '10%']],
-  ])('expects results with the chances that the server uses now (focus: %s)', (focus, expected) => {
+    ['None', 0, ['0.7', '0.21', '0.34', '10%']],
+    ['Track', 0, ['0.5', '0.16', '0.34', '10%']],
+    ['Prospect', 0, ['0.7', '0.07', '~1', '10%']],
+    ['None', 10, ['0.7', '0.27', '0.44', '12%']],
+  ])('expects results with the chances that the server uses now (focus: %s, Perception: %i)', (focus, perception, expected) => {
     render(
       <Exploration
         currentZone={{ name: 'Forest Edge', description: '', minLevel: 1 }}
         explorationProgress={null}
         trackableMobFamilies={[{ mobFamilyId: 'wolves', name: 'Wolves', minTier: 1 }]}
         prospectableResourceNodes={[{ resourceNodeId: 'node-1', resourceType: 'copper_ore', skillRequired: 'mining', levelRequired: 1 }]}
+        perception={perception}
         availableTurns={1000}
         onStartExploration={vi.fn()}
         activityLog={[]}

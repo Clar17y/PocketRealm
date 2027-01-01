@@ -1,6 +1,6 @@
 import type { EventModifierBadge, CombatActiveEvent } from '@/lib/api';
 import type { CombatLogEntryResponse as LastCombatLogEntry } from '@/lib/api/combat';
-import type { EncounterMobRole } from '@pocketrealm/shared';
+import { DEFAULT_PLAYER_ATTRIBUTES, type EncounterMobRole, type PlayerAttributes } from '@pocketrealm/shared';
 
 export type { LastCombatLogEntry };
 
@@ -158,14 +158,7 @@ export interface CharacterProgression {
   characterXp: number;
   characterLevel: number;
   attributePoints: number;
-  attributes: {
-    vitality: number;
-    strength: number;
-    dexterity: number;
-    intelligence: number;
-    luck: number;
-    evasion: number;
-  };
+  attributes: PlayerAttributes;
 }
 
 export interface HpState {
@@ -180,12 +173,5 @@ export const DEFAULT_CHARACTER_PROGRESSION: CharacterProgression = {
   characterXp: 0,
   characterLevel: 1,
   attributePoints: 0,
-  attributes: {
-    vitality: 0,
-    strength: 0,
-    dexterity: 0,
-    intelligence: 0,
-    luck: 0,
-    evasion: 0,
-  },
+  attributes: DEFAULT_PLAYER_ATTRIBUTES,
 };

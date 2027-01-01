@@ -1,7 +1,9 @@
 import { prisma } from '@pocketrealm/database';
 import {
+  calculateManaRegenPerRound,
   calculateMaxMana,
   calculateMaxStamina,
+  calculateStaminaRegenPerRound,
 } from '@pocketrealm/game-engine';
 import {
   type BossEncounterData,
@@ -11,6 +13,7 @@ import {
 } from '@pocketrealm/shared';
 import { getPlayerProgressionState } from '../attributesService';
 import { getSkillLevel } from '../combatStatsService';
+import { getGameNumbers } from '../gameNumbersService';
 import { parseBossEffects, parseBossRoundSummaries, parseBossRewardsByPlayer } from '../../utils/bossJsonSchemas';
 import { validateEnum } from '../../utils/validateEnum';
 
@@ -99,35 +102,26 @@ export function toBossParticipantData(row: {
 
 export async function computeResourcePools(playerId: string): Promise<{
   maxStamina: number;
+  staminaRegenPerRound: number;
   maxMana: number;
-  meleeLevel: number;
-  rangedLevel: number;
-  magicLevel: number;
-  evasionLevel: number;
+  manaRegenPerRound: number;
 }> {
-  const [meleeLevel, rangedLevel, magicLevel, progression] = await Promise.all([
+  const [meleeLevel, rangedLevel, magicLevel, progression, numbers] = await Promise.all([
     getSkillLevel(playerId, 'melee'),
     getSkillLevel(playerId, 'ranged'),
     getSkillLevel(playerId, 'magic'),
     getPlayerProgressionState(playerId),
+    getGameNumbers(),
   ]);
 
-  const evasionLevel = progression.attributes.evasion;
+  const { evasion, spirit } = progression.attributes;
+  const staminaInput = { meleeLevel, rangedLevel, evasionLevel: evasion, spirit };
+  const manaInput = { magicLevel, spirit };
   return {
-    maxStamina: calculateMaxStamina({
-      meleeLevel,
-      rangedLevel,
-      evasionLevel,
-      equipmentStaminaBonus: 0,
-    }),
-    maxMana: calculateMaxMana({
-      magicLevel,
-      equipmentManaBonus: 0,
-    }),
-    meleeLevel,
-    rangedLevel,
-    magicLevel,
-    evasionLevel,
+    maxStamina: calculateMaxStamina(staminaInput, numbers),
+    staminaRegenPerRound: calculateStaminaRegenPerRound(staminaInput, numbers),
+    maxMana: calculateMaxMana(manaInput, numbers),
+    manaRegenPerRound: calculateManaRegenPerRound(manaInput, numbers),
   };
 }
 

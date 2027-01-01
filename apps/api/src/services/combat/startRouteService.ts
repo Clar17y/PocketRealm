@@ -53,6 +53,8 @@ import { getExplorationPercent } from '../../services/zoneExplorationService';
 import { getGameNumbers } from '../../services/gameNumbersService';
 import { incrementStats } from '../../services/statsService';
 import { mapTemplateCombatLog } from '../../services/combatLogMapper';
+import { inOneGo } from '../../services/playerActionService';
+import { afterCommit } from '../../utils/actionEffects';
 import { serializeXpGrant, toMobTemplate, assertCanAct, assertInZone, trackAchievements, handleCombatDefeat, buildPveCombatOptions } from '../../utils/routeHelpers.js';
 import { getCombatBuffs, applyCombatBuffs, consumeCombatBuffs, buildCombatBuffBadges } from '../../services/buffService';
 import { preparePlayerForCombat, buildPlayerTemplateCombatant, applyGuildCombatModifiers, processCombatVictoryRewards } from '../../services/combatOrchestrationService';
@@ -67,6 +69,10 @@ import { logger } from '../../logger';
 
 
 export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): Promise<RouteServiceResponse> {
+  return inOneGo(input.player.playerId, () => fight(input));
+}
+
+async function fight(input: AuthenticatedRouteServiceRequest): Promise<RouteServiceResponse> {
       const playerId = input.player.playerId;
       await checkActivityLockout(playerId);
       const body = startSchema.parse(input.body);
@@ -373,12 +379,12 @@ export async function startZoneCombat(input: AuthenticatedRouteServiceRequest): 
         fetchMaterialTotals(playerId),
       ]);
 
-      logger.info({
+      await afterCommit(() => logger.info({
         playerId,
         result: combatResult.outcome,
         mobTemplateId: prefixedMob.id,
         zone: zone.name,
-      }, 'Combat completed');
+      }, 'Combat completed'));
 
       return routeJson({
         logId: combatLog.id,

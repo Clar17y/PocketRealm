@@ -9,6 +9,7 @@ vi.mock('../../redis', () => ({
   },
 }));
 
+import { DEFAULT_PLAYER_ATTRIBUTES } from '@pocketrealm/shared';
 import {
   snapshotCombatData,
   getCombatSnapshot,
@@ -21,7 +22,7 @@ const fakeSnapshot = {
   equipmentStats: { attack: 5, armor: 3, health: 0, rangedPower: 0, magicPower: 0, accuracy: 0, magicDefence: 0, dodge: 0, luck: 0, critChance: 0, critDamage: 0, inventorySlots: 0 },
   attackSkill: 'melee' as const,
   attackLevel: 10,
-  progression: { attributes: { strength: 5, dexterity: 5, intelligence: 5, vitality: 5, luck: 3, evasion: 2 } },
+  progression: { attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, strength: 5, dexterity: 5, intelligence: 5, vitality: 5, luck: 3, evasion: 2 } },
   guildMods: { combatDamage: 0.1, defenseBoost: 0.05 },
   perActionScaling: {
     skillLevels: { melee: 10, ranged: 1, magic: 1 },

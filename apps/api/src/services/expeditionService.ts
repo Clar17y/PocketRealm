@@ -239,16 +239,9 @@ export async function signUpForExpedition(
     getSkillLevel(playerId, 'magic'),
   ]);
 
-  const maxStamina = calculateMaxStamina({
-    meleeLevel,
-    rangedLevel,
-    evasionLevel: progression.attributes.evasion,
-    equipmentStaminaBonus: 0,
-  });
-  const maxMana = calculateMaxMana({
-    magicLevel,
-    equipmentManaBonus: 0,
-  });
+  const { evasion, spirit } = progression.attributes;
+  const maxStamina = calculateMaxStamina({ meleeLevel, rangedLevel, evasionLevel: evasion, spirit }, gameNumbers);
+  const maxMana = calculateMaxMana({ magicLevel, spirit }, gameNumbers);
 
   const member = await prisma.$transaction(async (tx) => {
     // Changes nothing, but holds the expedition, so that it can't start or fail in the same moment

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { StateUpdates } from '@pocketrealm/shared';
+import { ATTRIBUTE_TYPES, DEFAULT_PLAYER_ATTRIBUTES, type StateUpdates } from '@pocketrealm/shared';
 import { PixelCard } from '@/components/PixelCard';
 import { PixelButton } from '@/components/PixelButton';
 import {
@@ -44,14 +44,7 @@ export function PlayerTab({
   const [level, setLevel] = useState(10);
   const [xp, setXp] = useState(10000);
   const [attrPoints, setAttrPoints] = useState(10);
-  const [attrs, setAttrs] = useState({
-    vitality: 0,
-    strength: 0,
-    dexterity: 0,
-    intelligence: 0,
-    luck: 0,
-    evasion: 0,
-  });
+  const [attrs, setAttrs] = useState(DEFAULT_PLAYER_ATTRIBUTES);
   const [selectedSkills, setSelectedSkills] = useState<Set<string>>(new Set());
   const [skillLevel, setSkillLevel] = useState(10);
   const { busy, msg, act } = useAdminAction();
@@ -167,7 +160,7 @@ export function PlayerTab({
       <PixelCard>
         <h3 className="text-sm font-semibold text-[var(--rpg-gold)] mb-3">Set Attributes</h3>
         <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(attrs) as Array<keyof typeof attrs>).map((key) => (
+          {ATTRIBUTE_TYPES.map((key) => (
             <div key={key} className="flex items-center gap-2">
               <label className="text-xs text-[var(--rpg-text-secondary)] w-20 capitalize">{key}</label>
               <input

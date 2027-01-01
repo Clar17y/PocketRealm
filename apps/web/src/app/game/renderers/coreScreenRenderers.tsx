@@ -147,6 +147,7 @@ export function ExploreScreenRenderer({ gc }: { gc: GameControllerState }) {
       trackableMobFamilies={gc.currentZone?.trackableMobFamilies ?? []}
       prospectableResourceNodes={gc.currentZone?.prospectableResourceNodes ?? []}
       skills={gc.skills}
+      perception={gc.characterProgression.attributes.perception}
       availableTurns={gc.turns}
       onStartExploration={gc.handleStartExploration}
       activityLog={gc.activityLog}

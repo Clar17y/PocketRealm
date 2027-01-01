@@ -10,8 +10,7 @@ import {
 } from '@pocketrealm/shared';
 import { logger } from '../logger';
 import { AppError } from '../middleware/errorHandler';
-import { isInMemory } from '../utils/actionEffects';
-import { getPlayerGuildId, requireRole } from './guildService';
+import { requireRole } from './guildService';
 import { isActiveWithinWindow } from './guildService';
 import { spendGuildTurnsTx } from './guildTaxService';
 import { cachedQuery, invalidateCache } from './cacheService';
@@ -218,12 +217,10 @@ const EFFECT_TO_MODIFIER: Record<string, keyof PlayerGuildModifiers> = {
 };
 
 export async function getPlayerGuildModifiers(playerId: string): Promise<PlayerGuildModifiers> {
-  if (isInMemory() && !(await getPlayerGuildId(playerId))) return { ...NO_MODIFIERS };
   return cachedQuery(
     `guild:modifiers:${playerId}`,
     () => computePlayerGuildModifiers(playerId),
     CACHE_TTL_CONSTANTS.GUILD_MODIFIERS_TTL,
-    true,
   );
 }
 

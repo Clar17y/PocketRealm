@@ -257,6 +257,25 @@ describe('mapTemplateCombatLog', () => {
     });
   });
 
+  it('names the second hit of an action and gives it no cost', () => {
+    mockGetActionDef.mockReturnValue({
+      id: 'normal_attack',
+      name: 'Normal Attack',
+      description: '',
+      actionType: 'normal_attack',
+      category: 'offensive',
+      cost: { stamina: 20, mana: 0 },
+    });
+    const entry = { actor: 'combatantA', combatantAAction: 'normal_attack', combatantAStaminaAfter: 80 };
+
+    const [firstHit, secondHit] = mapTemplateCombatLog([entry, { ...entry, doubleHit: true as const }]);
+
+    expect(firstHit).toMatchObject({ actionName: 'Normal Attack', staminaCost: 20, staminaAfter: 80 });
+    expect(secondHit).toMatchObject({ actionName: 'Normal Attack (double hit)', staminaAfter: 80 });
+    expect(secondHit.staminaCost).toBeUndefined();
+    expect(secondHit.manaCost).toBeUndefined();
+  });
+
   describe('interactionResult field', () => {
     it('passes through interactionResult string', () => {
       mockGetActionDef.mockReturnValue(undefined);

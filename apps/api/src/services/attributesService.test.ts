@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PLAYER_ATTRIBUTES } from '@pocketrealm/shared';
+import { DEFAULT_PLAYER_ATTRIBUTES, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
+
+vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
 
 import { mockPrisma } from '../__test__/setup';
 import {
@@ -7,9 +9,11 @@ import {
   getPlayerProgressionState,
   allocateAttributePoints,
 } from './attributesService';
+import { getGameNumbers } from './gameNumbersService';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getGameNumbers).mockResolvedValue(ORIGINAL_GAME_NUMBERS);
 });
 
 describe('normalizePlayerAttributes', () => {
@@ -126,6 +130,29 @@ describe('allocateAttributePoints', () => {
     const result = await allocateAttributePoints('p1', 'vitality', 3);
     expect(result.attributePoints).toBe(2);
     expect(result.attributes.vitality).toBe(3);
+  });
+
+  it('takes points for Spirit only once a point gives something', async () => {
+    const player = {
+      characterXp: BigInt(100),
+      characterLevel: 2,
+      attributePoints: 5,
+      attributes: { vitality: 1, strength: 2, dexterity: 0, intelligence: 0, luck: 0, evasion: 0 },
+    };
+    mockPrisma.player.findUnique.mockResolvedValue(player);
+    mockPrisma.player.update.mockResolvedValue(player);
+
+    await expect(allocateAttributePoints('p1', 'spirit', 3)).rejects.toMatchObject({ code: 'ATTRIBUTE_NOT_AVAILABLE' });
+    expect(mockPrisma.player.update).not.toHaveBeenCalled();
+
+    vi.mocked(getGameNumbers).mockResolvedValue({
+      ...ORIGINAL_GAME_NUMBERS,
+      'CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT': 5,
+    });
+    await allocateAttributePoints('p1', 'spirit', 3);
+    expect(mockPrisma.player.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { attributePoints: 2, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, vitality: 1, strength: 2, spirit: 3 } },
+    }));
   });
 
   it('locks the player before it reads the points', async () => {

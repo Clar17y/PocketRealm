@@ -16,6 +16,7 @@ interface TemplateCombatFields {
   combatantBManaAfter?: number;
   wasExhausted?: boolean;
   interactionResult?: string;
+  doubleHit?: true;
 }
 
 export interface MappedCombatFields {
@@ -36,15 +37,16 @@ export function mapTemplateCombatLog<T extends TemplateCombatFields>(log: T[]): 
     const isA = entry.actor === 'combatantA';
     const actionId = isA ? entry.combatantAAction : entry.combatantBAction;
     const actionDef = actionId ? getActionDefinition(actionId) : undefined;
+    const cost = entry.doubleHit ? undefined : actionDef?.cost;
 
     return {
       ...entry,
       actionId: actionId ?? undefined,
-      actionName: actionDef?.name ?? undefined,
+      actionName: actionDef && entry.doubleHit ? `${actionDef.name} (double hit)` : actionDef?.name,
       staminaAfter: isA ? entry.combatantAStaminaAfter : entry.combatantBStaminaAfter,
       manaAfter: isA ? entry.combatantAManaAfter : entry.combatantBManaAfter,
-      staminaCost: actionDef?.cost?.stamina ?? undefined,
-      manaCost: actionDef?.cost?.mana ?? undefined,
+      staminaCost: cost?.stamina,
+      manaCost: cost?.mana,
       wasExhausted: entry.wasExhausted ?? undefined,
       interactionResult: entry.interactionResult ?? undefined,
     };

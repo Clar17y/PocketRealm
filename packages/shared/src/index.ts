@@ -38,6 +38,7 @@ export * from './constants/tutorialConstants';
 
 // Utils
 export * from './utils/achievementChains';
+export * from './utils/attributes';
 export * from './utils/expeditionSetBonuses';
 export * from './utils/gearRequirements';
 export * from './utils/tierUtils';

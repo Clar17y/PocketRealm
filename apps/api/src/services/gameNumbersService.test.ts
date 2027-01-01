@@ -14,10 +14,10 @@ async function loadService() {
   vi.resetModules();
   const { mockPrisma } = await import('../__test__/setup.js');
   const { logger } = await import('../logger.js');
-  const { getGameNumbers } = await import('./gameNumbersService.js');
+  const service = await import('./gameNumbersService.js');
   const findMany = mockPrisma.gameNumber.findMany as ReturnType<typeof vi.fn>;
   findMany.mockReset();
-  return { findMany, getGameNumbers, logger };
+  return { findMany, ...service, logger };
 }
 
 describe('getGameNumbers', () => {
@@ -108,5 +108,23 @@ describe('getGameNumbers', () => {
 
     await expect(getGameNumbers()).rejects.toThrow('connection lost');
     expect((await getGameNumbers())[AMBUSH]).toBe(0.03);
+  });
+});
+
+describe('readStaticDataRevision', () => {
+  it('asks each time and only for this number', async () => {
+    const { findMany, readStaticDataRevision } = await loadService();
+    findMany.mockResolvedValueOnce([{ key: 'STATIC_DATA_REVISION', value: 7 }]);
+    findMany.mockResolvedValueOnce([{ key: 'STATIC_DATA_REVISION', value: 8 }]);
+
+    expect([await readStaticDataRevision(), await readStaticDataRevision()]).toEqual([7, 8]);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { key: 'STATIC_DATA_REVISION' } }));
+  });
+
+  it('is the original one while the table does not exist', async () => {
+    const { findMany, readStaticDataRevision } = await loadService();
+    findMany.mockRejectedValue(Object.assign(new Error('no table'), { code: 'P2021' }));
+
+    expect(await readStaticDataRevision()).toBe(ORIGINAL_GAME_NUMBERS.STATIC_DATA_REVISION);
   });
 });

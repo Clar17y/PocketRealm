@@ -3,6 +3,7 @@ import { MANA_CONSTANTS } from '@pocketrealm/shared';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { SpiritBonus } from '@/components/wiki/SpiritBonus';
 
 const { Var, Out, Const, Op } = FormulaBlock;
 
@@ -16,7 +17,7 @@ export default function ManaPage() {
   return (
     <WikiSection
       title="Mana"
-      summary="Mana powers magical combat actions and spells. It scales with the Magic skill level. The engine supports equipment mana bonuses, but current equipment stat pools do not add mana."
+      summary="Mana powers magical combat actions and spells. It scales with the Magic skill level. Equipment does not add mana."
       related={[
         { label: 'Health', href: '/wiki/resources/health' },
         { label: 'Stamina', href: '/wiki/resources/stamina' },
@@ -28,8 +29,8 @@ export default function ManaPage() {
         <Out>maxMana</Out> <Op>=</Op>{' '}
         <Const>{MANA_CONSTANTS.BASE_POOL}</Const> <Op>+</Op>{' '}
         <Var>magicLevel</Var> <Op>*</Op>{' '}
-        <Const>{MANA_CONSTANTS.POOL_PER_MAGIC_LEVEL}</Const> <Op>+</Op>{' '}
-        <Var>equipmentManaBonus</Var>
+        <Const>{MANA_CONSTANTS.POOL_PER_MAGIC_LEVEL}</Const>
+        <SpiritBonus name="CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT" />
       </FormulaBlock>
 
       <ConstantsTable
@@ -48,6 +49,7 @@ export default function ManaPage() {
         <Const>{MANA_CONSTANTS.BASE_REGEN_PER_ROUND}</Const> <Op>+</Op>{' '}
         <Var>magicLevel</Var> <Op>*</Op>{' '}
         <Const>{MANA_CONSTANTS.REGEN_PER_MAGIC_LEVEL}</Const>
+        <SpiritBonus name="CHARACTER_CONSTANTS.REGEN_PER_SPIRIT" />
       </FormulaBlock>
 
       <h2>Passive Regen (Out of Combat)</h2>
@@ -71,6 +73,7 @@ export default function ManaPage() {
         <Const>{MANA_CONSTANTS.REST_HEAL_PER_TURN}</Const> <Op>+</Op>{' '}
         <Var>magicLevel</Var> <Op>*</Op>{' '}
         <Const>{MANA_CONSTANTS.REST_HEAL_PER_MAGIC_LEVEL}</Const>
+        <SpiritBonus name="CHARACTER_CONSTANTS.REGEN_PER_SPIRIT" />
       </FormulaBlock>
 
       <ConstantsTable

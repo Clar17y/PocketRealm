@@ -10,6 +10,7 @@ import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 import { DiscoveryTable } from '@/components/wiki/DiscoveryTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
+import { GameRule } from '@/components/wiki/GameRule';
 import { formatPercent } from '@/lib/format';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
@@ -54,6 +55,17 @@ export default function ProbabilityPage() {
           { name: 'MAX_EXPLORATION_TURNS', value: EXPLORATION_CONSTANTS.MAX_EXPLORATION_TURNS.toLocaleString(), description: 'Maximum turns per exploration' },
         ]}
       />
+
+      <GameRule name="CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION">
+        <h2>Perception</h2>
+        <p>
+          Each point of the Perception attribute raises the chances of encounter
+          sites, resource nodes and hidden caches by{' '}
+          <strong><GameNumber name="CHARACTER_CONSTANTS.FIND_BONUS_PER_PERCEPTION" percent /></strong>,
+          up to <strong><GameNumber name="CHARACTER_CONSTANTS.MAX_FIND_BONUS" percent /></strong>.
+          Ambushes do not become more frequent.
+        </p>
+      </GameRule>
 
       <h2>Tracking Mode</h2>
       <p>
