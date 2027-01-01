@@ -1,14 +1,13 @@
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type { ResourceState } from '@pocketrealm/shared';
+import type { AttributeType, ResourceState } from '@pocketrealm/shared';
 import { trackEvent } from '@/lib/analytics';
-import { allocatePlayerAttribute, getHpState, rest, restEstimate } from '@/lib/api';
+import { allocatePlayerAttribute, getHpState, getResources, rest, restEstimate } from '@/lib/api';
 import { TUTORIAL_STEP_ATTRIBUTE_POINTS } from '@/lib/tutorial';
 import { applyStateUpdates, type StateSetters } from '../applyStateUpdates';
 import type { ActivityLogEntry, CharacterProgression, HpState } from '../gameController.types';
 import { nowStamp } from './useActivityLog';
 
-type AttributeType = keyof CharacterProgression['attributes'];
 type RunAction = (name: string, fn: () => Promise<void>) => Promise<void>;
 
 function calculateTurnsForRestoredAmount(amount: number, restoredPerTurn: number): number {
@@ -66,8 +65,12 @@ export function useResourceActions({
 
       setCharacterProgression(res.data);
 
-      const hpRes = await getHpState();
+      const [hpRes, resourcesRes] = await Promise.all([getHpState(), getResources()]);
       if (hpRes.data) setHpState(hpRes.data);
+      if (resourcesRes.data) {
+        stateSetters.setStaminaState(resourcesRes.data.stamina);
+        stateSetters.setManaState(resourcesRes.data.mana);
+      }
 
       if (tutorialStep === TUTORIAL_STEP_ATTRIBUTE_POINTS && res.data.attributePoints === 0) {
         await advanceTutorial(TUTORIAL_STEP_ATTRIBUTE_POINTS);
@@ -79,6 +82,7 @@ export function useResourceActions({
     setActionError,
     setCharacterProgression,
     setHpState,
+    stateSetters,
     tutorialStep,
   ]);
 

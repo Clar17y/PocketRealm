@@ -3,6 +3,7 @@ import { STAMINA_CONSTANTS } from '@pocketrealm/shared';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { SpiritBonus } from '@/components/wiki/SpiritBonus';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
 
@@ -16,7 +17,7 @@ export default function StaminaPage() {
   return (
     <WikiSection
       title="Stamina"
-      summary="Stamina fuels physical combat actions. It scales with the average of melee, ranged, and evasion levels. The engine supports equipment stamina bonuses, but current equipment stat pools do not add stamina."
+      summary="Stamina fuels physical combat actions. It scales with the average of melee, ranged, and evasion levels. Equipment does not add stamina."
       related={[
         { label: 'Health', href: '/wiki/resources/health' },
         { label: 'Mana', href: '/wiki/resources/mana' },
@@ -34,8 +35,8 @@ export default function StaminaPage() {
         <Out>maxStamina</Out> <Op>=</Op>{' '}
         <Const>{STAMINA_CONSTANTS.BASE_POOL}</Const> <Op>+</Op>{' '}
         <Var>avgLevel</Var> <Op>*</Op>{' '}
-        <Const>{STAMINA_CONSTANTS.POOL_PER_SKILL_LEVEL}</Const> <Op>+</Op>{' '}
-        <Var>equipmentStaminaBonus</Var>
+        <Const>{STAMINA_CONSTANTS.POOL_PER_SKILL_LEVEL}</Const>
+        <SpiritBonus name="CHARACTER_CONSTANTS.STAMINA_AND_MANA_PER_SPIRIT" />
       </FormulaBlock>
 
       <ConstantsTable
@@ -55,6 +56,7 @@ export default function StaminaPage() {
         <Const>{STAMINA_CONSTANTS.BASE_REGEN_PER_ROUND}</Const> <Op>+</Op>{' '}
         <Var>avgLevel</Var> <Op>*</Op>{' '}
         <Const>{STAMINA_CONSTANTS.REGEN_PER_SKILL_LEVEL}</Const>
+        <SpiritBonus name="CHARACTER_CONSTANTS.REGEN_PER_SPIRIT" />
       </FormulaBlock>
 
       <h2>Passive Regen (Out of Combat)</h2>
@@ -79,6 +81,7 @@ export default function StaminaPage() {
         <Const>{STAMINA_CONSTANTS.REST_HEAL_PER_TURN}</Const> <Op>+</Op>{' '}
         <Var>avgLevel</Var> <Op>*</Op>{' '}
         <Const>{STAMINA_CONSTANTS.REST_HEAL_PER_SKILL_LEVEL}</Const>
+        <SpiritBonus name="CHARACTER_CONSTANTS.REGEN_PER_SPIRIT" />
       </FormulaBlock>
 
       <ConstantsTable

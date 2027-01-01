@@ -9,6 +9,7 @@ import {
   initThreatTable,
 } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler';
+import { normalizePlayerAttributes } from './attributesService';
 import { addGuildLog } from './guildService';
 import { preparePlayerForCombat, applyGuildCombatModifiers, fetchFreshTemplateData } from './combatOrchestrationService';
 import { deductConsumedPotions } from './potionService';
@@ -188,7 +189,12 @@ async function buildParticipantFromSnapshot(
 ): Promise<RaidParticipant> {
   const stats = buildPlayerCombatStats(
     snapshot.maxHp, snapshot.maxHp,
-    { attackStyle: snapshot.attackSkill, skillLevel: snapshot.attackLevel, attributes: snapshot.progression.attributes },
+    {
+      attackStyle: snapshot.attackSkill,
+      skillLevel: snapshot.attackLevel,
+      // A server that doesn't know the newer attributes may have written the snapshot
+      attributes: normalizePlayerAttributes(snapshot.progression.attributes),
+    },
     snapshot.equipmentStats,
     numbers,
   );

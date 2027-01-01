@@ -5,6 +5,7 @@ import { useResourceActions } from './useResourceActions';
 const apiMock = vi.hoisted(() => ({
   allocatePlayerAttribute: vi.fn(),
   getHpState: vi.fn(),
+  getResources: vi.fn(),
   rest: vi.fn(),
   restEstimate: vi.fn(),
 }));
@@ -57,6 +58,7 @@ function buildHook({
   const pushLog = vi.fn();
   const setTurns = vi.fn();
   const setActionError = vi.fn();
+  const stateSetters = { setStaminaState: vi.fn(), setManaState: vi.fn() };
 
   const hook = renderHook(() => useResourceActions({
     hpState,
@@ -71,7 +73,7 @@ function buildHook({
     setActionError,
     setCharacterProgression: vi.fn(),
     setHpState: vi.fn(),
-    stateSetters: {} as never,
+    stateSetters: stateSetters as never,
     advanceTutorial: vi.fn(),
   }));
 
@@ -80,6 +82,7 @@ function buildHook({
     pushLog,
     setActionError,
     setTurns,
+    stateSetters,
   };
 }
 
@@ -104,6 +107,22 @@ describe('useResourceActions', () => {
         },
       },
     });
+  });
+
+  it('loads stamina and mana again after a point, because Spirit raises both', async () => {
+    const stamina = { ...fullStaminaState, max: 105 };
+    const mana = { ...fullManaState, max: 55 };
+    apiMock.allocatePlayerAttribute.mockResolvedValue({ data: { attributePoints: 0 } });
+    apiMock.getHpState.mockResolvedValue({ data: fullHpState });
+    apiMock.getResources.mockResolvedValue({ data: { stamina, mana } });
+    const hook = buildHook();
+
+    await act(async () => {
+      await hook.result.current.handleAllocateAttribute('spirit');
+    });
+
+    expect(hook.stateSetters.setStaminaState).toHaveBeenCalledWith(stamina);
+    expect(hook.stateSetters.setManaState).toHaveBeenCalledWith(mana);
   });
 
   it('rests when HP is full but stamina is missing and spends enough turns to refill stamina', async () => {

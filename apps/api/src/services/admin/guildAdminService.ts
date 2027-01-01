@@ -99,12 +99,9 @@ export async function fillAdminExpedition(playerId: string) {
     meleeLevel: 10,
     rangedLevel: 10,
     evasionLevel: 10,
-    equipmentStaminaBonus: 0,
-  });
-  const maxMana = calculateMaxMana({
-    magicLevel: 10,
-    equipmentManaBonus: 0,
-  });
+    spirit: 0,
+  }, numbers);
+  const maxMana = calculateMaxMana({ magicLevel: 10, spirit: 0 }, numbers);
 
   const botIds: string[] = [];
   const timestamp = Date.now();

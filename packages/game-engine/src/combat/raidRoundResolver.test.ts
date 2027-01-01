@@ -2924,6 +2924,20 @@ describe('resolveRaidRound', () => {
         expect(result.roundLog.phases.playerAttacks).toHaveLength(1);
       });
 
+      it.each([
+        { name: 'on its own', setBonuses: undefined, hits: 0.09, misses: 0.1 },
+        { name: 'on top of the set bonus', setBonuses: makeSetBonuses({ doubleHitPercent: 15 }), hits: 0.24, misses: 0.25 },
+      ])('counts the chance from Speed $name', ({ setBonuses, hits, misses }) => {
+        const attacksWith = (roll: number) => {
+          const player = makeSharpshooter({ stats: makeStats({ doubleHitChance: 0.1 }), setBonuses });
+          const { rng } = makeScriptedRng(0, 0, 0.9, roll, 0, 0.9);
+          return resolveRaidRound(makeInput({ participants: [player], mobs: [makeRestingMob()] }), rng).roundLog.phases.playerAttacks;
+        };
+
+        expect(attacksWith(hits)).toHaveLength(2);
+        expect(attacksWith(misses)).toHaveLength(1);
+      });
+
       it('has its own roll for each mob that an area attack hits', () => {
         const { rng, asked } = makeScriptedRng(0, 0, 0.9, 0, 0, 0.9, 1, 0, 0, 0.9, 0.9);
         const mobs = ['mob1', 'mob2', 'mob3'].map(id => makeRestingMob({ id }));

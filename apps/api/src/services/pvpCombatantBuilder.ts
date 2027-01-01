@@ -90,6 +90,9 @@ export async function buildPvpCombatant(
     equipmentHealthBonus: equipStats.health,
   }, numbers);
 
+  const staminaInput = { meleeLevel, rangedLevel, evasionLevel, spirit: attributes.spirit };
+  const manaInput = { magicLevel, spirit: attributes.spirit };
+
   let currentHp = maxHp;
   let stamina: number;
   let maxStamina: number;
@@ -107,11 +110,9 @@ export async function buildPvpCombatant(
     mana = resources.mana.current;
     maxMana = resources.mana.max;
   } else {
-    maxStamina = calculateMaxStamina({
-      meleeLevel, rangedLevel, evasionLevel, equipmentStaminaBonus: 0,
-    });
+    maxStamina = calculateMaxStamina(staminaInput, numbers);
     stamina = maxStamina;
-    maxMana = calculateMaxMana({ magicLevel, equipmentManaBonus: 0 });
+    maxMana = calculateMaxMana(manaInput, numbers);
     mana = maxMana;
   }
 
@@ -137,10 +138,10 @@ export async function buildPvpCombatant(
     template,
     stamina,
     maxStamina,
-    staminaRegenPerRound: calculateStaminaRegenPerRound(meleeLevel, rangedLevel, evasionLevel),
+    staminaRegenPerRound: calculateStaminaRegenPerRound(staminaInput, numbers),
     mana,
     maxMana,
-    manaRegenPerRound: calculateManaRegenPerRound(magicLevel),
+    manaRegenPerRound: calculateManaRegenPerRound(manaInput, numbers),
     unlockedActions,
     perActionScaling,
   });

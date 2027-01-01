@@ -110,6 +110,7 @@ function fakeAttributes(overrides?: Partial<Record<string, number>>) {
   return {
     vitality: 5, strength: 10, dexterity: 8,
     intelligence: 6, luck: 3, evasion: 4,
+    spirit: 7, speed: 0, perception: 0,
     ...overrides,
   };
 }
@@ -415,7 +416,7 @@ describe('pvpCombatantBuilder', () => {
       );
     });
 
-    it('calculates max stamina/mana from skill levels when useCurrentResources=false', async () => {
+    it('calculates max stamina/mana from skill levels and Spirit when useCurrentResources=false', async () => {
       mockGetSkillLevels.mockResolvedValue({ melee: 10, ranged: 20, evasion: 15, magic: 25 });
       mockCalculateMaxStamina.mockReturnValue(200);
       mockCalculateMaxMana.mockReturnValue(150);
@@ -423,11 +424,9 @@ describe('pvpCombatantBuilder', () => {
       await buildPvpCombatant(PLAYER_ID, USERNAME, false);
 
       expect(mockCalculateMaxStamina).toHaveBeenCalledWith({
-        meleeLevel: 10, rangedLevel: 20, evasionLevel: 15, equipmentStaminaBonus: 0,
-      });
-      expect(mockCalculateMaxMana).toHaveBeenCalledWith({
-        magicLevel: 25, equipmentManaBonus: 0,
-      });
+        meleeLevel: 10, rangedLevel: 20, evasionLevel: 15, spirit: 7,
+      }, ORIGINAL_GAME_NUMBERS);
+      expect(mockCalculateMaxMana).toHaveBeenCalledWith({ magicLevel: 25, spirit: 7 }, ORIGINAL_GAME_NUMBERS);
     });
 
     it('sets stamina = maxStamina and mana = maxMana when useCurrentResources=false', async () => {
@@ -628,20 +627,22 @@ describe('pvpCombatantBuilder', () => {
 
     // ── Stamina/mana regen per round calculation ─────────────────────
 
-    it('passes correct skill levels to calculateStaminaRegenPerRound', async () => {
+    it('passes correct skill levels and Spirit to calculateStaminaRegenPerRound', async () => {
       mockGetSkillLevels.mockResolvedValue({ melee: 12, ranged: 18, evasion: 9, magic: 30 });
 
       await buildPvpCombatant(PLAYER_ID, USERNAME, false);
 
-      expect(mockCalculateStaminaRegenPerRound).toHaveBeenCalledWith(12, 18, 9);
+      expect(mockCalculateStaminaRegenPerRound).toHaveBeenCalledWith({
+        meleeLevel: 12, rangedLevel: 18, evasionLevel: 9, spirit: 7,
+      }, ORIGINAL_GAME_NUMBERS);
     });
 
-    it('passes magic level to calculateManaRegenPerRound', async () => {
+    it('passes magic level and Spirit to calculateManaRegenPerRound', async () => {
       mockGetSkillLevels.mockResolvedValue({ melee: 12, ranged: 18, evasion: 9, magic: 30 });
 
       await buildPvpCombatant(PLAYER_ID, USERNAME, false);
 
-      expect(mockCalculateManaRegenPerRound).toHaveBeenCalledWith(30);
+      expect(mockCalculateManaRegenPerRound).toHaveBeenCalledWith({ magicLevel: 30, spirit: 7 }, ORIGINAL_GAME_NUMBERS);
     });
 
     // ── Equipment stats forwarded to buildPlayerCombatStats ──────────
@@ -710,8 +711,10 @@ describe('pvpCombatantBuilder', () => {
         expect.anything(),
         ORIGINAL_GAME_NUMBERS,
       );
-      expect(mockCalculateStaminaRegenPerRound).toHaveBeenCalledWith(0, 0, 0);
-      expect(mockCalculateManaRegenPerRound).toHaveBeenCalledWith(0);
+      expect(mockCalculateStaminaRegenPerRound).toHaveBeenCalledWith({
+        meleeLevel: 0, rangedLevel: 0, evasionLevel: 0, spirit: 7,
+      }, ORIGINAL_GAME_NUMBERS);
+      expect(mockCalculateManaRegenPerRound).toHaveBeenCalledWith({ magicLevel: 0, spirit: 7 }, ORIGINAL_GAME_NUMBERS);
     });
 
     // ── Edge: player.findUniqueOrThrow rejects → propagates ─────────
