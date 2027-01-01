@@ -31,16 +31,23 @@ async function getPlayerSummary(playerId: string): Promise<{
   });
 }
 
-async function countAcceptedFriends(
-  accountId: string,
-  client: Prisma.TransactionClient = prisma,
-): Promise<number> {
-  return client.friendship.count({
+async function countAcceptedFriends(tx: Prisma.TransactionClient, accountId: string): Promise<number> {
+  return tx.friendship.count({
     where: {
       status: 'accepted',
       OR: [{ senderId: accountId }, { receiverId: accountId }],
     },
   });
+}
+
+/** Both sides need a free place. The accounts must be held, so that nobody else takes it meanwhile. */
+async function assertFriendCapacity(tx: Prisma.TransactionClient, accountId: string, otherAccountId: string): Promise<void> {
+  if (await countAcceptedFriends(tx, accountId) >= FRIEND_CONSTANTS.MAX_FRIENDS) {
+    throw new AppError(400, 'You have reached the maximum number of friends', 'MAX_FRIENDS');
+  }
+  if (await countAcceptedFriends(tx, otherAccountId) >= FRIEND_CONSTANTS.MAX_FRIENDS) {
+    throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
+  }
 }
 
 export async function sendFriendRequest(
@@ -108,16 +115,7 @@ export async function sendFriendRequest(
       throw new AppError(400, 'Too many pending friend requests', 'MAX_PENDING');
     }
 
-    // Check friend cap for both players
-    const senderFriends = await countAcceptedFriends(sender.accountId, tx);
-    if (senderFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-      throw new AppError(400, 'You have reached the maximum number of friends', 'MAX_FRIENDS');
-    }
-
-    const targetFriends = await countAcceptedFriends(target.accountId, tx);
-    if (targetFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-      throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
-    }
+    await assertFriendCapacity(tx, sender.accountId, target.accountId);
 
     const friendship = await tx.friendship.create({
       data: { senderId: sender.accountId, receiverId: target.accountId, status: 'pending' },
@@ -147,16 +145,7 @@ export async function acceptFriendRequest(
   await prisma.$transaction(async (tx) => {
     await lockAccounts(tx, player.accountId, friendship.senderId);
 
-    // Recheck friend caps
-    const receiverFriends = await countAcceptedFriends(player.accountId, tx);
-    if (receiverFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-      throw new AppError(400, 'You have reached the maximum number of friends', 'MAX_FRIENDS');
-    }
-
-    const senderFriends = await countAcceptedFriends(friendship.senderId, tx);
-    if (senderFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-      throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
-    }
+    await assertFriendCapacity(tx, player.accountId, friendship.senderId);
 
     // The sender can take it back at the same moment
     const { count } = await tx.friendship.updateMany({

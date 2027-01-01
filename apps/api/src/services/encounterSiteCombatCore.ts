@@ -423,22 +423,19 @@ export async function advanceToFirstAliveRoom(
   decayedMobs: EncounterMobSlot[],
   totalRooms: number,
 ): Promise<{ currentRoom: number; roomMobs: EncounterMobSlot[] } | null> {
-  let currentRoom = site.currentRoom;
-  let roomMobs = getAllAliveMobsInRoom(decayedMobs, currentRoom);
-  if (roomMobs.length > 0) return { currentRoom, roomMobs };
+  const roomMobs = getAllAliveMobsInRoom(decayedMobs, site.currentRoom);
+  if (roomMobs.length > 0) return { currentRoom: site.currentRoom, roomMobs };
 
-  for (let r = currentRoom + 1; r <= totalRooms; r++) {
+  for (let r = site.currentRoom + 1; r <= totalRooms; r++) {
     const candidate = getAllAliveMobsInRoom(decayedMobs, r);
     if (candidate.length > 0) {
-      currentRoom = r;
-      roomMobs = candidate;
       // A fight that has ended since the site was read has moved it on. This must not lead back into a room that is done.
       const { count } = await prisma.encounterSite.updateMany({
         where: { id: site.id, currentRoom: site.currentRoom },
         data: { currentRoom: r },
       });
       if (count === 0) throw siteUnavailable();
-      return { currentRoom, roomMobs };
+      return { currentRoom: r, roomMobs: candidate };
     }
   }
   // All remaining rooms have decayed — callers should auto-clear
