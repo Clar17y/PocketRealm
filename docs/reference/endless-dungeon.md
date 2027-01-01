@@ -79,11 +79,13 @@ Each monster of the floor goes through four steps:
 1. The prefix, as everywhere.
 2. To the level of the player and the strength of the floor (`scaleDungeonMob`), in whole numbers, rounded down:
    `value × curve(mob level of the player) × percent / (curve(own level) × divisor)`. `curve` is `base + perLevel × level`.
+   - There is one curve for HP, damage and XP each. Magic defence follows the one for defence, evasion the one for accuracy.
    - The mob level is that of the player, above 30 only half as fast.
    - `percent` is the strength of the floor for HP and damage, 60 for XP, 100 for the rest.
    - `divisor` takes out what a named elite or mini-boss has by itself. It depends on the role in `mob_family_members`, the first
      by name if there are several. Ordinary monsters have 100. Accuracy and evasion always have 100.
-   - Prefix, HP, damage and XP stay at 1 or more, and the highest damage is never below the lowest.
+   - HP, accuracy, damage and XP stay at 1 or more, defence, magic defence and evasion at 0 or more. The highest damage is never
+     below the lowest.
 3. The role on this floor, as in a room of an encounter site. It changes every value.
 4. The moves of that role, as in a room.
 
@@ -174,7 +176,7 @@ All under `/api/v1/dungeon`. Everything but `GET /` needs a season that is still
 - `mobs` and `initialMobs` have the form of `initialMobs` in `auto-resolve`.
 - `nextAction` is what the template does next. `intendedActionId` differs from `actionId` if the player is too tired for it.
 - `potions` counts those in the backpack by kind, as in `{ "hp": 2 }`.
-- Each entry of `loot` and `found` has the `name` and the `itemType` of its template.
+- Each entry of `loot` and `found` has the `name` and the `itemType` of its template. One whose template is gone is left out.
 
 | Status | Code | When |
 | --- | --- | --- |
