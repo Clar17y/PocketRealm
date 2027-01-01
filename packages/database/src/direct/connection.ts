@@ -1,7 +1,7 @@
 import { Client, type ClientConfig, type CustomTypesConfig, type QueryArrayResult } from 'pg';
 import { availableParallelism } from 'node:os';
 import type { Duplex } from 'node:stream';
-import { connectionError, knownError } from './errors';
+import { connectionError, isPreparedOtherwise, knownError } from './errors';
 import type { SqlText } from './values';
 
 export type Answer = QueryArrayResult<SqlText[]>;
@@ -208,8 +208,21 @@ export class Pool {
     this.mostBorrowed = settings.connections - this.mostReaders;
   }
 
+  /**
+   * Asks something on a shared connection. A statement relies on an earlier one with the same text to prepare it. If that one
+   * has failed in its transaction, nothing is prepared, and everything is asked once more.
+   */
+  async read<T>(ask: (reader: Connection) => Promise<T>): Promise<T> {
+    try {
+      return await ask(this.reader());
+    } catch (error) {
+      if (!isPreparedOtherwise(error)) throw error;
+      return ask(this.reader());
+    }
+  }
+
   /** The shared connection whose packet is being filled, or else the one with the shortest queue. */
-  reader(): Connection {
+  private reader(): Connection {
     const filling = this.readers.find((connection) => connection.isFilling);
     if (filling) return filling;
     let best = this.readers.reduce<Connection | undefined>(

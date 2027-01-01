@@ -17,7 +17,7 @@ export class PoolExecutor implements Executor {
   constructor(private readonly pool: Pool) {}
 
   async read(text: string, values: SqlText[]): Promise<Answer> {
-    return this.pool.reader().query(text, values);
+    return this.pool.read((reader) => reader.query(text, values));
   }
 
   async write(text: string, values: SqlText[]): Promise<Answer> {

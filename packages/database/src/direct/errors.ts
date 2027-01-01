@@ -73,6 +73,14 @@ export function isConflict(error: unknown, isSave: boolean): boolean {
   return isServerError(error) && (CONFLICTS.includes(error.code) || (isSave && SAVE_CONFLICTS.includes(error.code)));
 }
 
+/** What PostgreSQL says to a statement that isn't prepared after all, or that is prepared already. */
+const PREPARED_OTHERWISE = ['26000', '42P05'];
+
+/** Whether a statement failed only because another one before it, with the same text, was prepared in another way than expected. */
+export function isPreparedOtherwise(error: unknown): boolean {
+  return isServerError(error) && PREPARED_OTHERWISE.includes(error.code);
+}
+
 /** The columns in "Key (player_id, kind)=(1, 2) already exists." */
 function columnsInDetail(detail: string | undefined): string[] | undefined {
   return /^Key \((.*?)\)=/.exec(detail ?? '')?.[1].split(', ').map((name) => name.replaceAll('"', ''));

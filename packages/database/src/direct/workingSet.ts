@@ -53,8 +53,15 @@ async function loadTable(connection: Connection, model: Model, where?: unknown):
  * All that `load` sends at once finds the rows as they were at the same moment. Otherwise somebody could change several rows
  * in between, and the work would see only a part of that.
  */
-function atOneMoment(connection: Connection, load: () => readonly Promise<void>[]): Promise<void>[] {
-  return [connection.command('BEGIN ISOLATION LEVEL REPEATABLE READ'), ...load(), connection.command('COMMIT')];
+function atOneMoment<T>(pool: Pool, load: (reader: Connection) => readonly Promise<T>[]): Promise<T[]> {
+  return pool.read(async (reader) => {
+    const [, loaded] = await Promise.all([
+      reader.command('BEGIN ISOLATION LEVEL REPEATABLE READ'),
+      Promise.all(load(reader)),
+      reader.command('COMMIT'),
+    ]);
+    return loaded;
+  });
 }
 
 /** Whole tables that all work in this process shares. */
@@ -74,7 +81,8 @@ export class Copies {
     const { tables } = this;
     return Promise.all(names.map((name) => {
       const model = models.get(name)!;
-      const copy = tables.get(model) ?? loadTable(this.pool.reader(), model).then((rows) => new Table(model, rows, new Map(), undefined, 'copy'));
+      const copy = tables.get(model) ?? this.pool.read((reader) => loadTable(reader, model))
+        .then((rows) => new Table(model, rows, new Map(), undefined, 'copy'));
       tables.set(model, copy);
       // The next one who needs it tries again.
       copy.catch(() => tables.delete(model));
@@ -133,17 +141,17 @@ export class WorkingSet implements Executor {
   }
 
   async load({ owner, own, shared = {}, closed = {}, guarded = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
-    const reader = this.pool.reader();
-    const load = (rows: Rows, use: 'own' | 'shared') => Object.entries(rows).map(async ([name, where]) => {
+    const load = (reader: Connection, rows: Rows, use: 'own' | 'shared') => Object.entries(rows).map(async ([name, where]) => {
       const model = models.get(name)!;
       const relation = model.fields.get(closed[name as Accessor] ?? '') as Relation | undefined;
-      this.memory.add(new Table(model, await loadTable(reader, model, where), plainValues(model, where), relation, use));
+      return new Table(model, await loadTable(reader, model, where), plainValues(model, where), relation, use);
     });
-    await Promise.all([
-      ...atOneMoment(reader, () => [...load(own, 'own'), ...load(shared, 'shared')]),
-      copies && this.copies.get(copies).then((tables) => tables.forEach((table) => this.memory.add(table))),
+    const [rows, copied = []] = await Promise.all([
+      atOneMoment(this.pool, (reader) => [...load(reader, own, 'own'), ...load(reader, shared, 'shared')]),
+      copies && this.copies.get(copies),
       ...questions.map((ask) => ask()),
     ]);
+    for (const table of [...rows, ...copied]) this.memory.add(table);
     // The transaction would have begun without the checks that follow here.
     if (this.transaction) unsupported('changes in the questions of a plan');
     if (owner) this.first.push({ text: `SELECT 1 FROM ${models.get(owner[0])!.table} WHERE id=$1 FOR NO KEY UPDATE`, values: [owner[1]] });

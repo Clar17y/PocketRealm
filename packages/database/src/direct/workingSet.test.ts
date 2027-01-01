@@ -716,6 +716,20 @@ describe.skipIf(!isLocal)('a work in memory', () => {
     expect(await work).toMatchObject([{ gold: 300 }, { currentTurns: 1000 }]);
   });
 
+  it('finds its rows although somebody else has failed to load theirs right before', async () => {
+    const fresh = createDirectClient(url, new PrismaClient()) as Required<DatabaseClient>;
+    const turnBanks = () => fresh.turnBank.findMany({ where: { playerId: ann } });
+    // All three rely on the first one to prepare the statement about the turn bank, but by then its transaction has failed.
+    const [failed, ...found] = await Promise.allSettled([
+      fresh.$inMemory({ own: { player: { gold: 2 ** 40 }, turnBank: { playerId: ann } } }, turnBanks),
+      fresh.$inMemory(plan, turnBanks),
+      turnBanks(),
+    ]);
+    await fresh.$disconnect();
+    expect(failed).toMatchObject({ reason: { message: expect.stringContaining('out of range') } });
+    expect(found).toMatchObject(Array(2).fill({ value: [{ currentTurns: 1000 }] }));
+  });
+
   it('asks everything else that it will need together with the rows', async () => {
     const ask = () => direct.item.count({ where: { owner: { accountId: ann } } });
     const { packets } = await countPackets(() => direct.$inMemory({ ...plan, questions: [ask] }, async () => {
