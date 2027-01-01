@@ -4,7 +4,8 @@ export const clientVersion = Prisma.prismaVersion.client;
 
 /**
  * Thrown for a form of a call that this client doesn't know. Outside of a transaction Prisma answers it instead. In a
- * transaction the call has to be written differently, or the form has to be added here.
+ * transaction the call has to be written differently, or the form has to be added here. What only the memory doesn't know,
+ * the database answers.
  */
 export class UnsupportedQuery extends Error {}
 
@@ -33,6 +34,21 @@ export function notFound(modelName: string, operation: 'a query' | 'an update' |
   );
 }
 
+/** Two rows can't have the same key. `target` has its columns as the database calls them. */
+export function duplicateKey(modelName: string | undefined, target: readonly string[] | undefined, constraint?: string): Error {
+  const fields = target?.map((name) => `\`${name}\``).join(',') ?? constraint;
+  return knownError('P2002', `Unique constraint failed on the fields: (${fields})`, { modelName, target });
+}
+
+/** Somebody else was faster. The same work can succeed if it starts again. */
+export function writeConflict(modelName?: string): Error {
+  return knownError(
+    'P2034',
+    'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
+    { modelName },
+  );
+}
+
 /** What PostgreSQL says about a failed statement, as node-postgres passes it on. */
 interface ServerError extends Error {
   code: string;
@@ -44,6 +60,14 @@ interface ServerError extends Error {
 
 function isServerError(error: unknown): error is ServerError {
   return error instanceof Error && 'severity' in error && 'code' in error;
+}
+
+/** A row isn't as it was read (see save.ts), a new key is taken, and what PostgreSQL itself notices. */
+const CONFLICTS = ['22012', '23505', '40001', '40P01'];
+
+/** Whether a statement failed because somebody else has changed something in the meantime. */
+export function isConflict(error: unknown): boolean {
+  return isServerError(error) && CONFLICTS.includes(error.code);
 }
 
 /** The columns in "Key (player_id, kind)=(1, 2) already exists." */
@@ -61,22 +85,15 @@ export function connectionError(reason: Error, wasOpen: boolean): Error {
 export function toPrismaError(error: unknown, modelName?: string): unknown {
   if (!isServerError(error)) return error;
   switch (error.code) {
-    case '23505': {
-      const target = columnsInDetail(error.detail);
-      const fields = target?.map((name) => `\`${name}\``).join(',') ?? error.constraint;
-      return knownError('P2002', `Unique constraint failed on the fields: (${fields})`, { modelName, target });
-    }
+    case '23505':
+      return duplicateKey(modelName, columnsInDetail(error.detail), error.constraint);
     case '23503':
       return knownError('P2003', `Foreign key constraint violated on the constraint: \`${error.constraint}\``, {
         modelName,
         constraint: error.constraint,
       });
     case '40001':
-      return knownError(
-        'P2034',
-        'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
-        { modelName },
-      );
+      return writeConflict(modelName);
     case '42P01':
       return knownError('P2021', `The table does not exist in the current database: ${error.message}`, { modelName });
     case '22001':

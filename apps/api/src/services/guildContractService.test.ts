@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mockPrisma as db } from '../__test__/setup';
+import { runAction } from '../utils/actionEffects';
 import { generateWeeklyContracts, getActiveContracts, incrementContractProgress, getWeekStart } from './guildContractService';
 import type { Prisma } from '@pocketrealm/database';
 import { GUILD_CONTRACT_CONSTANTS } from '@pocketrealm/shared';
 
 // Also mock guildService since incrementContractProgress calls addGuildXp and checkGuildAchievementsForAllMembers
 vi.mock('./guildService.js', () => ({
-  addGuildXp: vi.fn().mockResolvedValue({ level: 1, xp: 0n, leveledUp: false }),
+  addGuildXp: vi.fn().mockResolvedValue(undefined),
   checkGuildAchievementsForAllMembers: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -185,6 +186,22 @@ describe('incrementContractProgress', () => {
 
     expect(contract).toMatchObject({ currentValue: 130, status: 'completed' });
     expect(addGuildXp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: 'adds up the progress of an action', before: 80, amounts: [5, 0, 5, 5], after: 95, status: 'active' },
+    { name: 'loses the progress of an action after the completion', before: 90, amounts: [5, 7, 5, 5], after: 102, status: 'completed' },
+    { name: 'counts progress that is more than enough', before: 90, amounts: [30, 5], after: 120, status: 'completed' },
+  ])('$name', async ({ before, amounts, after, status }) => {
+    const contract = storedContract(before, 100);
+
+    await runAction('p1', async () => {
+      for (const amount of amounts) await incrementContractProgress(GUILD_ID, 'kill_count', amount);
+      expect(contract).toMatchObject({ currentValue: before });
+    });
+
+    expect(contract).toMatchObject({ currentValue: after, status });
+    expect(db.guildContract.update).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing for zero or negative amount', async () => {

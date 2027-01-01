@@ -12,6 +12,7 @@ vi.mock('./guildUpgradeService', () => ({
 import type { Prisma } from '@pocketrealm/database';
 import { GUILD_CONSTANTS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
+import { runAction } from '../utils/actionEffects';
 import {
   createGuild, getGuild, getPlayerGuild, getPlayerGuildId,
   searchGuilds, updateSettings, getGuildLog, addGuildXp,
@@ -509,38 +510,49 @@ describe('addGuildXp', () => {
   it('adds XP without leveling up', async () => {
     const guild = storedGuild(1, 0);
 
-    await expect(addGuildXp('g1', 10)).resolves.toEqual({ level: 1, xp: 10n, leveledUp: false });
+    await addGuildXp('g1', 10);
     expect(guild).toEqual({ level: 1, xp: 10n });
   });
 
   it('levels up when XP exceeds threshold', async () => {
     const guild = storedGuild(1, calculateXpForLevel(1) - 1);
 
-    await expect(addGuildXp('g1', 1)).resolves.toEqual({ level: 2, xp: 0n, leveledUp: true });
+    await addGuildXp('g1', 1);
     expect(guild).toEqual({ level: 2, xp: 0n });
   });
 
   it('keeps all XP that members earn at the same time, and levels up once', async () => {
     const guild = storedGuild(1, calculateXpForLevel(1) - 20);
 
-    const results = await Promise.all(Array.from({ length: 5 }, () => addGuildXp('g1', 10)));
+    await Promise.all(Array.from({ length: 5 }, () => addGuildXp('g1', 10)));
 
     expect(guild).toEqual({ level: 2, xp: 30n });
-    expect(results.filter(({ leveledUp }) => leveledUp)).toHaveLength(1);
     expect(mockPrisma.guildLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds all XP of an action at once when the action is saved', async () => {
+    const guild = storedGuild(1, 0);
+
+    await runAction('p1', async () => {
+      await Promise.all([addGuildXp('g1', 10), addGuildXp('g1', 20)]);
+      expect(guild).toEqual({ level: 1, xp: 0n });
+    });
+
+    expect(guild).toEqual({ level: 1, xp: 30n });
+    expect(mockPrisma.guild.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('looks again if another level-up came first', async () => {
     const guild = storedGuild(1, calculateXpForLevel(1) - 1);
-    let other: ReturnType<typeof addGuildXp> | undefined;
+    let other: Promise<void> | undefined;
     mockPrisma.guild.findUnique.mockImplementationOnce(async () => {
       const seen = { ...guild };
       other = addGuildXp('g1', calculateXpForLevel(2));
       return seen;
     });
 
-    await expect(addGuildXp('g1', 1)).resolves.toMatchObject({ level: 2, leveledUp: true });
-    await expect(other).resolves.toEqual({ level: 3, xp: 0n, leveledUp: true });
+    await addGuildXp('g1', 1);
+    await other;
     expect(guild).toEqual({ level: 3, xp: 0n });
     expect(mockPrisma.guildLog.create).toHaveBeenCalledTimes(2);
   });

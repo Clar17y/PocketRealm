@@ -178,6 +178,25 @@ export function encode(column: Column, value: unknown): SqlText {
   return arrayLiteral(value.map((item) => scalarText(column, item)));
 }
 
+/** PostgreSQL keeps the keys of an object in this order: first the short ones, then by the alphabet. */
+function withSortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withSortedKeys);
+  if (typeof value !== 'object' || value === null) return value;
+  const entries = Object.entries(value).sort(([a], [b]) => Buffer.byteLength(a) - Buffer.byteLength(b) || (a < b ? -1 : 1));
+  return Object.fromEntries(entries.map(([key, item]) => [key, withSortedKeys(item)]));
+}
+
+/** What PostgreSQL would answer if it had already stored this value. */
+export function asStored(column: Column, text: SqlText): SqlText {
+  if (text === null || column.isList) return text;
+  switch (column.type) {
+    case 'Boolean': return text[0];
+    case 'DateTime': return column.sqlType === 'date' ? text.slice(0, 10) : text.replace('T', ' ').replace(/\.?0*Z$/, '');
+    case 'Json': return JSON.stringify(withSortedKeys(JSON.parse(text)));
+    default: return text;
+  }
+}
+
 /** The type that Prisma gives a value in raw SQL. It decides about the type of the result, for example of `level + ${1}`. */
 export function rawType(value: unknown): string | undefined {
   if (value === undefined || isMissing(value)) return undefined;

@@ -2,12 +2,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { invalid, notFound, unsupported } from './errors';
 import type { Executor } from './executor';
 import type { Column, Model, Relation } from './model';
-import { buildRows, checkUnique, findOne } from './read';
+import { buildRows, findOne } from './read';
 import { type Row, RowShape } from './rows';
 import { type Args, asList, isArgs, Statement, uniqueValues } from './statement';
 import { arrayLiteral, encode, type SqlText } from './values';
 
-type NewRow = Map<Column, SqlText>;
+export type NewRow = ReadonlyMap<Column, SqlText>;
 
 interface BatchResult {
   count: number;
@@ -36,8 +36,8 @@ function generated(column: Column, now: string): string | undefined {
   }
 }
 
-function newRow(model: Model, data: Args): NewRow {
-  const row: NewRow = new Map();
+export function newRow(model: Model, data: Args): NewRow {
+  const row = new Map<Column, SqlText>();
   for (const [name, value] of Object.entries(data)) {
     if (value === undefined) continue;
     const column = model.fields.get(name);
@@ -70,26 +70,35 @@ function splitData(model: Model, data: Args): { own: Args; related: [Relation, r
 }
 
 /** `INSERT INTO ... VALUES (...)` */
-function insertOne(statement: Statement, model: Model, row: NewRow, alias: string): string {
+export function insertOne(statement: Statement, model: Model, row: NewRow, alias: string): string {
   const columns = [...row.keys()].map((column) => column.sql);
   const values = [...row.values()].map((value) => statement.parameter(value));
   return `INSERT INTO ${model.table} AS ${alias} (${columns.join(',')}) VALUES (${values.join(',')})`;
 }
 
 /** Inserts any number of rows with the same text, so PostgreSQL has to plan it only once: each column is one list. */
-function insertMany(statement: Statement, model: Model, rows: readonly NewRow[], alias: string): string {
+export function insertMany(statement: Statement, model: Model, rows: readonly NewRow[], alias: string): string {
   const columns = model.columns.filter((column) => rows.some((row) => row.has(column)));
   const lists = columns.map((column) => {
     const missing = rows.every((row) => row.has(column)) ? null : fixedDefault(column);
     return statement.parameter(arrayLiteral(rows.map((row) => (row.has(column) ? row.get(column)! : missing))));
   });
-  const values = columns.map((column, i) => `v${i}::${column.sqlType}${column.isList ? '[]' : ''}`);
-  return `INSERT INTO ${model.table} AS ${alias} (${columns.map((column) => column.sql).join(',')}) SELECT ${values.join(',')} `
-    + `FROM unnest(${lists.map((list) => `${list}::text[]`).join(',')}) AS v(${columns.map((_, i) => `v${i}`).join(',')})`;
+  return `INSERT INTO ${model.table} AS ${alias} (${columns.map((column) => column.sql).join(',')}) `
+    + `SELECT ${columns.map(valueInTable).join(',')} FROM ${tableOf(lists)}`;
 }
 
-/** The value for a row that leaves out a column that other rows of the same call have. */
-function fixedDefault({ name, default: value }: Column): SqlText {
+/** Lists of the same length as a table in which each list is a column. */
+export function tableOf(lists: readonly string[]): string {
+  return `unnest(${lists.map((list) => `${list}::text[]`).join(',')}) AS v(${lists.map((_, i) => `v${i}`).join(',')})`;
+}
+
+/** What a row of such a table has for this column. */
+export function valueInTable({ sqlType, isList }: Column, index: number): string {
+  return `v${index}::${sqlType}${isList ? '[]' : ''}`;
+}
+
+/** The value for a new row that leaves out a column. */
+export function fixedDefault({ name, default: value }: Column): SqlText {
   if (value === undefined) return null;
   if (Array.isArray(value)) return arrayLiteral(value.map(String));
   return isArgs(value) ? unsupported(`rows with and without ${name}`) : String(value);
@@ -167,9 +176,16 @@ function onConflict(args: Args): string {
 
 const CALCULATIONS: Record<string, string> = { increment: '+', decrement: '-', multiply: '*', divide: '/' };
 
-/** `a=$1,b=t0.b+$2`, or an empty text if nothing changes. */
-function assignments(statement: Statement, model: Model, data: Args, alias: string): string {
-  const parts: string[] = [];
+/** What happens to a column. */
+export interface Change {
+  readonly column: Column;
+  /** `set`, or what is calculated with the old value. */
+  readonly operation: string;
+  readonly operand: SqlText;
+}
+
+export function changesOf(model: Model, data: Args): Change[] {
+  const changes: Change[] = [];
   for (const [name, value] of Object.entries(data)) {
     if (value === undefined) continue;
     const column = model.fields.get(name);
@@ -178,24 +194,31 @@ function assignments(statement: Statement, model: Model, data: Args, alias: stri
     const operations = Object.entries(isValue ? { set: value } : value).filter(([, operand]) => operand !== undefined);
     if (operations.length !== 1) invalid(`Argument \`${name}\`: Invalid value provided. Expected a value or one calculation.`);
     const [[operation, operand]] = operations;
-    const sign = CALCULATIONS[operation];
-    if (!sign && operation !== 'set') return unsupported(`${operation} for ${model.name}.${name}`);
+    const isCalculation = operation in CALCULATIONS;
+    if (!isCalculation && operation !== 'set') return unsupported(`${operation} for ${model.name}.${name}`);
     const text = encode(column, operand);
-    if (sign && text === null) invalid(`Argument \`${operation}\` must not be null.`);
-    parts.push(`${column.sql}=${sign ? `${alias}.${column.sql}${sign}` : ''}${statement.parameter(text)}`);
+    if (isCalculation && text === null) invalid(`Argument \`${operation}\` must not be null.`);
+    changes.push({ column, operation, operand: text });
   }
-  if (parts.length > 0) {
+  if (changes.length > 0) {
     for (const column of model.columns) {
       if (column.isUpdatedAt && data[column.name] === undefined) {
-        parts.push(`${column.sql}=${statement.parameter(new Date().toISOString())}`);
+        changes.push({ column, operation: 'set', operand: new Date().toISOString() });
       }
     }
   }
-  return parts.join(',');
+  return changes;
+}
+
+/** `a=$1,b=t0.b+$2`, or an empty text if nothing changes. */
+function assignments(statement: Statement, model: Model, data: Args, alias: string): string {
+  return changesOf(model, data).map(({ column: { sql }, operation, operand }) => {
+    const before = operation === 'set' ? '' : `${alias}.${sql}${CALCULATIONS[operation]}`;
+    return `${sql}=${before}${statement.parameter(operand)}`;
+  }).join(',');
 }
 
 export async function update(executor: Executor, model: Model, args: Args): Promise<Row> {
-  checkUnique(model, args.where);
   const statement = new Statement();
   const alias = statement.alias();
   const shape = new RowShape(statement, model, args, alias, false);
@@ -219,7 +242,6 @@ export async function updateMany(executor: Executor, model: Model, args: Args): 
 }
 
 export async function upsert(executor: Executor, model: Model, args: Args): Promise<Row> {
-  checkUnique(model, args.where);
   const { own, related } = splitData(model, args.create as Args);
   const row = related.length === 0 ? newRow(model, own) : undefined;
   const target = row && conflictTarget(model, args.where as Args, row);
@@ -259,7 +281,6 @@ function conflictTarget(model: Model, where: Args, row: NewRow): readonly Column
 // ---------------------------------------------------------------------------
 
 export async function remove(executor: Executor, model: Model, args: Args): Promise<Row> {
-  checkUnique(model, args.where);
   const statement = new Statement();
   const alias = statement.alias();
   const shape = new RowShape(statement, model, args, alias, false);

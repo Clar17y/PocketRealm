@@ -89,6 +89,11 @@ export async function getTurnConfig(
   };
 }
 
+/** Somebody else changes the turn bank again and again. */
+export function turnBankChanged(): AppError {
+  return new AppError(409, 'Turn bank state changed; try again', 'TURN_STATE_CHANGED');
+}
+
 async function spendPlayerTurnsWithClient(
   client: TurnBankClient,
   playerId: string,
@@ -162,7 +167,7 @@ async function spendPlayerTurnsWithClient(
     };
   }
 
-  throw new AppError(409, 'Turn bank state changed; try again', 'TURN_STATE_CHANGED');
+  throw turnBankChanged();
 }
 
 export async function spendPlayerTurns(
@@ -260,7 +265,7 @@ async function refundPlayerTurnsWithClient(
     };
   }
 
-  throw new AppError(409, 'Turn bank state changed; try again', 'TURN_STATE_CHANGED');
+  throw turnBankChanged();
 }
 
 export async function refundPlayerTurns(

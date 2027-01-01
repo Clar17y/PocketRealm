@@ -1,15 +1,18 @@
 import { Prisma, prisma } from '@pocketrealm/database';
-import { CROWN_CONSTANTS, getAllMobPrefixes } from '@pocketrealm/shared';
+import { getAllMobPrefixes } from '@pocketrealm/shared';
+import { countByCrownGroup, CROWN_GROUPS, type CrownGroup } from './crownCategories';
 
 // Counter-only keys that remain in the player_stats table
-type CounterKey =
-  | 'totalCrafts' | 'totalRaresCrafted'
-  | 'totalEpicsCrafted' | 'totalLegendariesCrafted'
-  | 'totalSalvages' | 'totalForgeUpgrades'
-  | 'totalGatheringActions' | 'totalTurnsSpent'
-  | 'totalDeaths' | 'tutorialCompleted'
-  | 'totalBetsPlaced' | 'totalGoldWagered'
-  | 'totalTurnsExchanged' | 'peakGoldHeld';
+const COUNTER_KEYS = [
+  'totalCrafts', 'totalRaresCrafted',
+  'totalEpicsCrafted', 'totalLegendariesCrafted',
+  'totalSalvages', 'totalForgeUpgrades',
+  'totalGatheringActions', 'totalTurnsSpent',
+  'totalDeaths', 'tutorialCompleted',
+  'totalBetsPlaced', 'totalGoldWagered',
+  'totalTurnsExchanged', 'peakGoldHeld',
+] as const;
+type CounterKey = typeof COUNTER_KEYS[number];
 
 export type StatsIncrements = Partial<Record<CounterKey, number>>;
 
@@ -23,7 +26,6 @@ export type DerivedStatKey =
   | 'highestCharacterLevel' | 'highestSkillLevel'
   | 'guildLevel' | 'guildContractsCompleted' | 'guildTurnsContributed' | 'guildMemberCount';
 
-type CrownGroup = keyof typeof CROWN_CONSTANTS.CATEGORY_GROUPS;
 type CrownStatKey = `crowns_${CrownGroup}`;
 
 export type StatKey = CounterKey | DerivedStatKey | CrownStatKey;
@@ -60,20 +62,88 @@ export async function incrementStats(playerId: string, increments: StatsIncremen
 // Derived stat resolution — queries source-of-truth tables
 // ---------------------------------------------------------------------------
 
-interface DerivedRow {
-  total_kills: number;
-  total_boss_kills: number;
-  total_boss_damage: number;
-  total_pvp_wins: number;
-  best_pvp_win_streak: number;
-  total_zones_discovered: number;
-  total_zones_fully_explored: number;
-  total_recipes_learned: number;
-  total_bestiary_completed: number;
-  total_unique_monster_kills: number;
-  highest_character_level: number;
-  highest_skill_level: number;
+/** Where some of the stats come from. */
+interface Source {
+  readonly keys: readonly StatKey[];
+  readonly resolve: (playerId: string) => Promise<Partial<ResolvedStats>>;
 }
+
+function source<Key extends StatKey>(
+  keys: readonly Key[],
+  resolve: (playerId: string) => Promise<Record<Key, number>>,
+): Source {
+  return { keys, resolve };
+}
+
+const SOURCES: readonly Source[] = [
+  source(COUNTER_KEYS, async (playerId) => {
+    const counters = await prisma.playerStats.findUnique({ where: { playerId } });
+    return Object.fromEntries(COUNTER_KEYS.map((key) => [key, counters?.[key] ?? 0])) as Record<CounterKey, number>;
+  }),
+  source(['totalKills', 'totalUniqueMonsterKills'], async (playerId) => {
+    const mobs = await prisma.playerBestiary.findMany({ where: { playerId }, select: { kills: true } });
+    return {
+      totalKills: mobs.reduce((sum, { kills }) => sum + kills, 0),
+      totalUniqueMonsterKills: mobs.filter(({ kills }) => kills > 0).length,
+    };
+  }),
+  source(['totalBestiaryCompleted'], async (playerId) => {
+    const mobs = await prisma.playerBestiaryPrefix.groupBy({
+      by: ['mobTemplateId'],
+      where: { playerId },
+      _count: { _all: true },
+    });
+    return { totalBestiaryCompleted: mobs.filter(({ _count }) => _count._all >= TOTAL_PREFIX_COUNT).length };
+  }),
+  source(['totalZonesDiscovered'], async (playerId) => ({
+    totalZonesDiscovered: await prisma.playerZoneDiscovery.count({ where: { playerId } }),
+  })),
+  source(['totalZonesFullyExplored'], async (playerId) => {
+    const explorations = await prisma.playerZoneExploration.findMany({
+      where: { playerId },
+      select: { turnsExplored: true, zone: { select: { turnsToExplore: true } } },
+    });
+    return {
+      totalZonesFullyExplored: explorations.filter(({ turnsExplored, zone: { turnsToExplore } }) =>
+        turnsToExplore !== null && turnsExplored >= turnsToExplore).length,
+    };
+  }),
+  source(['totalRecipesLearned'], async (playerId) => ({
+    totalRecipesLearned: await prisma.playerRecipe.count({ where: { playerId } }),
+  })),
+  source(['highestCharacterLevel'], async (playerId) => {
+    const player = await prisma.player.findUnique({ where: { id: playerId }, select: { characterLevel: true } });
+    return { highestCharacterLevel: player?.characterLevel ?? 1 };
+  }),
+  source(['highestSkillLevel'], async (playerId) => {
+    const skill = await prisma.playerSkill.findFirst({
+      where: { playerId },
+      orderBy: { level: 'desc' },
+      select: { level: true },
+    });
+    return { highestSkillLevel: skill?.level ?? 1 };
+  }),
+  source(['totalPvpWins', 'bestPvpWinStreak'], async (playerId) => {
+    const rating = await prisma.pvpRating.findUnique({
+      where: { playerId },
+      select: { wins: true, bestWinStreak: true },
+    });
+    return { totalPvpWins: rating?.wins ?? 0, bestPvpWinStreak: rating?.bestWinStreak ?? 0 };
+  }),
+  source(['totalBossKills', 'totalBossDamage'], async (playerId) => {
+    const [bosses] = await prisma.$queryRaw<{ kills: number; damage: number }[]>(Prisma.sql`
+      SELECT
+        COUNT(DISTINCT bp.encounter_id) FILTER (WHERE be.status = 'defeated')::int AS kills,
+        COALESCE(SUM(bp.total_damage), 0)::int AS damage
+      FROM boss_participants bp
+      JOIN boss_encounters be ON be.id = bp.encounter_id
+      WHERE bp.player_id = ${playerId}
+    `);
+    return { totalBossKills: bosses!.kills, totalBossDamage: bosses!.damage };
+  }),
+  source(['guildLevel', 'guildContractsCompleted', 'guildTurnsContributed', 'guildMemberCount'], resolveGuildStats),
+  source(CROWN_GROUPS.map((group): CrownStatKey => `crowns_${group}`), resolveCrownStats),
+];
 
 interface GuildStatRow {
   guild_level: number;
@@ -82,8 +152,8 @@ interface GuildStatRow {
   guild_member_count: number;
 }
 
-async function resolveGuildStats(playerId: string): Promise<GuildStatRow> {
-  const rows = await prisma.$queryRaw<GuildStatRow[]>(Prisma.sql`
+async function resolveGuildStats(playerId: string) {
+  const [guild] = await prisma.$queryRaw<GuildStatRow[]>(Prisma.sql`
     SELECT
       COALESCE(g.level, 0)::int AS guild_level,
       COALESCE((
@@ -100,7 +170,12 @@ async function resolveGuildStats(playerId: string): Promise<GuildStatRow> {
     WHERE gm.player_id = ${playerId}
     LIMIT 1
   `);
-  return rows[0] ?? { guild_level: 0, guild_contracts_completed: 0, guild_turns_contributed: 0, guild_member_count: 0 };
+  return {
+    guildLevel: guild?.guild_level ?? 0,
+    guildContractsCompleted: guild?.guild_contracts_completed ?? 0,
+    guildTurnsContributed: guild?.guild_turns_contributed ?? 0,
+    guildMemberCount: guild?.guild_member_count ?? 0,
+  };
 }
 
 export async function resolveCrownStats(playerId: string): Promise<Record<CrownStatKey, number>> {
@@ -109,126 +184,36 @@ export async function resolveCrownStats(playerId: string): Promise<Record<CrownS
     select: { category: true },
   });
 
-  const counts = {} as Record<CrownStatKey, number>;
-  for (const group of Object.keys(CROWN_CONSTANTS.CATEGORY_GROUPS) as CrownGroup[]) {
-    const key = `crowns_${group}` as CrownStatKey;
-    counts[key] = 0;
-  }
+  const counts = Object.entries(countByCrownGroup(crowns)).map(([group, count]) => [`crowns_${group}`, count]);
+  return Object.fromEntries(counts) as Record<CrownStatKey, number>;
+}
 
-  for (const crown of crowns) {
-    for (const group of Object.keys(CROWN_CONSTANTS.CATEGORY_GROUPS) as CrownGroup[]) {
-      if (CROWN_CONSTANTS.CATEGORY_GROUPS[group].includes(crown.category)) {
-        counts[`crowns_${group}` as CrownStatKey]++;
-        break;
-      }
-    }
-  }
-
-  return counts;
+async function resolveFrom(playerId: string, sources: readonly Source[]): Promise<Partial<ResolvedStats>> {
+  const parts = await Promise.all(sources.map(({ resolve }) => resolve(playerId)));
+  return Object.assign({}, ...parts) as Partial<ResolvedStats>;
 }
 
 /** Resolve all stats (derived + counters) for a player in a single call. */
 export async function resolveAllStats(playerId: string): Promise<ResolvedStats> {
-  const [derivedRows, counters, guildStats, crownStats] = await Promise.all([
-    prisma.$queryRaw<DerivedRow[]>(Prisma.sql`
-      SELECT
-        COALESCE((SELECT SUM(kills)::int FROM player_bestiary WHERE player_id = ${playerId}), 0) AS total_kills,
-        COALESCE((
-          SELECT COUNT(DISTINCT bp.encounter_id)::int
-          FROM boss_participants bp
-          JOIN boss_encounters be ON be.id = bp.encounter_id
-          WHERE bp.player_id = ${playerId} AND be.status = 'defeated'
-        ), 0) AS total_boss_kills,
-        COALESCE((SELECT SUM(total_damage)::int FROM boss_participants WHERE player_id = ${playerId}), 0) AS total_boss_damage,
-        COALESCE((SELECT wins FROM pvp_ratings WHERE player_id = ${playerId}), 0) AS total_pvp_wins,
-        COALESCE((SELECT best_win_streak FROM pvp_ratings WHERE player_id = ${playerId}), 0) AS best_pvp_win_streak,
-        COALESCE((SELECT COUNT(*)::int FROM player_zone_discoveries WHERE player_id = ${playerId}), 0) AS total_zones_discovered,
-        COALESCE((
-          SELECT COUNT(*)::int
-          FROM player_zone_explorations pze
-          JOIN zones z ON z.id = pze.zone_id
-          WHERE pze.player_id = ${playerId}
-            AND z.turns_to_explore IS NOT NULL
-            AND pze.turns_explored >= z.turns_to_explore
-        ), 0) AS total_zones_fully_explored,
-        COALESCE((SELECT COUNT(*)::int FROM player_recipes WHERE player_id = ${playerId}), 0) AS total_recipes_learned,
-        COALESCE((
-          SELECT COUNT(*)::int FROM (
-            SELECT pb.mob_template_id
-            FROM player_bestiary_prefixes pb
-            WHERE pb.player_id = ${playerId}
-            GROUP BY pb.mob_template_id
-            HAVING COUNT(DISTINCT pb.prefix) >= ${TOTAL_PREFIX_COUNT}
-          ) completed
-        ), 0) AS total_bestiary_completed,
-        COALESCE((SELECT COUNT(*)::int FROM player_bestiary WHERE player_id = ${playerId} AND kills > 0), 0) AS total_unique_monster_kills,
-        COALESCE((SELECT character_level FROM players WHERE id = ${playerId}), 1) AS highest_character_level,
-        COALESCE((SELECT MAX(level) FROM player_skills WHERE player_id = ${playerId}), 1) AS highest_skill_level
-    `),
-    prisma.playerStats.findUnique({ where: { playerId } }),
-    resolveGuildStats(playerId),
-    resolveCrownStats(playerId),
-  ]);
-
-  const d = derivedRows[0]!;
-
-  return {
-    totalKills: d.total_kills,
-    totalBossKills: d.total_boss_kills,
-    totalBossDamage: d.total_boss_damage,
-    totalPvpWins: d.total_pvp_wins,
-    bestPvpWinStreak: d.best_pvp_win_streak,
-    totalZonesDiscovered: d.total_zones_discovered,
-    totalZonesFullyExplored: d.total_zones_fully_explored,
-    totalRecipesLearned: d.total_recipes_learned,
-    totalBestiaryCompleted: d.total_bestiary_completed,
-    totalUniqueMonsterKills: d.total_unique_monster_kills,
-    highestCharacterLevel: d.highest_character_level,
-    highestSkillLevel: d.highest_skill_level,
-    totalCrafts: counters?.totalCrafts ?? 0,
-    totalRaresCrafted: counters?.totalRaresCrafted ?? 0,
-    totalEpicsCrafted: counters?.totalEpicsCrafted ?? 0,
-    totalLegendariesCrafted: counters?.totalLegendariesCrafted ?? 0,
-    totalSalvages: counters?.totalSalvages ?? 0,
-    totalForgeUpgrades: counters?.totalForgeUpgrades ?? 0,
-    totalGatheringActions: counters?.totalGatheringActions ?? 0,
-    totalTurnsSpent: counters?.totalTurnsSpent ?? 0,
-    totalDeaths: counters?.totalDeaths ?? 0,
-    tutorialCompleted: counters?.tutorialCompleted ?? 0,
-    totalBetsPlaced: counters?.totalBetsPlaced ?? 0,
-    totalGoldWagered: counters?.totalGoldWagered ?? 0,
-    totalTurnsExchanged: counters?.totalTurnsExchanged ?? 0,
-    peakGoldHeld: counters?.peakGoldHeld ?? 0,
-    guildLevel: guildStats.guild_level,
-    guildContractsCompleted: guildStats.guild_contracts_completed,
-    guildTurnsContributed: guildStats.guild_turns_contributed,
-    guildMemberCount: guildStats.guild_member_count,
-    ...crownStats,
-  };
+  return await resolveFrom(playerId, SOURCES) as ResolvedStats;
 }
 
-/** Resolve a subset of stats by key. Uses the same batch query for simplicity. */
+/** Resolve a subset of stats by key. Only the tables that they come from are asked. */
 export async function resolveStats(playerId: string, statKeys: string[]): Promise<Record<string, number>> {
-  const all = await resolveAllStats(playerId);
-  const result: Record<string, number> = {};
-  for (const key of statKeys) {
-    if (key in all) {
-      result[key] = all[key as StatKey];
-    }
-  }
-  return result;
+  const isWanted = (key: string) => statKeys.includes(key);
+  const resolved = await resolveFrom(playerId, SOURCES.filter(({ keys }) => keys.some(isWanted)));
+  return Object.fromEntries(Object.entries(resolved).filter(([key]) => isWanted(key)));
 }
 
 /** Resolve total kills for a specific mob family (derived from bestiary + mob_family_members). */
 export async function resolveFamilyKills(playerId: string, mobFamilyId: string): Promise<number> {
-  const rows = await prisma.$queryRaw<{ kills: number }[]>(Prisma.sql`
-    SELECT COALESCE(SUM(pb.kills)::int, 0) AS kills
-    FROM player_bestiary pb
-    JOIN mob_family_members mfm ON mfm.mob_template_id = pb.mob_template_id
-    WHERE pb.player_id = ${playerId}
-      AND mfm.mob_family_id = ${mobFamilyId}
-  `);
-  return rows[0]?.kills ?? 0;
+  const [members, mobs] = await Promise.all([
+    prisma.mobFamilyMember.findMany({ where: { mobFamilyId }, select: { mobTemplateId: true } }),
+    prisma.playerBestiary.findMany({ where: { playerId }, select: { mobTemplateId: true, kills: true } }),
+  ]);
+  const killsByMob = new Map(mobs.map(({ mobTemplateId, kills }) => [mobTemplateId, kills]));
+  // A mob with several roles in the family counts once for each of them, as in resolveAllFamilyKills
+  return members.reduce((sum, { mobTemplateId }) => sum + (killsByMob.get(mobTemplateId) ?? 0), 0);
 }
 
 /** Resolve family kills for all families a player has killed mobs in. */

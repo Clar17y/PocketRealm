@@ -1,9 +1,11 @@
 import type { NpcKey } from '@pocketrealm/shared/constants/npcDialogue';
-import { Prisma, prisma } from '@pocketrealm/database';
+import { type Prisma, prisma } from '@pocketrealm/database';
 import {
   CHAT_ACTIVITY_CONSTANTS, CHAT_ACTIVITY_EVENT_TYPES, CHAT_ACTIVITY_SCOPES, CHAT_CONSTANTS, ITEM_RARITY_CONSTANTS, formatChatActivityMessage, getNpcActivityReactionLine, getNpcActivityRelevance, isRarityAtLeast, type ChatActivityEventType, type ChatActivityRecord, type ChatActivityScope, type ChatChannelType, type ChatNpcActivityReactionResponse } from '@pocketrealm/shared';
 import { redis } from '../redis';
 import { getIo } from '../socket';
+import { announce } from '../utils/actionEffects';
+import { hasPrismaErrorCode } from '../utils/prismaErrors';
 import { emitSystemMessage } from './systemMessageService';
 
 export interface LootActivityItem {
@@ -111,23 +113,6 @@ function toChatActivityRecord(row: ChatActivityRow): ChatActivityRecord | null {
   };
 }
 
-function hasPrismaRequestErrorCode(error: unknown, code: string): boolean {
-  const knownRequestError = (Prisma as typeof Prisma & {
-    PrismaClientKnownRequestError?: new (...args: never[]) => { code?: string };
-  }).PrismaClientKnownRequestError;
-
-  if (typeof knownRequestError === 'function' && error instanceof knownRequestError) {
-    return error.code === code;
-  }
-
-  return Boolean(
-    error
-      && typeof error === 'object'
-      && 'code' in error
-      && (error as Record<'code', unknown>).code === code,
-  );
-}
-
 function expiresAtFromNow(): Date {
   return new Date(Date.now() + CHAT_ACTIVITY_CONSTANTS.NPC_REACTION_LOOKBACK_HOURS * 60 * 60 * 1000);
 }
@@ -169,6 +154,10 @@ async function broadcastAndPersistActivity(activity: ActivityCreateInput): Promi
     throw new Error('zoneId is required for zone chat activity');
   }
 
+  await announce(() => sendAndPersistActivity(activity));
+}
+
+async function sendAndPersistActivity(activity: ActivityCreateInput): Promise<void> {
   if (!(await canBroadcastActivity(activity.actorPlayerId, activity.eventType))) {
     return;
   }
@@ -346,7 +335,7 @@ export async function getNpcActivityReaction(
           data: { playerId, npcKey, activityId: activity.id },
         });
       } catch (error: unknown) {
-        if (hasPrismaRequestErrorCode(error, 'P2002')) {
+        if (hasPrismaErrorCode(error, 'P2002')) {
           continue;
         }
         throw error;
