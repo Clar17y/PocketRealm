@@ -11,7 +11,7 @@ A short scene at the end of an exploration or a journey that asks the player for
 
 1. An exploration or a stop of a journey brings a scene with the chance `1 - (1 - p) ^ turns`. `p` is `EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN` or `TRAVEL_SCENE_CHANCE_PER_TURN`. At 0 the server neither draws a random number nor reads a table.
 2. There is none during the tutorial or after a knockout. A journey between two towns has none either.
-3. A scene waits until the player has chosen. Until then there is no other one, and the next hit shows the same scene again.
+3. A scene waits until the player has chosen or leaves the zone, whether by a journey, a scroll or a knockout. Until then there is no other one, and the next hit shows the same scene again. A scene that was left behind counts as never met, so chance can bring it again. The trigger `leave_road_scene` on `players` does this for all servers. After a journey into a town, the scene from the road waits until the player leaves the town.
 4. The sequel of an earlier decision comes before everything else, once for each decision. Otherwise the server picks at random from the fitting scenes that the player has met least often.
 5. Players see the price, the needed skill, all outcomes and their odds before they choose. The text of an outcome comes only afterwards.
 6. The price is paid whatever happens, and the guild tax comes on top of the turns. A choice needs a player who can act: not recovering, not over-encumbered, not on an expedition.
