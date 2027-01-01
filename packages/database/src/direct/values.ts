@@ -187,14 +187,15 @@ function withSortedKeys(value: unknown): unknown {
 }
 
 /** PostgreSQL refuses most numbers from here on. */
-const TOO_BIG: Record<string, number> = { Int: 2 ** 31, BigInt: 2 ** 63 };
+const TOO_BIG: Record<string, number> = { Int: 2 ** 31, BigInt: 2 ** 63, Float: Infinity };
 
 /** What PostgreSQL would answer if it had already stored this value. */
 export function asStored(column: Column, text: SqlText): SqlText {
   if (text === null || column.isList) return text;
   switch (column.type) {
     case 'Int':
-    case 'BigInt': return Math.abs(Number(text)) < TOO_BIG[column.type] ? text : unsupported('such a big number in memory');
+    case 'BigInt':
+    case 'Float': return Math.abs(Number(text)) < TOO_BIG[column.type] ? text : unsupported('such a big number in memory');
     case 'Boolean': return text[0];
     case 'DateTime': return column.sqlType === 'date' ? text.slice(0, 10) : text.replace('T', ' ').replace(/\.?0*Z$/, '');
     case 'Json': return JSON.stringify(withSortedKeys(JSON.parse(text)));

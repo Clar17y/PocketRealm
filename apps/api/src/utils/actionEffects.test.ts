@@ -38,7 +38,11 @@ describe('runAction', () => {
     await expect(act(async () => {
       await afterCommit(note('effect'));
       await announce(note('message'));
-      late = new Promise((resolve) => setTimeout(resolve)).then(() => afterCommit(note('late effect')));
+      late = new Promise((resolve) => setTimeout(resolve)).then(async () => {
+        await afterCommit(note('late effect'));
+        // The rows are not in memory any more.
+        expect(isInMemory()).toBe(false);
+      });
       throw new Error('Not enough turns');
     })).rejects.toThrow('Not enough turns');
     await late;

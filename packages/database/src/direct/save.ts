@@ -35,17 +35,19 @@ export function stepsToSave(tables: readonly Table[]): Step[] {
   ];
 }
 
-/** A statement that fails if the database has another number of these rows. */
-export function checkNumber(model: Model, where: unknown, number: number): Step {
+/** A statement that fails if other rows meet the conditions than those with these ids. */
+export function checkRows(model: Model, where: unknown, ids: readonly string[]): Step {
   const statement = new Statement();
   const alias = statement.alias();
   const conditions = statement.where(model, where, alias);
-  return { text: `SELECT ${failUnless(statement, number)} FROM ${model.table} ${alias}${conditions}`, values: statement.values };
+  const isKnown = `${alias}.id=ANY(${statement.parameter(arrayLiteral(ids))})`;
+  const check = failUnless(`COUNT(*)=${statement.parameter(String(ids.length))} AND BOOL_AND(${isKnown})`);
+  return { text: `SELECT ${check} FROM ${model.table} ${alias}${conditions}`, values: statement.values };
 }
 
-/** A division by zero if there is another number of rows. */
-function failUnless(statement: Statement, number: number): string {
-  return `1/(COUNT(*)=${statement.parameter(String(number))})::int`;
+/** A division by zero if this isn't true. */
+function failUnless(condition: string): string {
+  return `1/(${condition})::int`;
 }
 
 /** The values of one row become parameters. Those of several rows become lists, which PostgreSQL turns into the table `v`. */
@@ -77,7 +79,8 @@ class Rows {
   /** The statement with this change. It fails if it doesn't find every row. */
   finish(change: string): Step {
     const { statement, saved } = this;
-    return { text: `WITH done AS (${change} RETURNING 1) SELECT ${failUnless(statement, saved.length)} FROM done`, values: statement.values };
+    const check = failUnless(`COUNT(*)=${statement.parameter(String(saved.length))}`);
+    return { text: `WITH done AS (${change} RETURNING 1) SELECT ${check} FROM done`, values: statement.values };
   }
 }
 
@@ -101,10 +104,9 @@ function insertions({ model, rows }: Table): Step[] {
 /** One statement for all rows in which the same columns have changed for the same reasons. */
 function updates({ model, rows, use, complete }: Table): Step[] {
   const isReplaced = ({ index }: Column, { saved, values }: KeptRow) => saved![index] !== values![index];
-  const isReason = (column: Column, { reasons }: KeptRow) => !model.key.includes(column) && reasons?.has(column) === true;
-  // A change that leaves everything as it was still depends on its conditions.
-  const changed = rows.filter((row) => row.saved && row.values && row.saved !== row.values
-    && model.columns.some((column) => isReplaced(column, row) || isReason(column, row)));
+  const isReason = (column: Column, { reasons }: KeptRow) => reasons!.has(column) && !model.key.includes(column);
+  // A change that leaves everything as it was still needs its row and its reasons.
+  const changed = rows.filter(({ saved, values }) => saved && values && saved !== values);
   const groups = groupedBy(changed, (row) => model.columns.map((column) => [isReplaced(column, row), isReason(column, row)]).join());
   return [...groups.values()].map((group) => {
     const [first] = group;
@@ -114,10 +116,8 @@ function updates({ model, rows, use, complete }: Table): Step[] {
       return `${column.sql}=t0.${column.sql}+${list.value(column, group.map((row) => difference(column, row)))}`;
     });
     if (values.length === 0) values.push(`${model.key[0].sql}=t0.${model.key[0].sql}`);
-    // Every change of a row changes its update time, whatever it was about.
-    const isChecked = (column: Column) => isReason(column, first) || (isReplaced(column, first) && !column.isUpdatedAt);
     // The row must also still be one of those that were loaded: the item can have another owner now.
-    const checked = use === 'own' ? model.columns.filter((column) => isChecked(column) || complete?.has(column)) : [];
+    const checked = use === 'own' ? model.columns.filter((column) => isReason(column, first) || complete?.has(column)) : [];
     const conditions = list.unchanged(new Set([...model.key, ...checked]));
     return list.finish(`UPDATE ${model.table} t0 SET ${values.join(',')}${list.table('FROM')} WHERE ${conditions}`);
   });

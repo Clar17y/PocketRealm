@@ -15,7 +15,7 @@ export interface KeptRow {
   saved?: Values;
   /** What the work sees. Of a deleted row it sees nothing. */
   values?: Values;
-  /** Columns whose values have decided about a change. */
+  /** The columns that a change has set, and those that have decided about it. */
   reasons?: Set<Column>;
 }
 
@@ -263,12 +263,15 @@ export class Memory {
       if (table.use === 'shared' && operation === 'set') askDatabase();
       if ([...model.uniques.values()].some((key) => key.includes(column))) askDatabase();
     }
-    const reasons = columnsIn(model, where);
+    const conditions = columnsIn(model, where);
     // Only the database knows whether a row that others change all the time still meets a condition.
-    if (table.use === 'shared' && reasons.some((column) => !model.key.includes(column))) askDatabase();
+    if (table.use === 'shared' && conditions.some((column) => !model.key.includes(column))) askDatabase();
+    // The save can check only plain values, so the database also has to change rows that were loaded for other conditions.
+    if (table.use === 'own' && !table.complete && rows.some(({ saved }) => saved)) askDatabase();
+    // Every change of a row changes its update time, whatever it was about.
+    const replaced = changes.map(({ column }) => column).filter(({ isUpdatedAt }) => !isUpdatedAt);
     for (const row of rows) {
-      row.reasons ??= new Set();
-      for (const column of reasons) row.reasons.add(column);
+      row.reasons = new Set([...(row.reasons ?? []), ...conditions, ...replaced]);
       this.replace(table, row, changedValues(row.values!, changes));
     }
     return rows;
@@ -286,7 +289,7 @@ export class Memory {
     const inserted: Values[] = [];
     for (const one of asList<Args>(data)) {
       const values = wholeRow(table, one, select);
-      const twin = this.twinKey(table, values, skipDuplicates ? one : undefined);
+      const twin = this.twinKey(table, values, one, skipDuplicates === true);
       if (twin && skipDuplicates) continue;
       if (twin) throw duplicateKey(model.name, twin.map(({ sql }) => sql.replaceAll('"', '')));
       const row: KeptRow = {};
@@ -302,14 +305,17 @@ export class Memory {
     row.values = values;
   }
 
-  /** A key that another row has already. With `given`, it has to be certain that there is none, at least for the keys that the caller has given. */
-  private twinKey(table: Table, values: Values, given?: Args): readonly Column[] | undefined {
+  /**
+   * A key that another row has already. If there is none, that has to be certain. But a made-up id is always new, also if the
+   * caller has made it up, unless it expects twins.
+   */
+  private twinKey(table: Table, values: Values, given: Args, expectsTwins: boolean): readonly Column[] | undefined {
     for (const key of table.model.uniques.values()) {
       const texts = key.map(({ index }) => values[index]);
       if (texts.includes(null)) continue;
       if (table.rows.some((row) => row.values && isAt(key, texts)(row))) return key;
-      const isGiven = given && key.every(({ name }) => given[name] !== undefined);
-      if (isGiven && !this.hasAll(table, new Map(key.map((column, i) => [column, [texts[i]!]])))) askDatabase();
+      const isNew = key.some(({ name, default: value }) => given[name] === undefined || (isArgs(value) && !expectsTwins));
+      if (!isNew && !this.hasAll(table, new Map(key.map((column, i) => [column, [texts[i]!]])))) askDatabase();
     }
     return undefined;
   }
@@ -353,8 +359,8 @@ function wholeRow({ model, complete }: Table, data: Args, select: unknown): Valu
 function changedValues(before: Values, changes: readonly Change[]): Values {
   const values = [...before];
   for (const { column, operation, operand } of changes) {
-    const after = operation === 'set' ? operand : calculated(column, before[column.index], operation, operand!);
-    values[column.index] = asStored(column, after);
+    const stored = asStored(column, operand);
+    values[column.index] = operation === 'set' ? stored : asStored(column, calculated(column, before[column.index], operation, stored!));
   }
   return values;
 }

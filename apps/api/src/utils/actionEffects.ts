@@ -11,8 +11,7 @@ interface Action {
   readonly collected: Map<string, unknown[]>;
   /** The messages that are sent when the changes are saved, in this order. */
   readonly messages: Effect[];
-  /** Work that goes on after the end of the action doesn't belong to it any more. */
-  isOpen: boolean;
+  state: 'open' | 'saved' | 'failed';
 }
 
 const current = new AsyncLocalStorage<Action | undefined>();
@@ -22,9 +21,12 @@ const current = new AsyncLocalStorage<Action | undefined>();
  * `togetherAfterCommit` and `announce` happens then, or not at all if it fails.
  */
 export async function runAction<T>(playerId: string, act: () => Promise<T>): Promise<T> {
-  const action: Action = { effects: [], collected: new Map(), messages: [], isOpen: true };
-  const result = await current.run(action, act);
-  action.isOpen = false;
+  const action: Action = { effects: [], collected: new Map(), messages: [], state: 'open' };
+  const result = await current.run(action, act).catch((error: unknown) => {
+    action.state = 'failed';
+    throw error;
+  });
+  action.state = 'saved';
   void sendInOrder(action.messages, playerId);
   await Promise.all(action.effects.map((effect) => happen(effect, playerId)));
   return result;
@@ -43,14 +45,18 @@ async function sendInOrder(messages: readonly Effect[], playerId: string): Promi
   for (const message of messages) await happen(message, playerId);
 }
 
-function openAction(): Action | undefined {
+/**
+ * The action that decides about an effect. Work that goes on after the end of a saved action doesn't belong to it any more.
+ * But if the action has failed, its late effects must not happen either.
+ */
+function decidingAction(): Action | undefined {
   const action = current.getStore();
-  return action?.isOpen ? action : undefined;
+  return action?.state === 'saved' ? undefined : action;
 }
 
 /** Whether the rows of the player are in memory. Then nobody else can change them under the action's hands. */
 export function isInMemory(): boolean {
-  return openAction() !== undefined;
+  return current.getStore()?.state === 'open';
 }
 
 /**
@@ -58,14 +64,14 @@ export function isInMemory(): boolean {
  * the current action are saved, and not at all if they aren't. Outside of an action it happens now.
  */
 export async function afterCommit(effect: Effect): Promise<void> {
-  const action = openAction();
+  const action = decidingAction();
   if (action) action.effects.push(effect);
   else await effect();
 }
 
 /** Like `afterCommit`, but the effect happens only once, with the values of all calls with the same key. */
 export async function togetherAfterCommit<T>(key: string, value: T, effect: (values: readonly T[]) => unknown): Promise<void> {
-  const collected = openAction()?.collected;
+  const collected = decidingAction()?.collected;
   const waiting = collected?.get(key) as T[] | undefined;
   if (waiting) {
     waiting.push(value);
@@ -78,7 +84,7 @@ export async function togetherAfterCommit<T>(key: string, value: T, effect: (val
 
 /** For messages to players. Like `afterCommit`, but the action doesn't wait for them, and they are sent one after the other. */
 export async function announce(message: Effect): Promise<void> {
-  const action = openAction();
+  const action = decidingAction();
   if (action) action.messages.push(message);
   else await message();
 }

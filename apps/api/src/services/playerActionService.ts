@@ -40,7 +40,7 @@ function planFor(playerId: string): MemoryPlan {
     },
     shared: { guild: { members: { some: ofPlayer } } },
     closed: { playerEquipment: 'item', combatTemplateSlot: 'template' },
-    counted: { item: inBackpack(playerId) },
+    guarded: { item: inBackpack(playerId) },
     copies: {
       // Each of these tables needs a trigger that raises this number (see the migration `add_game_numbers`).
       version: async () => (await getGameNumbers()).STATIC_DATA_REVISION,

@@ -213,7 +213,7 @@ class DirectClient extends Session {
    * wait for all of them.
    */
   async $inMemory<T>(plan: MemoryPlan, work: () => Promise<T>): Promise<T> {
-    if (this.current.getStore()) return work();
+    if (this.current.getStore()?.isOpen) return work();
     const set = new WorkingSet(this.pool, this.copies);
     try {
       const result = await this.current.run(set, async () => {

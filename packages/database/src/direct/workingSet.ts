@@ -5,7 +5,7 @@ import { isConflict, unsupported, UnsupportedQuery, writeConflict } from './erro
 import { type Executor, openTransaction, PoolExecutor, type TransactionExecutor, type TransactionLimits } from './executor';
 import { Memory, Table } from './memory';
 import { type Column, type Model, models, reachedByDeletion, type Relation } from './model';
-import { checkNumber, type Step, stepsToSave } from './save';
+import { checkRows, type Step, stepsToSave } from './save';
 import { isArgs, Statement } from './statement';
 import type { SqlText } from './values';
 
@@ -31,10 +31,10 @@ export interface MemoryPlan {
    */
   readonly closed?: { readonly [Name in Accessor]?: string };
   /**
-   * Own rows whose number decides about new ones. For example, a backpack has only so many slots. If somebody else has changed
-   * their number in the meantime, the work fails with P2034, too.
+   * Own rows that decide together about new ones. For example, a backpack has only so many slots. If somebody else has added
+   * one of them or taken one away in the meantime, the work fails with P2034, too.
    */
-  readonly counted?: Rows;
+  readonly guarded?: Rows;
   /** Tables that hardly ever change. The process keeps copies of them as long as the version stays the same. */
   readonly copies?: { readonly version: () => Promise<number>; readonly tables: readonly Accessor[] };
   /** Everything else that the work will ask. The answers come together with the rows, and the work finds them there. */
@@ -91,10 +91,10 @@ function modelsIn(text: string): Model[] {
 
 /** Whether a statement only asks something, as opposed to a change or a lock. */
 function isQuestion(text: string): boolean {
-  return /^\s*SELECT\b/i.test(text) && !/\bFOR\s+(NO|KEY|UPDATE|SHARE)\b|\bpg_|\bnextval\b|\bsetval\b/i.test(text);
+  return /^\s*SELECT\b/i.test(text) && !/\bFOR\s+(NO|KEY|UPDATE|SHARE)\b|\bINTO\b|\bpg_|\b(nextval|setval|set_config)\b/i.test(text);
 }
 
-/** Others may wait for the rows of a transaction, so it has to be over after this time. */
+/** Others may wait for the rows of a transaction, so it has to be over after this time. It waits no longer for theirs either. */
 const MOST_OPEN_MS = 5000;
 
 /** Somebody has not waited for a change. It is saved nevertheless, even if the work has failed. */
@@ -114,17 +114,17 @@ export class WorkingSet implements Executor {
   private readonly outside: Executor;
   private readonly answers = new Map<string, { readonly about: readonly Model[]; readonly answer: Promise<Answer> }>();
   private transaction: Promise<TransactionExecutor> | undefined;
-  /** What the transaction begins with. */
-  private readonly first: Step[] = [];
+  /** What the transaction begins with. Its own clock stops as soon as everything is sent, so PostgreSQL needs one as well. */
+  private readonly first: Step[] = [{ text: `SET LOCAL lock_timeout=${MOST_OPEN_MS}`, values: [] }];
   /** The changes that are on their way to the database. */
   private readonly sent: Promise<unknown>[] = [];
-  private failure: unknown;
+  private failure: { readonly reason: unknown } | undefined;
 
   constructor(private readonly pool: Pool, private readonly copies: Copies) {
     this.outside = new PoolExecutor(pool);
   }
 
-  async load({ owner, own, shared = {}, closed = {}, counted = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
+  async load({ owner, own, shared = {}, closed = {}, guarded = {}, copies, questions = [] }: MemoryPlan): Promise<void> {
     const load = (rows: Rows, use: 'own' | 'shared') => Object.entries(rows).map(async ([name, where]) => {
       const model = models.get(name)!;
       const relation = model.fields.get(closed[name as Accessor] ?? '') as Relation | undefined;
@@ -137,9 +137,9 @@ export class WorkingSet implements Executor {
       ...questions.map((ask) => ask()),
     ]);
     if (owner) this.first.push({ text: `SELECT 1 FROM ${models.get(owner[0])!.table} WHERE id=$1 FOR NO KEY UPDATE`, values: [owner[1]] });
-    for (const [name, where] of Object.entries(counted)) {
+    for (const [name, where] of Object.entries(guarded)) {
       const model = models.get(name)!;
-      this.first.push(checkNumber(model, where, this.memory.count(model, { where })));
+      this.first.push(checkRows(model, where, this.memory.findMany(model, { where, select: { id: true } }).map(({ id }) => id as string)));
     }
   }
 
@@ -158,12 +158,12 @@ export class WorkingSet implements Executor {
   }
 
   /** From here on nothing can be saved any more, because a part of the changes should not have happened. */
-  fail(error: unknown): void {
-    this.failure ??= error;
+  private fail(reason: unknown): void {
+    this.failure ??= { reason };
   }
 
   async save(): Promise<void> {
-    if (this.failure === undefined && (this.transaction || this.memory.age > 0)) {
+    if (!this.failure && (this.transaction || this.memory.age > 0)) {
       await this.afterChanges((inside) => {
         this.close();
         return inside.commit();
@@ -172,7 +172,7 @@ export class WorkingSet implements Executor {
       await Promise.all(this.sent);
     }
     this.close();
-    if (this.failure !== undefined) throw this.failure;
+    if (this.failure) throw this.failure.reason;
   }
 
   async discard(): Promise<void> {
@@ -246,13 +246,13 @@ export class WorkingSet implements Executor {
     const about = modelsIn(text);
     const { touched } = this.memory;
     if (about.some((model) => touched.has(model))) await this.afterChanges(async () => undefined);
-    const question = JSON.stringify([text, values]);
-    const known = this.answers.get(question);
-    if (known) return known.answer;
     const { transaction, outside } = this;
-    const answer = transaction ? transaction.then((inside) => this.send(inside, text, values)) : outside[how](text, values);
-    if (how === 'read') this.answers.set(question, { about, answer });
-    return answer;
+    const answer = () => (transaction ? transaction.then((inside) => this.send(inside, text, values)) : outside[how](text, values));
+    if (how === 'write') return answer();
+    const question = JSON.stringify([text, values]);
+    const known = this.answers.get(question) ?? { about, answer: answer() };
+    this.answers.set(question, known);
+    return known.answer;
   }
 
   /** Goes on in a transaction in which all changes have happened. Nothing can come in between. */
@@ -274,16 +274,16 @@ export class WorkingSet implements Executor {
 
   /** The next statement doesn't have to wait for the answers to these. */
   private sendAhead(inside: TransactionExecutor, steps: readonly Step[]): void {
-    this.sent.push(...steps.map(({ text, values }) => this.send(inside, text, values).catch(() => undefined)));
+    this.sent.push(...steps.map(({ text, values }) => this.send(inside, text, values, true).catch(() => undefined)));
   }
 
   /** After a failure PostgreSQL refuses all other statements of the transaction, so the first one gives the reason. */
-  private async send(inside: TransactionExecutor, text: string, values: SqlText[]): Promise<Answer> {
+  private async send(inside: TransactionExecutor, text: string, values: SqlText[], isSave = false): Promise<Answer> {
     try {
       return await inside.write(text, values);
     } catch (error) {
-      this.fail(isConflict(error) ? writeConflict(modelsIn(text)[0]?.name) : error);
-      throw this.failure;
+      this.fail(isConflict(error, isSave) ? writeConflict(modelsIn(text)[0]?.name) : error);
+      throw this.failure!.reason;
     }
   }
 }
@@ -291,6 +291,10 @@ export class WorkingSet implements Executor {
 /** For a part of the work that happens at once, whatever becomes of the rest. */
 export class Outside implements Executor {
   constructor(private readonly executor: Executor, private readonly set: WorkingSet) {}
+
+  get isOpen(): boolean {
+    return this.set.isOpen;
+  }
 
   async read(text: string, values: SqlText[]): Promise<Answer> {
     return this.executor.read(text, values);

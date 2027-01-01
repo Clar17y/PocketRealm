@@ -37,7 +37,7 @@ describe('inOneGo', () => {
       expect.objectContaining({
         owner: ['player', 'p1'],
         own: expect.objectContaining({ player: { id: 'p1' }, item: { ownerId: 'p1' } }),
-        counted: { item: { ownerId: 'p1', inStash: false, equipment: { none: {} } } },
+        guarded: { item: { ownerId: 'p1', inStash: false, equipment: { none: {} } } },
       }),
       expect.any(Function),
     );
