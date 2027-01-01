@@ -26,7 +26,11 @@ if not exist palette.png (
     magick -size 1x1 xc:"#0a0a0c" xc:"#2a2a3a" xc:"#5a5a6a" xc:"#9a9aaa" xc:"#e8e8e0" xc:"#3d2618" xc:"#6b4423" xc:"#a67c52" xc:"#d4b896" xc:"#3a3d4a" xc:"#6a7080" xc:"#a8b0b8" xc:"#d4a84b" xc:"#1e3d2a" xc:"#3d6b4a" xc:"#6aaa5a" xc:"#a8d8a0" xc:"#1a2a4a" xc:"#2a5a8a" xc:"#5aaad4" xc:"#a8d8e8" xc:"#5a1a1a" xc:"#aa3a3a" xc:"#d47a3a" xc:"#e8b090" xc:"#4a3028" xc:"#8a6048" xc:"#c8a078" xc:"#e8d0b8" xc:"#3a2a5a" xc:"#7a4a9a" xc:"#aa6ad4" +append palette.png
 )
 
-set BG_REMOVE=-alpha set -fuzz 2%% -transparent white
+REM Removes the white around a figure from the corner inwards, so that white inside the figure stays.
+REM White that the figure closes in, such as between two legs, stays too. Where that matters, ask the
+REM generator for a flat magenta background (#FF00FF) instead: magenta is removed everywhere.
+REM The last step takes 3 of 1024 pixels off the edge, where the background has mixed with the figure.
+set BG_REMOVE=-filter point -resize 1024x1024 -alpha set -compose Copy -bordercolor white -border 1 -fuzz 4%% -fill none -draw "color 0,0 floodfill" -shave 1x1 -fuzz 20%% -transparent magenta -channel A -morphology Erode Disk:3 +channel
 
 :process_skills
 if defined TARGET_FOLDER if /I not "%TARGET_FOLDER%"=="skills" goto :process_items
@@ -36,10 +40,10 @@ if defined TARGET_FILE (
     if exist "skills\%TARGET_FILE%" (
         set "MATCHED=true"
         echo   skills\%TARGET_FILE%
-        magick "skills\%TARGET_FILE%" -alpha set -fuzz 8%% -transparent white -filter point -resize 128x128 ^
+        magick "skills\%TARGET_FILE%" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "skills\%~n2-128.webp"
+          -define webp:lossless=true "skills\%~n2-128.webp"
     ) else (
         echo No matching file found for skills\%TARGET_FILE%
         exit /b 1
@@ -48,10 +52,10 @@ if defined TARGET_FILE (
     for %%f in (skills\*-pixelated.png) do (
         set "MATCHED=true"
         echo   %%f
-        magick "%%f" -alpha set -fuzz 8%% -transparent white -filter point -resize 128x128 ^
+        magick "%%f" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "skills\%%~nf-128.webp"
+          -define webp:lossless=true "skills\%%~nf-128.webp"
     )
 )
 if /I "!MATCHED!"=="true" (
@@ -73,7 +77,7 @@ if defined TARGET_FILE (
         magick "items\%TARGET_FILE%" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "items\%~n2-128.webp"
+          -define webp:lossless=true "items\%~n2-128.webp"
     ) else (
         echo No matching file found for items\%TARGET_FILE%
         exit /b 1
@@ -85,7 +89,7 @@ if defined TARGET_FILE (
         magick "%%f" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "items\%%~nf-128.webp"
+          -define webp:lossless=true "items\%%~nf-128.webp"
     )
 )
 if /I "!MATCHED!"=="true" (
@@ -107,7 +111,7 @@ if defined TARGET_FILE (
         magick "monsters\%TARGET_FILE%" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "monsters\%~n2-128.webp"
+          -define webp:lossless=true "monsters\%~n2-128.webp"
     ) else (
         echo No matching file found for monsters\%TARGET_FILE%
         exit /b 1
@@ -119,7 +123,7 @@ if defined TARGET_FILE (
         magick "%%f" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "monsters\%%~nf-128.webp"
+          -define webp:lossless=true "monsters\%%~nf-128.webp"
     )
 )
 if /I "!MATCHED!"=="true" (
@@ -141,7 +145,7 @@ if defined TARGET_FILE (
         magick "consumables\%TARGET_FILE%" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "consumables\%~n2-128.webp"
+          -define webp:lossless=true "consumables\%~n2-128.webp"
     ) else (
         echo No matching file found for consumables\%TARGET_FILE%
         exit /b 1
@@ -153,7 +157,7 @@ if defined TARGET_FILE (
         magick "%%f" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "consumables\%%~nf-128.webp"
+          -define webp:lossless=true "consumables\%%~nf-128.webp"
     )
 )
 if /I "!MATCHED!"=="true" (
@@ -175,7 +179,7 @@ if defined TARGET_FILE (
         magick "ui\%TARGET_FILE%" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "ui\%~n2-128.webp"
+          -define webp:lossless=true "ui\%~n2-128.webp"
     ) else (
         echo No matching file found for ui\%TARGET_FILE%
         exit /b 1
@@ -187,7 +191,7 @@ if defined TARGET_FILE (
         magick "%%f" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "ui\%%~nf-128.webp"
+          -define webp:lossless=true "ui\%%~nf-128.webp"
     )
 )
 if /I "!MATCHED!"=="true" (
@@ -209,7 +213,7 @@ if defined TARGET_FILE (
         magick "resources\%TARGET_FILE%" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "resources\%~n2-128.webp"
+          -define webp:lossless=true "resources\%~n2-128.webp"
     ) else (
         echo No matching file found for resources\%TARGET_FILE%
         exit /b 1
@@ -221,7 +225,7 @@ if defined TARGET_FILE (
         magick "%%f" %BG_REMOVE% -filter point -resize 128x128 ^
           ^( +clone -alpha extract -write mpr:mask +delete ^) ^
           -alpha off -dither None -remap palette.png mpr:mask -alpha off -compose CopyOpacity -composite ^
-          -quality 80 "resources\%%~nf-128.webp"
+          -define webp:lossless=true "resources\%%~nf-128.webp"
     )
 )
 if /I "!MATCHED!"=="true" (

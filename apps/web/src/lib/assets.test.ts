@@ -1,7 +1,10 @@
 import { existsSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { EXPEDITION_SHOP_ITEMS } from '@pocketrealm/shared/constants/expeditionDefinitions';
+import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
+import { getAllItemTemplates } from '../../../../packages/database/prisma/seed-data/items';
+import { getAllMobTemplates } from '../../../../packages/database/prisma/seed-data/mobs';
+import { getAllResourceNodes } from '../../../../packages/database/prisma/seed-data/resources';
 import {
   uiIconSrc,
   skillIconSrc,
@@ -11,6 +14,13 @@ import {
   monsterImageSrc,
   screenBackgroundSrc,
 } from './assets';
+
+/** The names whose picture is not in public/, so that a failed test says which ones to draw. */
+function namesWithoutPicture(pictures: { name: string; src: string }[]): string[] {
+  return pictures
+    .filter(({ src }) => !existsSync(path.join(process.cwd(), 'public', src)))
+    .map(({ name }) => name);
+}
 
 describe('uiIconSrc', () => {
   it('returns correct path', () => {
@@ -40,6 +50,11 @@ describe('resourceImageSrc', () => {
   it('returns correct resource path', () => {
     expect(resourceImageSrc('Iron Ore')).toBe('/assets/resources/resource_iron_ore-pixelated-128.webp');
   });
+
+  it('has a picture for every resource node', () => {
+    const pictures = getAllResourceNodes().map(({ resourceType }) => ({ name: resourceType, src: resourceImageSrc(resourceType) }));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
 });
 
 describe('itemImageSrc', () => {
@@ -67,14 +82,23 @@ describe('itemImageSrc', () => {
     expect(itemImageSrc("King's Blade", 'weapon')).toBe('/assets/items/item_kings_blade-pixelated-128.webp');
   });
 
-  it.each(EXPEDITION_SHOP_ITEMS)('has a picture for $name', ({ name }) => {
-    expect(existsSync(path.join(process.cwd(), 'public', itemImageSrc(name, 'armor')))).toBe(true);
+  it('has a picture for every item', () => {
+    const pictures = getAllItemTemplates().map(({ name, itemType }) => ({ name, src: itemImageSrc(name, itemType) }));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
   });
 });
 
 describe('monsterImageSrc', () => {
   it('slugifies monster name', () => {
     expect(monsterImageSrc('Forest Spider')).toBe('/assets/monsters/monster_forest_spider-pixelated-128.webp');
+  });
+
+  it('has a picture for every monster, also those of the guild expeditions', () => {
+    const expeditionMobs = EXPEDITION_THEMES.flatMap((theme) => [
+      ...theme.trash, ...theme.elites, theme.miniBoss, ...theme.miniBossAdds, theme.casterAdd, theme.finalBoss.mob, theme.regularAdd,
+    ]);
+    const pictures = [...getAllMobTemplates(), ...expeditionMobs].map(({ name }) => ({ name, src: monsterImageSrc(name) }));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
   });
 });
 
