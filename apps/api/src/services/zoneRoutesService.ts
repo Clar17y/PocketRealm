@@ -329,7 +329,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
         preparePlayerForCombat(playerId, { maxHp: hpState.maxHp, preloaded: { guildMods } }),
         getCachedMobTemplatesByZone(currentZoneId),
         getExplorationPercent(playerId, currentZoneId),
-        getActiveEventsForZone(currentZoneId),
+        getActiveEventsForZone(currentZoneId, playerId),
         getActiveWorldWideEvents(),
         prisma.mobFamilyMember.findMany({
           where: { mobTemplate: { zoneId: currentZoneId } },

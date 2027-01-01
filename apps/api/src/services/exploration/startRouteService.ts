@@ -212,7 +212,7 @@ async function explore(input: AuthenticatedRouteServiceRequest): Promise<RouteSe
 
     // Fetch raw events once; derive modifiers synchronously (avoids redundant DB queries)
     const [cachedZoneEvents, cachedWorldEvents] = await Promise.all([
-      getActiveEventsForZone(body.zoneId),
+      getActiveEventsForZone(body.zoneId, playerId),
       getActiveWorldWideEvents(),
     ]);
     const zoneModifiers = computeZoneModifiers(cachedZoneEvents, cachedWorldEvents);

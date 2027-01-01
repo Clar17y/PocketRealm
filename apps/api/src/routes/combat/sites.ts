@@ -255,7 +255,7 @@ export function registerSiteRoutes(router: Router): void {
           getActiveWorldWideEvents(),
           Promise.all(uniqueZoneIds.map(async (zoneId) => [
             zoneId,
-            await getActiveEventsForZone(zoneId),
+            await getActiveEventsForZone(zoneId, playerId),
           ] as const)),
         ]);
         const zoneEventsById = new Map(zoneEventEntries);

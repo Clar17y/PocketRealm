@@ -36,6 +36,7 @@ function planFor(playerId: string): MemoryPlan {
       playerAchievement: ofPlayer,
       playerQuest: { playerId, status: 'active' },
       guildMember: ofPlayer,
+      playerZoneEffect: ofPlayer,
       worldEvent: { status: 'active' },
     },
     shared: { guild: { members: { some: ofPlayer } } },

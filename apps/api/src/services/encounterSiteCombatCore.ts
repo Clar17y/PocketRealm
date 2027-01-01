@@ -531,7 +531,7 @@ export async function loadRoomMobsAsRaidState(
         spellPattern: true,
       },
     }),
-    getActiveEventsForZone(zoneId),
+    getActiveEventsForZone(zoneId, playerId),
     getActiveWorldWideEvents(),
   ]);
   const mobTemplateById = new Map(mobTemplateRows.map(t => [t.id, toEncounterMobTemplate(t)]));
