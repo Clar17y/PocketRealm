@@ -87,6 +87,7 @@ function getTheme(themeId: string): ExpeditionTheme {
 }
 
 const notInRaid = () => new AppError(404, 'You are not in a raid', 'NOT_IN_RAID');
+const hasMovedOn = () => new AppError(409, 'The raid has moved on in the meantime', 'CONCURRENT_MODIFICATION');
 
 // ---------------------------------------------------------------------------
 // Overview
@@ -344,6 +345,9 @@ export async function fightCompanionRaid(
   const { player, ...raidRow } = row;
   const raid = toRaid(raidRow);
   const { id, themeId, attempt, currentRoom, roundNumber } = raid;
+  if (attempt !== orders.attempt || currentRoom !== orders.currentRoom || roundNumber !== orders.roundNumber) {
+    throw hasMovedOn();
+  }
 
   const standing = raid.party.filter((member) => !member.isKnockedOut);
   const numbers = await getGameNumbers();
@@ -421,9 +425,7 @@ export async function fightCompanionRaid(
         completedAt: next.completedAt,
       },
     });
-    if (count === 0) {
-      throw new AppError(409, 'The raid has moved on in the meantime', 'CONCURRENT_MODIFICATION');
-    }
+    if (count === 0) throw hasMovedOn();
     if (tokensAwarded > 0) {
       await tx.player.update({
         where: { id: playerId },

@@ -81,7 +81,12 @@ function endFight({ hp = 80, mobs = [mob('mob-0-0', 50)], rounds = 1 } = {}) {
 }
 
 const savedRaid = () => mockPrisma.companionRaid.updateMany.mock.lastCall![0].data;
-const fight = (orders: Partial<CompanionRaidOrders> = {}) => fightCompanionRaid('p1', { mode: 'round', ...orders });
+
+/** Gives an order to the raid as it stands. */
+async function fight(orders: Partial<CompanionRaidOrders> = {}) {
+  const { attempt, currentRoom, roundNumber } = (await mockPrisma.companionRaid.findFirst()) ?? raidRow();
+  return fightCompanionRaid('p1', { mode: 'round', attempt, currentRoom, roundNumber, ...orders });
+}
 
 describe('companionRaidService', () => {
   beforeEach(() => {
@@ -298,6 +303,11 @@ describe('companionRaidService', () => {
       expect(mockPrisma.player.update).not.toHaveBeenCalled();
       expect(deductConsumedPotions).not.toHaveBeenCalled();
       expect(recordExpeditionKills).not.toHaveBeenCalled();
+    });
+
+    it.each([{ attempt: 2 }, { currentRoom: 1 }, { roundNumber: 1 }])('refuses an order that was given elsewhere: %o', async (seen) => {
+      await expect(fight(seen)).rejects.toMatchObject({ statusCode: 409, code: 'CONCURRENT_MODIFICATION' });
+      expect(fightRaidRounds).not.toHaveBeenCalled();
     });
 
     it('needs a raid', async () => {

@@ -36,6 +36,9 @@ raidsRouter.post('/', requireActiveSeason, asyncHandler(async (req, res) => {
 // POST /fight
 const fightSchema = z.object({
   mode: z.enum(['round', 'room']),
+  attempt: z.number().int(),
+  currentRoom: z.number().int(),
+  roundNumber: z.number().int(),
   targetMobId: z.string().optional(),
   healTargetId: z.string().optional(),
 });
