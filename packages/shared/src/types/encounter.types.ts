@@ -1,3 +1,5 @@
+import type { CombatPotion } from './combat.types';
+import type { NextTemplateAction } from './combatAction.types';
 import type { ExpeditionRoundLog } from './expedition.types';
 import type { BossActiveEffect } from './worldEvent.types';
 
@@ -109,4 +111,13 @@ export interface EncounterRoundSnapshot {
   log: ExpeditionRoundLog;
   mobStates: EncounterRoomMobState[];
   playerState: EncounterPlayerState;
+}
+
+/** What the player can go by when they decide on the next round of a fight */
+export interface NextRoundView {
+  /** The player has made a decision of their own in this fight, so it pays no bonus. */
+  byHand: boolean;
+  nextAction: NextTemplateAction;
+  /** Those that the player has with them, by kind. Kinds that they have none of are missing. */
+  potions: Partial<Record<CombatPotion['potionType'], number>>;
 }

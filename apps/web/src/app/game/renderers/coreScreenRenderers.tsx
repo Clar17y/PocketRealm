@@ -318,6 +318,7 @@ export function CombatScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       lastCombat={gc.lastCombat}
       bestiaryMobs={gc.bestiaryMobs.map((mob) => ({ id: mob.id, isDiscovered: mob.isDiscovered }))}
       templates={gc.templates}
+      unlockedActions={gc.skillPointState?.unlockedActions ?? []}
       onActivateTemplate={gc.handleTemplateSaved}
       onStateUpdates={(updates) => void gc.handleStateUpdates(updates)}
       updateQuestProgress={gc.updateQuestProgress}

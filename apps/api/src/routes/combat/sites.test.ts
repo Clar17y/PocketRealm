@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { formatEncounterMobDisplayName, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
 const databaseMocks = vi.hoisted(() => ({
@@ -13,6 +14,9 @@ const databaseMocks = vi.hoisted(() => ({
     player: {
       findUnique: vi.fn(),
       update: vi.fn(),
+    },
+    itemTemplate: {
+      findMany: vi.fn(),
     },
   },
 }));
@@ -76,6 +80,7 @@ vi.mock('../../services/stateUpdateHelpers.js', () => ({
   mergeLootIntoStateUpdates: vi.fn(),
 }));
 
+import { buildStateUpdates, mergeLootIntoStateUpdates } from '../../services/stateUpdateHelpers';
 import { registerSiteRoutes } from './sites';
 
 type TestHandler = (req: unknown, res: unknown, next: unknown) => void | Promise<void>;
@@ -580,6 +585,145 @@ describe('POST /combat/sites/:id/start-room', () => {
     expect(encounterSiteCombatMocks.isManualCombatSessionPersistenceError).toHaveBeenCalledWith(error);
     expect(next).toHaveBeenCalledWith(error);
     expect(res.json).not.toHaveBeenCalled();
+  });
+});
+
+describe('a fight at an encounter site', () => {
+  const siteId = '8d0b93ac-3f3b-4de9-8cef-ea7066a12261';
+  const playerState = { hp: 80, maxHp: 100, stamina: 5, maxStamina: 50, mana: 0, maxMana: 20, activeEffects: [] };
+  const round = {
+    roundNumber: 2,
+    log: { round: 2 },
+    mobStates: [
+      { slot: 1, hp: 0, maxHp: 20, alive: false, activeEffects: [] },
+      { slot: 2, hp: 9, maxHp: 20, alive: true, activeEffects: [] },
+    ],
+    playerState,
+  };
+  const initialMobs = [{ slot: 1, role: 'elite' }, { slot: 2, role: 'trash' }];
+  const end = {
+    outcome: 'site_cleared',
+    completionRewards: {
+      chestRarity: 'rare', recipeUnlocked: null, newItemIds: ['pelt'], updatedItemIds: ['fang'],
+      loot: [{ itemTemplateId: 'pelt-template', quantity: 2 }],
+    },
+    pendingLootSessionId: 'pending-1',
+    xpGrants: [],
+    questProgress: [{ questId: 'wolves' }],
+    durabilityDamagedItemIds: ['sword'],
+    fleeResult: null,
+    respawnedTo: null,
+  };
+  const chestReward = { rarity: 'rare', materials: [{ itemTemplateId: 'pelt-template', name: 'Pelt', quantity: 2 }], recipe: null };
+
+  beforeEach(() => {
+    databaseMocks.prisma.itemTemplate.findMany.mockResolvedValue([{ id: 'pelt-template', name: 'Pelt' }]);
+    vi.mocked(buildStateUpdates).mockResolvedValue({ hp: {} } as never);
+  });
+
+  async function post(action: string, body?: object) {
+    const router = Router();
+    registerSiteRoutes(router);
+    const res = mockRes();
+    const next = vi.fn();
+    await findHandler(router, 'post', `/sites/:id/${action}`)(
+      { params: { id: siteId }, player: { playerId, username: 'Tester' }, body }, res, next,
+    );
+    return { answer: res.json.mock.calls[0]?.[0], error: next.mock.calls[0]?.[0] };
+  }
+
+  const lockouts = () => databaseMocks.prisma.player.update.mock.calls.map(([{ data }]) => data.activeEncounterSiteId);
+
+  it('stands open with everything that the player can decide by', async () => {
+    const view = { currentRoom: 1, roundNumber: 0, mobs: [], nextAction: { actionId: 'defend' }, potions: { hp: 2 } };
+    encounterSiteCombatMocks.startManualEncounterRoom.mockResolvedValue({ view });
+
+    expect((await post('start-room')).answer).toEqual(view);
+    expect(lockouts()).toEqual([siteId]);
+  });
+
+  it('pays the chest at once if the monsters have gone', async () => {
+    encounterSiteCombatMocks.startManualEncounterRoom.mockResolvedValue({ end });
+
+    expect((await post('start-room')).answer).toEqual({
+      siteAutoCleared: true, chestReward, pendingLootSessionId: 'pending-1', stateUpdates: { activeEncounterSiteId: null },
+    });
+    expect(mergeLootIntoStateUpdates).toHaveBeenCalledWith(playerId, ['pelt'], ['fang'], expect.anything());
+    expect(lockouts()).toEqual([siteId, null]);
+  });
+
+  it.each([
+    [undefined, {}],
+    [{ action: 'template' }, {}],
+    [{ action: 'counter', targetMobSlot: 2 }, { action: 'counter', targetMobSlot: 2 }],
+  ])('takes the decision %j', async (body, choice) => {
+    encounterSiteCombatMocks.resolveManualEncounterRound.mockResolvedValue({ round, initialMobs, byHand: false });
+
+    await post('round', body);
+
+    expect(encounterSiteCombatMocks.resolveManualEncounterRound).toHaveBeenCalledExactlyOnceWith(playerId, siteId, choice);
+  });
+
+  it.each([{ action: '' }, { action: 'x'.repeat(65) }, { targetMobSlot: 1.5 }])('refuses the decision %j', async (body) => {
+    expect((await post('round', body)).error).toBeInstanceOf(ZodError);
+    expect(encounterSiteCombatMocks.resolveManualEncounterRound).not.toHaveBeenCalled();
+  });
+
+  it('goes on after a round, without those that have fallen', async () => {
+    const next = { byHand: true, nextAction: { actionId: 'defend' }, potions: { hp: 1 } };
+    encounterSiteCombatMocks.resolveManualEncounterRound.mockResolvedValue({ round, initialMobs, byHand: true, next });
+
+    expect((await post('round')).answer).toEqual({
+      roundNumber: 2,
+      roundLog: round.log,
+      mobStates: [{ slot: 2, role: 'trash', hp: 9, maxHp: 20, alive: true, activeEffects: [] }],
+      playerState,
+      outcome: 'ongoing',
+      defeated: false,
+      roomCleared: false,
+      siteCleared: false,
+      fleeResult: null,
+      respawnedTo: null,
+      ...next,
+    });
+    expect(lockouts()).toEqual([]);
+  });
+
+  it('ends with its last round', async () => {
+    encounterSiteCombatMocks.resolveManualEncounterRound.mockResolvedValue({ round, initialMobs, byHand: true, end });
+
+    const { answer } = await post('round');
+
+    expect(answer).toMatchObject({
+      outcome: 'cleared', defeated: false, roomCleared: true, siteCleared: true, byHand: true, chestReward,
+      pendingLootSessionId: 'pending-1', questProgress: end.questProgress, stateUpdates: { hp: {}, activeEncounterSiteId: null },
+    });
+    expect(answer).not.toHaveProperty('nextAction');
+    expect(mergeLootIntoStateUpdates).toHaveBeenCalledWith(playerId, ['pelt'], ['fang', 'sword'], answer.stateUpdates);
+    expect(lockouts()).toEqual([null]);
+  });
+
+  it('takes a player who has lost to the town where they wake up', async () => {
+    const respawnedTo = { townId: millbrookZoneId, townName: 'Millbrook' };
+    encounterSiteCombatMocks.resolveManualEncounterRound.mockResolvedValue({
+      round, initialMobs, byHand: false, end: { ...end, outcome: 'defeated', completionRewards: null, respawnedTo },
+    });
+
+    expect((await post('round')).answer).toMatchObject({
+      outcome: 'defeated', defeated: true, roomCleared: false, siteCleared: false, respawnedTo,
+      stateUpdates: { currentZoneId: millbrookZoneId },
+    });
+  });
+
+  it('shows every round when the template plays the rest', async () => {
+    const fight = { rounds: [round], telegraphs: [], initialMobs, byHand: true };
+    encounterSiteCombatMocks.autoResolveEncounterRoom.mockResolvedValue({ ...end, ...fight });
+
+    expect((await post('auto-resolve')).answer).toEqual({
+      outcome: 'site_cleared', ...fight, chestReward, pendingLootSessionId: 'pending-1', questProgress: end.questProgress,
+      fleeResult: null, respawnedTo: null, stateUpdates: { hp: {}, activeEncounterSiteId: null },
+    });
+    expect(lockouts()).toEqual([siteId, null]);
   });
 });
 

@@ -6,7 +6,7 @@ import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 export const metadata: Metadata = {
   title: 'Room Generation',
   description:
-    'Encounter site room counts by size, mobs per room, chest drops, recipe chances, material rolls, and auto-resolve bonuses.',
+    'Encounter site room counts by size, mobs per room, chest drops, recipe chances, material rolls, and the template bonus.',
 };
 
 export default function RoomsPage() {
@@ -91,18 +91,18 @@ export default function RoomsPage() {
         </tbody>
       </table>
 
-      <h2>Auto-Resolve Bonus</h2>
+      <h2>Template Bonus</h2>
       <p>
-        If unresolved rooms are auto-resolved after decay, material rolls and
-        recipe chance receive a proportional bonus based on the fraction of
-        rooms resolved automatically. A fully auto-resolved site receives the
-        full multiplier.
+        Every room that your combat template wins alone raises the material
+        rolls and the recipe chance of the chest. If it wins all rooms, you get
+        the full multiplier, otherwise a proportional share. A move or a target
+        of your own in a room gives up its share.
       </p>
       <ConstantsTable
         rows={[
-          { name: 'AUTO_RESOLVE_DROP_MULTIPLIER', value: `${ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}x`, description: 'Maximum material-roll multiplier from auto-resolved rooms' },
-          { name: 'AUTO_RESOLVE_RECIPE_MULTIPLIER', value: `${ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_RECIPE_MULTIPLIER}x`, description: 'Maximum recipe chance multiplier from auto-resolved rooms' },
-          { name: 'AUTO_RESOLVE_MAX_ROUNDS', value: ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS, description: 'Maximum rounds used by auto-resolve simulation' },
+          { name: 'AUTO_RESOLVE_DROP_MULTIPLIER', value: `${ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}x`, description: 'Material-roll multiplier if the template has won all rooms alone' },
+          { name: 'AUTO_RESOLVE_RECIPE_MULTIPLIER', value: `${ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_RECIPE_MULTIPLIER}x`, description: 'Recipe chance multiplier if the template has won all rooms alone' },
+          { name: 'AUTO_RESOLVE_MAX_ROUNDS', value: ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS, description: 'Rounds after which a fight is lost if monsters are left' },
         ]}
       />
     </WikiSection>

@@ -555,8 +555,8 @@ export function CombatHistory() {
               {isRoomFight(selectedEntry) ? (
                 <div className="max-h-96 overflow-y-auto space-y-3 border-t border-[var(--rpg-border)] pt-2">
                   {(selectedDetail.rounds ?? []).map((entry: Record<string, unknown>, i: number) => {
-                    // Auto-resolve stores RoundSnapshot[] ({roundNumber, log, ...}),
-                    // manual stores ExpeditionRoundLog[] ({round, phases, ...}).
+                    // Rounds are stored as RoundSnapshot[] ({roundNumber, log, ...}), those of older
+                    // fights by hand as ExpeditionRoundLog[] ({round, phases, ...}).
                     const roundLog = entry.phases ? entry : entry.log;
                     const roundNum = entry.round ?? entry.roundNumber ?? i + 1;
                     if (!roundLog || typeof roundLog !== 'object' || !('phases' in roundLog)) return null;

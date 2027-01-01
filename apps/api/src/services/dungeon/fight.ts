@@ -1,17 +1,15 @@
 import { prisma, type Prisma } from '@pocketrealm/database';
-import {
-  makeEncounterMobId,
-  type DungeonFightResult,
-  type DungeonRunView,
-  type EncounterRoundSnapshot,
-  type QuestProgressUpdate,
+import type {
+  DungeonFightResult,
+  DungeonRunView,
+  EncounterRoundSnapshot,
+  QuestProgressUpdate,
 } from '@pocketrealm/shared';
 import {
   announceMoves,
   applyDungeonBonuses,
   keepDungeonLootAfterDefeat,
   restAfterDungeonFloor,
-  withMoveByHand,
 } from '@pocketrealm/game-engine';
 import { AppError } from '../../middleware/errorHandler';
 import { assertCanAct } from '../../utils/routeHelpers';
@@ -22,9 +20,11 @@ import {
   buildParticipantForEncounterSite,
   countEncounterSiteHits,
   getEncounterFightOutcome,
-  playEncounterRound,
+  playChosenRound,
+  playOutEncounterFight,
   toInitialMobSnapshot,
   withRandomStart,
+  type RoundChoice,
 } from '../encounterSiteCombatCore';
 import { trackEncounterSiteKillProgress } from '../encounterSiteProgressService';
 import { getGameNumbers } from '../gameNumbersService';
@@ -84,25 +84,10 @@ export async function startDungeonFight(
 }
 
 /** Plays one round. With a move or a target of the player's own, the floor counts as fought by hand. */
-export async function playDungeonRound(
-  player: DungeonPlayer,
-  { action, targetMobSlot }: { action?: string; targetMobSlot?: number },
-): Promise<DungeonFightReport> {
+export async function playDungeonRound(player: DungeonPlayer, choice: RoundChoice): Promise<DungeonFightReport> {
   const run = await requireDungeonRun(player.playerId, 'fighting');
   const fight = requireFight(run);
-  const { participant } = fight;
-  if (action !== undefined && !Object.hasOwn(participant.actionDefinitions, action)) {
-    throw new AppError(400, 'You do not know this move', 'UNKNOWN_ACTION');
-  }
-
-  fight.byHand ||= action !== undefined || targetMobSlot !== undefined;
-  fight.participant = {
-    ...(action === undefined ? participant : withMoveByHand(participant, action)),
-    targetMobId: targetMobSlot === undefined ? null : makeEncounterMobId(targetMobSlot),
-  };
-  const round = playEncounterRound(fight, await getGameNumbers(), fight.attackSkill);
-  fight.participant = { ...fight.participant, template: participant.template, targetMobId: null };
-  return settleRounds(player, run, fight, [round], 0);
+  return settleRounds(player, run, fight, [playChosenRound(fight, choice, await getGameNumbers())], 0);
 }
 
 /** Lets the template play the next floor, or what is left of a fight that has begun. */
@@ -110,11 +95,7 @@ export async function finishDungeonFight(player: DungeonPlayer): Promise<Dungeon
   const run = await requireDungeonRun(player.playerId, 'ready', 'fighting');
   const hasBegun = run.state === 'fighting';
   const fight = hasBegun ? requireFight(run) : await prepareFight(run, player.username);
-  const numbers = await getGameNumbers();
-  const rounds: EncounterRoundSnapshot[] = [];
-  while (getEncounterFightOutcome(fight) === 'ongoing') {
-    rounds.push(playEncounterRound(fight, numbers, fight.attackSkill));
-  }
+  const rounds = playOutEncounterFight(fight, await getGameNumbers(), fight.attackSkill);
   return settleRounds(player, run, fight, rounds, hasBegun ? 0 : fight.turnCost);
 }
 

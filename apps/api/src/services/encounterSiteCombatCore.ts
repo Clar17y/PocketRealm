@@ -12,24 +12,28 @@ import {
   type ExpeditionMobState,
   type ExpeditionRoundLog,
   type GameNumbers,
-  type PlayerAttackEntry,
   type ActionDefinition,
   type CombatPotion,
   type PotionConsumed,
   type RoomStrategyEntry,
   type EncounterMobSlot,
   type EncounterMobSnapshot,
+  type EncounterPlayerState,
   type EncounterRoundSnapshot,
+  type MobTelegraphEntry,
   type MobTemplate,
+  type NextRoundView,
   type SpellAction,
 } from '@pocketrealm/shared';
 import {
   resolveRaidRound,
   buildEncounterRaidMob,
   buildPlayerCombatStats,
+  getNextTemplateAction,
   initThreatTable,
   applyMobPrefix,
   applyMobEventModifiers,
+  withMoveByHand,
 } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler';
 import { preparePlayerForCombat, applyGuildCombatModifiers } from './combatOrchestrationService';
@@ -161,47 +165,6 @@ export function accumulateEncounterSiteEffectTickXpContributions(
   }
 }
 
-function isPlayerAttackEntry(
-  entry: ExpeditionRoundLog['phases']['playerAttacks'][number],
-): entry is PlayerAttackEntry {
-  return 'hit' in entry;
-}
-
-export function rebuildEncounterSiteXpContributionsFromRoundLogs(
-  roundLogs: ExpeditionRoundLog[],
-  actionDefinitions: Record<string, ActionDefinition>,
-  fallbackSkill: AttackSkill,
-): EncounterSiteXpContributions {
-  const contributions = createEncounterSiteXpContributions();
-  const countedResourceCosts = new Set<string>();
-
-  for (const log of roundLogs) {
-    for (const entry of log.phases.playerAttacks) {
-      if (!isPlayerAttackEntry(entry)) {
-        continue;
-      }
-
-      const action = resolveEncounterSiteAction(entry.actionId, actionDefinitions);
-      if (!action) {
-        continue;
-      }
-
-      const xpSkill = resolveActionXpSkill(action, fallbackSkill);
-      contributions.damageByScalingStat[xpSkill] += entry.totalDamage ?? 0;
-
-      const resourceCostKey = `${log.round}:${entry.playerId}:${entry.actionId}`;
-      if (!countedResourceCosts.has(resourceCostKey)) {
-        countedResourceCosts.add(resourceCostKey);
-        contributions.resourceCostByScalingStat[xpSkill] += entry.staminaCost + entry.manaCost;
-      }
-    }
-
-    accumulateEncounterSiteEffectTickXpContributions(contributions, log.phases.effectTicks);
-  }
-
-  return contributions;
-}
-
 // ---------------------------------------------------------------------------
 // Pure combat loop (testable without DB)
 // ---------------------------------------------------------------------------
@@ -290,7 +253,6 @@ export function playEncounterRound(
   fight.mobs = fight.mobs.map(mob => survivors.get(mob.id) ?? { ...mob, hp: 0, activeEffects: [] });
   fight.threatTable = result.threatTableAfter;
 
-  const { participant } = fight;
   return {
     roundNumber: fight.round,
     log: result.roundLog,
@@ -301,16 +263,82 @@ export function playEncounterRound(
       alive: mob.hp > 0,
       activeEffects: mob.activeEffects,
     })),
-    playerState: {
-      hp: participant.hp,
-      maxHp: participant.maxHp,
-      stamina: participant.stamina,
-      maxStamina: participant.maxStamina,
-      mana: participant.mana,
-      maxMana: participant.maxMana,
-      activeEffects: participant.activeEffects,
-    },
+    playerState: toPlayerState(fight.participant),
   };
+}
+
+export function toPlayerState(participant: RaidParticipant): EncounterPlayerState {
+  const { hp, maxHp, stamina, maxStamina, mana, maxMana, activeEffects } = participant;
+  return { hp, maxHp, stamina, maxStamina, mana, maxMana, activeEffects };
+}
+
+/** A fight that its player can lead by hand, with what its end needs */
+export interface RoomFight extends EncounterFight {
+  initialMobs: EncounterMobSnapshot[];
+  /** Attacks announced for the first round */
+  telegraphs: MobTelegraphEntry[];
+  rounds: RoundSnapshot[];
+  /** The player has made a decision of their own in this fight, so it pays no bonus. */
+  byHand: boolean;
+  attackSkill: AttackSkill;
+  guildXpBoost: number;
+  turnCost: number;
+}
+
+/**
+ * What a template does. Another text in the middle of a fight is a decision of the player's own.
+ * Whoever saves a template again without a change gets new ids for its parts, and still plays the same one.
+ */
+export function toTemplateText(template: RaidParticipant['template']): string {
+  return JSON.stringify(template, (key, value: unknown) => (key === 'id' ? undefined : value));
+}
+
+/** A player's decision for one round. What they leave out is up to their template. */
+export interface RoundChoice {
+  action?: string;
+  targetMobSlot?: number;
+}
+
+/** Plays the next round as the player has decided. */
+export function playChosenRound(
+  fight: RoomFight,
+  { action, targetMobSlot }: RoundChoice,
+  numbers: GameNumbers,
+): RoundSnapshot {
+  const { participant } = fight;
+  if (action !== undefined && !Object.hasOwn(participant.actionDefinitions, action)) {
+    throw new AppError(400, 'You do not know this move', 'UNKNOWN_ACTION');
+  }
+
+  fight.byHand ||= action !== undefined || targetMobSlot !== undefined;
+  fight.participant = {
+    ...(action === undefined ? participant : withMoveByHand(participant, action)),
+    targetMobId: targetMobSlot === undefined ? null : makeEncounterMobId(targetMobSlot),
+  };
+  const round = playEncounterRound(fight, numbers, fight.attackSkill);
+  fight.participant = { ...fight.participant, template: participant.template, targetMobId: null };
+  return round;
+}
+
+/** What the player can go by when they decide on the next round. */
+export function viewNextRound({ participant, mobs, round, byHand }: RoomFight): NextRoundView {
+  const potions: NextRoundView['potions'] = {};
+  for (const { potionType } of participant.availablePotions) potions[potionType] = (potions[potionType] ?? 0) + 1;
+  return { byHand, nextAction: getNextTemplateAction(participant, mobs, round + 1), potions };
+}
+
+/** Lets the template play until the fight is over. */
+export function playOutEncounterFight(
+  fight: EncounterFight,
+  numbers: GameNumbers,
+  fallbackAttackSkill: AttackSkill,
+  maxRounds?: number,
+): RoundSnapshot[] {
+  const rounds: RoundSnapshot[] = [];
+  while (getEncounterFightOutcome(fight, maxRounds) === 'ongoing') {
+    rounds.push(playEncounterRound(fight, numbers, fallbackAttackSkill));
+  }
+  return rounds;
 }
 
 /**
@@ -321,14 +349,11 @@ export function resolveEncounterRoomCombat(
   participant: RaidParticipant,
   mobs: ExpeditionMobState[],
   numbers: GameNumbers,
-  maxRounds: number = ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS,
+  maxRounds?: number,
   fallbackAttackSkill: AttackSkill = 'melee',
 ): EncounterRoomCombatResult {
   const fight = beginEncounterFight(participant, mobs);
-  const rounds: RoundSnapshot[] = [];
-  while (getEncounterFightOutcome(fight, maxRounds) === 'ongoing') {
-    rounds.push(playEncounterRound(fight, numbers, fallbackAttackSkill));
-  }
+  const rounds = playOutEncounterFight(fight, numbers, fallbackAttackSkill, maxRounds);
 
   return {
     outcome: getEncounterFightOutcome(fight, maxRounds) === 'cleared' ? 'cleared' : 'defeated',
@@ -446,7 +471,13 @@ export async function lockFoughtRoom(tx: Prisma.TransactionClient, playerId: str
     },
   });
   if (site?.currentRoom !== room) throw siteUnavailable();
-  return site;
+  const { roomStrategy } = site;
+  return { ...site, roomStrategy: (Array.isArray(roomStrategy) ? roomStrategy : []) as unknown as RoomStrategyEntry[] };
+}
+
+/** The rooms that the player's template has won alone. Only they earn the bonus of the chest. */
+export function countAutoResolvedRooms(roomStrategy: readonly RoomStrategyEntry[]): number {
+  return roomStrategy.filter(({ mode }) => mode === 'auto').length;
 }
 
 /**
@@ -461,12 +492,11 @@ export async function handleDecayedSiteClearance(
   const { availableSlots } = await getInventoryState(playerId);
   const completionRewards = await prisma.$transaction(async (tx) => {
     const site = await lockFoughtRoom(tx, playerId, siteId, room);
-    const existingStrategy = (Array.isArray(site.roomStrategy) ? site.roomStrategy : []) as unknown as RoomStrategyEntry[];
     const rewards = await grantEncounterSiteChestRewardsTx(tx, {
       playerId,
       mobFamilyId: site.mobFamilyId,
-      totalRooms: site.totalRooms ?? 1,
-      autoResolvedBonusRooms: existingStrategy.filter((e: RoomStrategyEntry) => e.mode === 'auto').length,
+      totalRooms: site.totalRooms,
+      autoResolvedBonusRooms: countAutoResolvedRooms(site.roomStrategy),
       zoneId: site.zoneId,
       defeatedPromotedRoleCounts: countDefeatedPromotedEncounterRoles(parseEncounterSiteMobs(site.mobs)),
       availableSlots,

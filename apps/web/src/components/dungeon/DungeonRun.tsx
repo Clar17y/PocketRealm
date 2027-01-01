@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getDungeonLootLoss } from '@pocketrealm/game-engine';
-import { ENCOUNTER_SITE_CONSTANTS } from '@pocketrealm/shared';
 import type { CombatTemplateData, DungeonRunView } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
+import { FightModeBar } from '@/components/combat/FightModeBar';
 import { MoveBar } from '@/components/combat/MoveBar';
+import { TemplateBonusNote } from '@/components/combat/TemplateBonusNote';
 import { CombatRoundLog, TemplateQuickSwitch } from '@/components/common/combat';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { CopyButton } from '@/components/common/CopyButton';
@@ -20,8 +21,6 @@ import { DungeonStage } from './DungeonStage';
 import type { DungeonControls, StagedFloor } from './useDungeon';
 
 const ROUND_MS = 1200;
-/** What a floor pays on top if the template wins it alone */
-export const TEMPLATE_BONUS = `${Math.round((ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER - 1) * 100)}% more loot`;
 
 export interface DungeonRunProps {
   dungeon: DungeonControls;
@@ -87,21 +86,11 @@ export function DungeonRun({
       )}
 
       {run?.state === 'ready' && (
-        <DockedActionBar className="flex gap-2">
-          <PixelButton
-            variant="secondary"
-            className="flex-1 leading-tight"
-            onClick={() => void dungeon.startFight()}
-            disabled={cannotBegin}
-          >
-            Round by Round
-            <span className="block text-xs font-normal">Replace any move</span>
-          </PixelButton>
-          <PixelButton className="flex-1 leading-tight" onClick={() => void dungeon.finishFight()} disabled={cannotBegin}>
-            Auto-Resolve
-            <span className="block text-xs font-normal">{TEMPLATE_BONUS}</span>
-          </PixelButton>
-        </DockedActionBar>
+        <FightModeBar
+          disabled={cannotBegin}
+          onStartFight={() => void dungeon.startFight()}
+          onAutoResolve={() => void dungeon.finishFight()}
+        />
       )}
 
       {run && fight && (
@@ -129,13 +118,7 @@ export function DungeonRun({
 
       {run && run.state !== 'choosing' && (
         <div className="space-y-3 text-xs text-[var(--rpg-text-secondary)]">
-          {fight && (
-            <p>
-              {fight.byHand
-                ? 'You fight by hand, so this floor pays its ordinary loot.'
-                : `Your template still earns ${TEMPLATE_BONUS}. A move, a target or another template gives that up.`}
-            </p>
-          )}
+          {fight && <TemplateBonusNote byHand={fight.byHand} place="floor" />}
           {run.state === 'ready' && turns < turnCost && (
             <p className="text-sm text-[var(--rpg-red-light)]">
               You have {turns} turns, and this floor costs {turnCost}. Your run waits for you here.

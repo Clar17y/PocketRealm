@@ -1,17 +1,16 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { beforeEach, describe, it, expect, onTestFinished, vi } from 'vitest';
 import type {
+  BossActiveEffect,
   CombatantStats,
+  CombatTemplateSlotData,
   RaidParticipant,
   RaidParticipantResult,
   ExpeditionMobState,
-  ExpeditionRoundLog,
-  EffectTickEntry,
   PlayerAttackEntry,
   EncounterMobSlot,
 } from '@pocketrealm/shared';
 import { makeEncounterMobId, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
-import { initThreatTable } from '@pocketrealm/game-engine';
 
 const databaseMocks = vi.hoisted(() => {
   const tx = {
@@ -23,6 +22,9 @@ const databaseMocks = vi.hoisted(() => {
     },
     activityLog: {
       create: vi.fn(),
+    },
+    player: {
+      update: vi.fn(),
     },
   };
   return {
@@ -150,14 +152,20 @@ import {
   resolveEncounterRoomCombat,
   computeDefeatedMobXp,
   accumulateEncounterSiteXpContribution,
-  rebuildEncounterSiteXpContributionsFromRoundLogs,
   createEncounterSiteXpContributions,
   autoResolveEncounterRoom,
   isManualCombatSessionPersistenceError,
   startManualEncounterRoom,
   resolveManualEncounterRound,
 } from './encounterSiteCombatService';
-import { countDefeatedPromotedEncounterRoles } from './encounterSiteCombatCore';
+import {
+  beginEncounterFight,
+  countDefeatedPromotedEncounterRoles,
+  toInitialMobSnapshot,
+  type RoundChoice,
+  type RoundSnapshot,
+} from './encounterSiteCombatCore';
+import type { SiteFight } from './encounterSiteFight';
 import { trackEncounterSiteKillProgress } from './encounterSiteProgressService';
 
 beforeEach(() => {
@@ -169,7 +177,9 @@ beforeEach(() => {
   routeHelperMocks.countEncounterSiteState.mockImplementation((mobs) => ({
     alive: mobs.filter((mob: { status: string }) => mob.status === 'alive').length,
   }));
-  routeHelperMocks.getNextUnfinishedRoom.mockReturnValue(2);
+  routeHelperMocks.getNextUnfinishedRoom.mockImplementation((mobs: EncounterMobSlot[], startRoom: number) =>
+    mobs.find(({ room, status }) => room >= startRoom && status === 'alive')?.room ?? null,
+  );
   routeHelperMocks.getAllAliveMobsInRoom.mockImplementation((mobs, room) =>
     mobs.filter((mob: { room?: number; status: string }) => (mob.room ?? 1) === room && mob.status === 'alive'),
   );
@@ -186,6 +196,7 @@ beforeEach(() => {
   serviceMocks.getGameNumbers.mockResolvedValue({ ...ORIGINAL_GAME_NUMBERS, 'COMBAT_CONSTANTS.ENCOUNTER_TURN_COST': 70 });
   serviceMocks.spendPlayerTurnsTx.mockResolvedValue({ spent: 1 });
   serviceMocks.setAllResources.mockResolvedValue(undefined);
+  serviceMocks.getHpState.mockResolvedValue({ currentHp: 0, maxHp: 100 });
   serviceMocks.getInventoryState.mockResolvedValue({ availableSlots: 10 });
   serviceMocks.deductConsumedPotions.mockResolvedValue({ deducted: [] });
   serviceMocks.degradeEquippedDurabilityByHits.mockResolvedValue([]);
@@ -204,6 +215,10 @@ beforeEach(() => {
   serviceMocks.storePendingLoot.mockResolvedValue('pending-session-1');
   combatOrchestrationMocks.preparePlayerForCombat.mockResolvedValue(makeCombatPrep());
   combatOrchestrationMocks.applyGuildCombatModifiers.mockReturnValue(undefined);
+  combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+    playerTemplate: [DEFEND],
+    actionDefinitions: BASE_ACTION_DEFINITIONS,
+  });
   combatOrchestrationMocks.splitAndGrantXp.mockResolvedValue([]);
   progressMocks.trackProgress.mockResolvedValue([]);
   redisMock.get.mockResolvedValue(null);
@@ -419,70 +434,73 @@ async function expectNothingPaid(fight: Promise<unknown>) {
   expect(progressMocks.trackProgress).not.toHaveBeenCalled();
 }
 
-function makeManualEncounterState(overrides: {
-  playerId?: string;
-  siteId?: string;
-  currentRoom?: number;
-  participant?: RaidParticipant;
-  mobs?: ExpeditionMobState[];
-  roomMobSlots?: EncounterMobSlot[];
-  totalRooms?: number;
-} = {}) {
-  const playerId = overrides.playerId ?? 'test-player';
-  const siteId = overrides.siteId ?? 'site-1';
-  const roomMobSlots = overrides.roomMobSlots ?? [makeEncounterSlot(1)];
-  const mobs = overrides.mobs ?? [
-    makeMob({
-      id: makeEncounterMobId(roomMobSlots[0]!.slot),
-      hp: 10,
-      maxHp: 10,
-      stats: makeStats({ damageMin: 0, damageMax: 0, dodge: 0, defence: 0, magicDefence: 0 }),
-      actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
-    }),
-  ];
+const DEFEND: Omit<CombatTemplateSlotData, 'id'> = { actionId: 'defend', sortOrder: 0 };
+const ROUND = { roundNumber: 1, log: { round: 1, phases: { playerAttacks: [], mobActions: [] } } } as unknown as RoundSnapshot;
 
+/** Has 10 health and only rests. */
+function makeIdleMob(overrides: Partial<ExpeditionMobState> = {}): ExpeditionMobState {
+  return makeMob({
+    hp: 10,
+    maxHp: 10,
+    stats: makeStats({ damageMin: 0, damageMax: 0, dodge: 0, defence: 0, magicDefence: 0 }),
+    actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
+    ...overrides,
+  });
+}
+
+/** Brings down whoever has no more health than this at the end of the next round. Nothing about it is left to chance. */
+function makeBurn(damagePerRound: number): BossActiveEffect {
   return {
-    playerId,
-    siteId,
-    currentRoom: overrides.currentRoom ?? 1,
-    participant: overrides.participant ?? makeParticipant({
-      playerId,
-      template: [{ actionId: 'defend', sortOrder: 0 }],
-      actionDefinitions: { ...BASE_ACTION_DEFINITIONS },
-      hp: 100,
-      maxHp: 100,
-      stats: makeStats({ damageMin: 0, damageMax: 0, accuracy: 1000 }),
-    }),
-    mobs,
-    threatTable: initThreatTable([playerId]),
-    roundNumber: 0,
-    roundLogs: [],
-    allPotionsConsumed: [],
-    maxHp: 100,
-    turnCostCharged: 1,
-    totalRooms: overrides.totalRooms ?? 1,
-    mobFamilyId: 'family-1',
-    createdAt: Date.now(),
+    name: 'Arcane Burn',
+    stat: 'attack',
+    modifier: 0,
+    roundsRemaining: 1,
+    damagePerRound,
+    dotDamageType: 'magic',
+    sourceScalingStat: 'magic',
+  };
+}
+
+/** Falls at the end of the next round. */
+function makeBurningMob(overrides: Partial<ExpeditionMobState> = {}): ExpeditionMobState {
+  return makeIdleMob({ activeEffects: [makeBurn(10)], ...overrides });
+}
+
+/** A fight in the first room of a site. The template of its player only defends. */
+function makeSiteFight(overrides: Partial<SiteFight> = {}): SiteFight {
+  const mobs = overrides.mobs ?? [makeIdleMob()];
+  return {
+    ...beginEncounterFight(makeParticipant({ template: [DEFEND], hp: 100, maxHp: 100, stats: makeStats({ damageMin: 0, damageMax: 0 }) }), mobs),
+    fightId: 'fight-1',
+    siteId: 'site-1',
     siteName: 'Test Site',
     zoneId: 'zone-1',
     zoneName: 'Test Zone',
+    mobFamilyId: 'family-1',
     mobFamilyName: 'Goblins',
-    initialMobs: roomMobSlots.map(slot => ({
-      mobId: makeEncounterMobId(slot.slot),
-      slot: slot.slot,
-      name: slot.prefix ? `${slot.prefix} Goblin` : 'Goblin',
-      prefix: slot.prefix,
-      role: slot.role,
-      hp: 10,
-      maxHp: 10,
-    })),
-    mobXpByEncounterMobId: { [makeEncounterMobId(roomMobSlots[0]!.slot)]: 20 },
-    roomMobSlots,
+    currentRoom: 1,
+    totalRooms: 1,
+    roomMobSlots: mobs.map((_mob, i) => makeEncounterSlot(i + 1)),
+    mobXpByEncounterMobId: Object.fromEntries(mobs.map(({ id }) => [id, 20])),
+    initialMobs: toInitialMobSnapshot(mobs),
+    telegraphs: [],
+    rounds: [],
+    byHand: false,
     attackSkill: 'melee',
     guildXpBoost: 0,
-    ...createEncounterSiteXpContributions(),
+    // Another price than the 70 turns of now
+    turnCost: 130,
+    ...overrides,
   };
 }
+
+/** Leaves a fight open at a site with these monsters. */
+function leaveOpen(fight: SiteFight, siteMobs: EncounterMobSlot[] = fight.roomMobSlots) {
+  mockAutoEncounterSite('test-player', 'site-1', siteMobs);
+  redisMock.get.mockResolvedValue(JSON.stringify(fight));
+}
+
+const readSavedFight = () => JSON.parse(redisMock.set.mock.calls[0]![1]) as SiteFight;
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -838,147 +856,6 @@ describe('accumulateEncounterSiteXpContribution', () => {
   });
 });
 
-describe('rebuildEncounterSiteXpContributionsFromRoundLogs', () => {
-  function makePlayerAttackEntry(
-    actionId: string,
-    actionLabel: string,
-    staminaCost: number,
-    manaCost: number,
-    overrides: Partial<PlayerAttackEntry> = {},
-  ): PlayerAttackEntry {
-    return {
-      playerId: 'test-player',
-      username: 'Test',
-      actionId,
-      actionLabel,
-      targetMobId: 'encounter-mob-1',
-      targetMobName: 'Goblin',
-      hitChance: 1,
-      hitRollValue: 0,
-      attackerHitScore: 100,
-      defenderAvoidScore: 0,
-      hit: true,
-      crit: false,
-      totalDamage: 0,
-      staminaCost,
-      manaCost,
-      ...overrides,
-    };
-  }
-
-  function makeRoundLog(
-    round: number,
-    playerAttacks: ExpeditionRoundLog['phases']['playerAttacks'],
-    effectTicks: ExpeditionRoundLog['phases']['effectTicks'] = [],
-  ): ExpeditionRoundLog {
-    return {
-      round,
-      roomIndex: 1,
-      phases: {
-        playerAttacks,
-        defences: [],
-        mobActions: [],
-        healing: [],
-        effectTicks,
-        outcome: {
-          mobsAlive: 1,
-          mobsKilled: 0,
-          playersAlive: 1,
-          playersKnockedOut: 0,
-          roomCleared: false,
-          wipe: false,
-        },
-      },
-      telegraphs: [],
-    };
-  }
-
-  it('rebuilds old manual-session damage and counts action resource cost once per round', () => {
-    const fireBolt = BASE_ACTION_DEFINITIONS.fire_bolt!;
-    const aimedShot = BASE_ACTION_DEFINITIONS.aimed_shot!;
-
-    const contributions = rebuildEncounterSiteXpContributionsFromRoundLogs(
-      [
-        makeRoundLog(1, [
-          makePlayerAttackEntry(
-            fireBolt.id,
-            fireBolt.name,
-            fireBolt.cost.stamina,
-            fireBolt.cost.mana,
-            { totalDamage: 30 },
-          ),
-        ]),
-        makeRoundLog(2, [
-          makePlayerAttackEntry(
-            aimedShot.id,
-            aimedShot.name,
-            aimedShot.cost.stamina,
-            aimedShot.cost.mana,
-            { totalDamage: 5 },
-          ),
-          makePlayerAttackEntry(
-            aimedShot.id,
-            aimedShot.name,
-            aimedShot.cost.stamina,
-            aimedShot.cost.mana,
-            { targetMobId: 'encounter-mob-2', totalDamage: 7 },
-          ),
-        ]),
-      ],
-      BASE_ACTION_DEFINITIONS,
-      'ranged',
-    );
-
-    expect(contributions.damageByScalingStat).toEqual({ melee: 0, ranged: 12, magic: 30 });
-    expect(contributions.resourceCostByScalingStat).toEqual({
-      melee: 0,
-      ranged: aimedShot.cost.stamina + aimedShot.cost.mana,
-      magic: fireBolt.cost.stamina + fireBolt.cost.mana,
-    });
-  });
-
-  it('rebuilds player-applied effect tick damage by source scaling stat', () => {
-    const fireBolt = BASE_ACTION_DEFINITIONS.fire_bolt!;
-    const effectTicks = [{
-      targetType: 'mob',
-      targetId: 'encounter-mob-1',
-      targetName: 'Goblin',
-      effectName: 'Arcane Burn',
-      damage: 9,
-      damageType: 'magic',
-      hpAfter: 41,
-      sourceScalingStat: 'magic',
-    }] as Array<EffectTickEntry & { sourceScalingStat: 'magic' }>;
-
-    const contributions = rebuildEncounterSiteXpContributionsFromRoundLogs(
-      [
-        makeRoundLog(
-          1,
-          [
-            makePlayerAttackEntry(
-              fireBolt.id,
-              fireBolt.name,
-              fireBolt.cost.stamina,
-              fireBolt.cost.mana,
-              { totalDamage: 0 },
-            ),
-          ],
-          effectTicks,
-        ),
-      ],
-      BASE_ACTION_DEFINITIONS,
-      'melee',
-    );
-
-    expect(contributions.damageByScalingStat).toEqual({ melee: 0, ranged: 0, magic: 9 });
-    expect(contributions.resourceCostByScalingStat).toEqual({
-      melee: 0,
-      ranged: 0,
-      magic: fireBolt.cost.stamina + fireBolt.cost.mana,
-    });
-  });
-});
-
 describe('trackEncounterSiteKillProgress', () => {
   it('batches encounter-site kills by total count, family, and prefix', async () => {
     const playerId = 'test-player';
@@ -1168,14 +1045,43 @@ describe('autoResolveEncounterRoom', () => {
     expect(serviceMocks.storePendingLoot).toHaveBeenCalledWith(playerId, overflow);
     expect(result.pendingLootSessionId).toBe('pending-session-1');
   });
+
+  describe('with a fight that is still open', () => {
+    it.each([[false, 1], [true, 0]])('plays the rest of it at its own price (by hand: %s)', async (byHand, autoResolvedBonusRooms) => {
+      leaveOpen(makeSiteFight({ mobs: [makeBurningMob()], round: 1, rounds: [ROUND], byHand }));
+
+      const result = await autoResolveEncounterRoom('test-player', 'site-1', 'Tester');
+
+      expect(result).toMatchObject({ outcome: 'site_cleared', byHand, rounds: [ROUND, { roundNumber: 2 }] });
+      expect(redisMock.del).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1');
+      expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledExactlyOnceWith(databaseMocks.tx, 'test-player', 130);
+      expect(serviceMocks.grantEncounterSiteChestRewardsTx)
+        .toHaveBeenCalledWith(databaseMocks.tx, expect.objectContaining({ autoResolvedBonusRooms }));
+    });
+
+    it('begins the room again while Redis is away', async () => {
+      leaveOpen(makeSiteFight({ round: 1, rounds: [ROUND], byHand: true }));
+      redisMock.get.mockRejectedValue(new Error('ERR monthly request limit exceeded'));
+
+      const { rounds, ...result } = await autoResolveEncounterRoom('test-player', 'site-1', 'Tester');
+
+      expect(result).toMatchObject({ outcome: 'site_cleared', byHand: false });
+      expect(rounds).not.toContainEqual(ROUND);
+    });
+  });
 });
 
 describe('startManualEncounterRoom', () => {
+  const start = async () => {
+    const result = await startManualEncounterRoom('test-player', 'site-1', 'Tester');
+    return 'view' in result ? result.view : expect.fail('The site has ended');
+  };
+
   it('tells what the monsters have announced for the first round', async () => {
     beginWithTheStrongAttack();
     mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
 
-    expect((await startManualEncounterRoom('test-player', 'site-1', 'Tester')).telegraphs).toEqual([
+    expect((await start()).telegraphs).toEqual([
       expect.objectContaining({ mobId: makeEncounterMobId(1), actionLabel: 'Heavy Blow', expectedDamage: expect.any(Number) }),
     ]);
   });
@@ -1183,11 +1089,33 @@ describe('startManualEncounterRoom', () => {
   it('keeps the shared price for each monster in the session', async () => {
     mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1), makeEncounterSlot(2)]);
 
-    await startManualEncounterRoom('test-player', 'site-1', 'Tester');
+    await start();
 
     expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number));
-    expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ fightId: expect.stringMatching(/^[\da-f-]{36}$/), turnCostCharged: 140 });
+    expect(readSavedFight()).toMatchObject({ fightId: expect.stringMatching(/^[\da-f-]{36}$/), turnCost: 140 });
     expectNumbersBeforeDecay();
+  });
+
+  it('shows the next move of the template, and the potions, which need no step in it', async () => {
+    mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+    const potion = { potionType: 'hp', templateId: 'potion', value: 20 };
+    potionMocks.buildPotionPool.mockResolvedValue([potion, potion]);
+
+    expect(await start()).toMatchObject({
+      byHand: false,
+      nextAction: { actionId: 'normal_attack', intendedActionId: 'normal_attack' },
+      potions: { hp: 2 },
+    });
+  });
+
+  it('ends a site whose monsters are all gone', async () => {
+    mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1, { status: 'decayed' })]);
+
+    expect(await startManualEncounterRoom('test-player', 'site-1', 'Tester')).toMatchObject({
+      end: { outcome: 'site_cleared', completionRewards: { chestRarity: 'common' }, pendingLootSessionId: null },
+    });
+    expect(redisMock.set).not.toHaveBeenCalled();
+    expect(serviceMocks.spendPlayerTurnsTx).not.toHaveBeenCalled();
   });
 
   it('fails when Redis cannot persist the manual combat session', async () => {
@@ -1209,41 +1137,40 @@ describe('startManualEncounterRoom', () => {
   });
 
   describe('with a fight that is still open', () => {
-    const openFight = { ...makeManualEncounterState({ totalRooms: 2 }), roundNumber: 4 };
-    const start = () => startManualEncounterRoom('test-player', 'site-1', 'Tester');
-
-    beforeEach(() => {
-      redisMock.get.mockResolvedValue(JSON.stringify(openFight));
+    const openFight = makeSiteFight({
+      mobs: [makeIdleMob({ hp: 0 }), makeIdleMob({ id: makeEncounterMobId(2), hp: 7 })],
+      round: 4,
+      rounds: [ROUND],
     });
 
-    it('resumes it in the same room', async () => {
-      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+    it('resumes it in the same room, without those that have fallen', async () => {
+      leaveOpen(openFight);
 
-      expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
+      const view = await start();
+
+      expect(view).toMatchObject({ currentRoom: 1, roundNumber: 4, roundLogs: [ROUND.log], byHand: false, nextAction: { actionId: 'defend' } });
+      expect(view.mobs).toEqual([expect.objectContaining({ mobId: makeEncounterMobId(2), hp: 7, activeEffects: [] })]);
       expect(redisMock.del).not.toHaveBeenCalled();
       expect(redisMock.set).not.toHaveBeenCalled();
     });
 
     it('tells what the monsters have announced for the next round', async () => {
-      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
-      const [mob] = openFight.mobs;
-      const strongAttack = { actionId: 'trash_heavy_blow', targetMode: 'single_target', isTelegraphed: true };
-      redisMock.get.mockResolvedValue(JSON.stringify({
-        ...openFight,
-        mobs: [{ ...mob, actionTemplate: [...Array(4).fill(mob!.actionTemplate[0]), strongAttack] }],
-      }));
+      const [rest] = makeIdleMob().actionTemplate;
+      const strongAttack = { actionId: 'trash_heavy_blow', targetMode: 'single_target', isTelegraphed: true } as const;
+      leaveOpen({ ...openFight, mobs: [makeIdleMob({ actionTemplate: [...Array(4).fill(rest), strongAttack] })] });
 
       expect((await start()).telegraphs).toEqual([expect.objectContaining({ actionId: 'trash_heavy_blow' })]);
     });
 
     it('resumes it at a site that is gone, whose last round then refuses it', async () => {
+      leaveOpen(openFight);
       databaseMocks.prisma.encounterSite.findFirst.mockResolvedValue(null);
 
       expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
     });
 
     it('begins the next room if its own was cleared elsewhere', async () => {
-      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1, { status: 'defeated' }), makeEncounterSlot(2, { room: 2 })]);
+      leaveOpen(openFight, [makeEncounterSlot(1, { status: 'defeated' }), makeEncounterSlot(2, { room: 2 })]);
       databaseMocks.prisma.encounterSite.findFirst.mockResolvedValue({
         ...await databaseMocks.prisma.encounterSite.findFirst(),
         currentRoom: 2,
@@ -1251,15 +1178,31 @@ describe('startManualEncounterRoom', () => {
 
       expect(await start()).toMatchObject({ currentRoom: 2, roundNumber: 0 });
       expect(redisMock.del).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1');
-      expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ currentRoom: 2, roundNumber: 0 });
+      expect(readSavedFight()).toMatchObject({ currentRoom: 2, round: 0 });
+    });
+
+    it('begins the room again if the fight is from before players could pick their moves', async () => {
+      leaveOpen(openFight);
+      redisMock.get.mockResolvedValue(JSON.stringify({ currentRoom: 1, roundNumber: 4, roundLogs: [ROUND.log] }));
+
+      expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 0, roundLogs: [] });
     });
   });
 });
 
 describe('resolveManualEncounterRound', () => {
+  const playerId = 'test-player';
+  const siteId = 'site-1';
+
+  /** Plays one round of a fight, and its end if that was the last one. */
+  function playRound(fight: SiteFight, choice: RoundChoice = {}, siteMobs?: EncounterMobSlot[]) {
+    leaveOpen(fight, siteMobs);
+    return resolveManualEncounterRound(playerId, siteId, choice);
+  }
+
+  const playLastRound = () => playRound(makeSiteFight({ mobs: [makeBurningMob()] }));
+
   it('fails when Redis cannot read the manual combat session', async () => {
-    const playerId = 'test-player';
-    const siteId = 'site-1';
     redisMock.get.mockRejectedValueOnce(new Error('ERR monthly request limit exceeded'));
 
     let thrown: unknown;
@@ -1275,44 +1218,12 @@ describe('resolveManualEncounterRound', () => {
     expect(databaseMocks.prisma.player.update).not.toHaveBeenCalled();
   });
 
-  /** One round against a monster with 5 health. It falls at the end of the round if it burns. */
-  function playRound({ burns }: { burns: boolean }) {
-    const state = makeManualEncounterState({
-      mobs: [
-        makeMob({
-          id: makeEncounterMobId(1),
-          hp: 5,
-          activeEffects: burns ? [{
-            name: 'Arcane Burn',
-            stat: 'attack',
-            modifier: 0,
-            roundsRemaining: 1,
-            damagePerRound: 10,
-            dotDamageType: 'magic',
-            sourceScalingStat: 'magic',
-          }] : [],
-        }),
-      ],
-    });
-    // Another price than the 70 turns of now
-    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, fightId: 'fight-1', turnCostCharged: 130 }));
-    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-      playerTemplate: state.participant.template,
-      actionDefinitions: state.participant.actionDefinitions,
-    });
-    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
-      id: state.siteId,
-      playerId: state.playerId,
-      mobFamilyId: 'family-1',
-      size: 'small',
-      discoveredAt: new Date(),
-      mobs: state.roomMobSlots,
-      currentRoom: 1,
-      totalRooms: 1,
-      roomStrategy: [],
-    });
-    return resolveManualEncounterRound(state.playerId, state.siteId, {});
-  }
+  it('frees the player if there is no fight', async () => {
+    databaseMocks.prisma.player.update.mockResolvedValue({});
+
+    await expect(resolveManualEncounterRound(playerId, siteId, {})).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
+    expect(databaseMocks.prisma.player.update).toHaveBeenCalledWith({ where: { id: playerId }, data: { activeEncounterSiteId: null } });
+  });
 
   it.each([
     ['', () => Promise.resolve(1)],
@@ -1321,7 +1232,7 @@ describe('resolveManualEncounterRound', () => {
   ])('charges the price that the room had at its start and logs the fight under its own id%s', async (_name, del) => {
     redisMock.del.mockImplementation(del);
 
-    await playRound({ burns: true });
+    await playLastRound();
 
     expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, 'test-player', 130);
     expect(databaseMocks.tx.activityLog.create).toHaveBeenCalledWith({
@@ -1332,7 +1243,7 @@ describe('resolveManualEncounterRound', () => {
   it('refuses the end of a fight that another request has saved already', async () => {
     databaseMocks.tx.activityLog.create.mockRejectedValue({ code: 'P2002' });
 
-    await expect(playRound({ burns: true })).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
+    await expect(playLastRound()).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
     expect(serviceMocks.setAllResources).not.toHaveBeenCalled();
   });
 
@@ -1342,56 +1253,17 @@ describe('resolveManualEncounterRound', () => {
   ])('keeps every other error at the end of a fight: %s', async (_name, step, error) => {
     step.mockRejectedValue(error);
 
-    await expect(playRound({ burns: true })).rejects.toBe(error);
+    await expect(playLastRound()).rejects.toBe(error);
   });
 
   it('does not bring back a fight that another request has ended', async () => {
     redisMock.set.mockResolvedValue(null);
 
-    await expect(playRound({ burns: false })).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
+    await expect(playRound(makeSiteFight())).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
     expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number), 'XX');
   });
 
   it('tracks quest progress for the mob killed when clearing a manual room', async () => {
-    const playerId = 'test-player';
-    const siteId = 'site-1';
-    const mobId = makeEncounterMobId(1);
-    const actionDefinitions = { ...BASE_ACTION_DEFINITIONS };
-    const template = [{ actionId: 'defend', sortOrder: 0 }];
-    const roomMobSlots = [makeEncounterSlot(1, { prefix: 'savage' })];
-    const state = makeManualEncounterState({
-      playerId,
-      siteId,
-      roomMobSlots,
-      participant: makeParticipant({
-        playerId,
-        template,
-        actionDefinitions,
-        hp: 100,
-        maxHp: 100,
-        stats: makeStats({ damageMin: 0, damageMax: 0, accuracy: 1000 }),
-      }),
-      mobs: [
-        makeMob({
-          id: mobId,
-          prefix: 'savage',
-          hp: 10,
-          maxHp: 10,
-          stats: makeStats({ damageMin: 0, damageMax: 0, dodge: 0, defence: 0, magicDefence: 0 }),
-          actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
-          activeEffects: [{
-            name: 'Arcane Burn',
-            stat: 'attack',
-            modifier: 0,
-            roundsRemaining: 1,
-            damagePerRound: 10,
-            dotDamageType: 'magic',
-            sourceScalingStat: 'magic',
-          }],
-        }),
-      ],
-    });
-    const siteMobs = roomMobSlots;
     const killCountProgress = [{ questId: 'weekly-kills', questName: 'Weekly Bounty', current: 1, target: 75, completed: false }];
     const prefixProgress = [{ questId: 'prefix-kills', questName: 'Hunt the savage', current: 1, target: 2, completed: false }];
 
@@ -1399,124 +1271,40 @@ describe('resolveManualEncounterRound', () => {
       .mockResolvedValueOnce(killCountProgress)
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce(prefixProgress);
-    redisMock.get.mockResolvedValue(JSON.stringify(state));
-    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-      playerTemplate: template,
-      actionDefinitions,
-    });
-    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
-      id: siteId,
-      playerId,
-      mobFamilyId: 'family-1',
-      size: 'small',
-      discoveredAt: new Date(),
-      mobs: siteMobs,
-      currentRoom: 1,
-      totalRooms: 1,
-      roomStrategy: [],
-    });
 
-    const result = await resolveManualEncounterRound(playerId, siteId, {});
+    const result = await playRound(makeSiteFight({
+      mobs: [makeBurningMob()],
+      roomMobSlots: [makeEncounterSlot(1, { prefix: 'savage' })],
+    }));
 
     expect(progressMocks.trackProgress).toHaveBeenCalledWith(playerId, 'kill_count', 1, undefined);
     expect(progressMocks.trackProgress).toHaveBeenCalledWith(playerId, 'kill_family', 1, undefined);
     expect(progressMocks.trackProgress).toHaveBeenCalledWith(playerId, 'kill_prefix', 1, { prefix: 'savage' });
-    expect((result as { questProgress?: unknown }).questProgress).toEqual([
+    expect(result.end?.questProgress).toEqual([
       ...killCountProgress,
       ...prefixProgress,
     ]);
   });
 
   it('costs and pays nothing when the room ends on another server first', async () => {
-    const playerId = 'test-player';
-    const siteId = 'site-1';
-    const mobId = makeEncounterMobId(1);
-    const actionDefinitions = { ...BASE_ACTION_DEFINITIONS };
-    const template = [{ actionId: 'defend', sortOrder: 0 }];
-    const roomMobSlots = [makeEncounterSlot(1, { prefix: 'savage' })];
-    const state = makeManualEncounterState({
-      playerId,
-      siteId,
-      roomMobSlots,
-      totalRooms: 2,
-      participant: makeParticipant({
-        playerId,
-        template,
-        actionDefinitions,
-        hp: 100,
-        maxHp: 100,
-        stats: makeStats({ damageMin: 0, damageMax: 0, accuracy: 1000 }),
-      }),
-      mobs: [
-        makeMob({
-          id: mobId,
-          prefix: 'savage',
-          hp: 10,
-          maxHp: 10,
-          stats: makeStats({ damageMin: 0, damageMax: 0, dodge: 0, defence: 0, magicDefence: 0 }),
-          actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
-          activeEffects: [{
-            name: 'Arcane Burn',
-            stat: 'attack',
-            modifier: 0,
-            roundsRemaining: 1,
-            damagePerRound: 10,
-            dotDamageType: 'magic',
-            sourceScalingStat: 'magic',
-          }],
-        }),
-      ],
-    });
-
-    redisMock.get.mockResolvedValue(JSON.stringify(state));
-    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-      playerTemplate: template,
-      actionDefinitions,
-    });
-    finishRoomElsewhere(roomMobSlots);
+    const fight = makeSiteFight({ mobs: [makeBurningMob()], totalRooms: 2 });
+    leaveOpen(fight);
+    finishRoomElsewhere(fight.roomMobSlots);
 
     await expectNothingPaid(resolveManualEncounterRound(playerId, siteId, {}));
   });
 
-  it('does not track quest progress while a manual room is still ongoing', async () => {
-    const playerId = 'test-player';
-    const siteId = 'site-1';
-    const template = [{ actionId: 'defend', sortOrder: 0 }];
-    const actionDefinitions = { ...BASE_ACTION_DEFINITIONS };
-    const state = makeManualEncounterState({
-      playerId,
-      siteId,
-      participant: makeParticipant({
-        playerId,
-        template,
-        actionDefinitions,
-        hp: 100,
-        maxHp: 100,
-        stats: makeStats({ damageMin: 0, damageMax: 0, accuracy: 1000 }),
-      }),
-    });
+  it('only saves the fight while it goes on', async () => {
+    const result = await playRound(makeSiteFight());
 
-    redisMock.get.mockResolvedValue(JSON.stringify(state));
-    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-      playerTemplate: template,
-      actionDefinitions,
-    });
-
-    const result = await resolveManualEncounterRound(playerId, siteId, {});
-
-    expect(result.outcome).toBe('ongoing');
+    expect(result).toMatchObject({ round: { roundNumber: 1 }, byHand: false, next: { nextAction: { actionId: 'defend' }, potions: {} } });
+    expect(result.end).toBeUndefined();
+    expect(readSavedFight()).toMatchObject({ round: 1, rounds: [{ roundNumber: 1 }] });
     expect(progressMocks.trackProgress).not.toHaveBeenCalled();
-    expect(result.questProgress).toEqual([]);
     expect(databaseMocks.prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('stores manual site chest overflow as pending loot', async () => {
-    const playerId = 'test-player';
-    const siteId = 'site-1';
-    const mobId = makeEncounterMobId(1);
-    const actionDefinitions = { ...BASE_ACTION_DEFINITIONS };
-    const template = [{ actionId: 'defend', sortOrder: 0 }];
-    const roomMobSlots = [makeEncounterSlot(1)];
     const overflow = [{
       templateId: 'goblin-crown',
       templateName: "Goblin King's Crown",
@@ -1526,53 +1314,6 @@ describe('resolveManualEncounterRound', () => {
       currentDurability: 120,
       maxDurability: 120,
     }];
-    const state = makeManualEncounterState({
-      playerId,
-      siteId,
-      roomMobSlots,
-      participant: makeParticipant({
-        playerId,
-        template,
-        actionDefinitions,
-        hp: 100,
-        maxHp: 100,
-        stats: makeStats({ damageMin: 0, damageMax: 0, accuracy: 1000 }),
-      }),
-      mobs: [
-        makeMob({
-          id: mobId,
-          hp: 10,
-          maxHp: 10,
-          stats: makeStats({ damageMin: 0, damageMax: 0, dodge: 0, defence: 0, magicDefence: 0 }),
-          actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
-          activeEffects: [{
-            name: 'Arcane Burn',
-            stat: 'attack',
-            modifier: 0,
-            roundsRemaining: 1,
-            damagePerRound: 10,
-            dotDamageType: 'magic',
-            sourceScalingStat: 'magic',
-          }],
-        }),
-      ],
-    });
-    redisMock.get.mockResolvedValue(JSON.stringify(state));
-    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-      playerTemplate: template,
-      actionDefinitions,
-    });
-    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
-      id: siteId,
-      playerId,
-      mobFamilyId: 'family-1',
-      size: 'small',
-      discoveredAt: new Date(),
-      mobs: roomMobSlots,
-      currentRoom: 1,
-      totalRooms: 1,
-      roomStrategy: [],
-    });
     serviceMocks.grantEncounterSiteChestRewardsTx.mockResolvedValueOnce({
       chestRarity: 'common',
       materialRolls: 0,
@@ -1584,106 +1325,28 @@ describe('resolveManualEncounterRound', () => {
       updatedItemIds: [],
     });
 
-    const result = await resolveManualEncounterRound(playerId, siteId, {});
+    const result = await playLastRound();
 
     expect(serviceMocks.storePendingLoot).toHaveBeenCalledWith(playerId, overflow);
-    expect(result.pendingLootSessionId).toBe('pending-session-1');
+    expect(result.end).toMatchObject({ outcome: 'site_cleared', pendingLootSessionId: 'pending-session-1' });
   });
 
   it('includes current-round player effect tick damage when granting room XP', async () => {
-    const playerId = 'test-player';
-    const siteId = 'site-1';
-    const mobId = makeEncounterMobId(1);
-    const actionDefinitions = { ...BASE_ACTION_DEFINITIONS };
-    const template = [{ actionId: 'defend', sortOrder: 0 }];
-    const roomMobSlots: EncounterMobSlot[] = [
-      { slot: 1, mobTemplateId: 'goblin', role: 'trash', prefix: null, status: 'alive', room: 1 },
-    ];
-    const participant = makeParticipant({
-      playerId,
-      template,
-      actionDefinitions,
-      hp: 100,
-      maxHp: 100,
-      stats: makeStats({ damageMin: 0, damageMax: 0, accuracy: 1000 }),
-    });
-    const state = {
-      playerId,
-      siteId,
-      currentRoom: 1,
-      participant,
-      mobs: [
-        makeMob({
-          id: mobId,
-          hp: 10,
-          maxHp: 10,
-          stats: makeStats({ damageMin: 0, damageMax: 0, dodge: 0, defence: 0, magicDefence: 0 }),
-          actionTemplate: [{ actionId: 'boss_rest', targetMode: 'single_target' }],
-          activeEffects: [{
-            name: 'Arcane Burn',
-            stat: 'attack',
-            modifier: 0,
-            roundsRemaining: 1,
-            damagePerRound: 10,
-            dotDamageType: 'magic',
-            sourceScalingStat: 'magic',
-          }],
-        }),
-      ],
-      threatTable: initThreatTable([playerId]),
-      roundNumber: 0,
-      roundLogs: [],
-      allPotionsConsumed: [],
-      maxHp: 100,
-      turnCostCharged: 1,
-      totalRooms: 2,
-      mobFamilyId: 'family-1',
-      createdAt: Date.now(),
-      siteName: 'Test Site',
-      zoneId: 'zone-1',
-      zoneName: 'Test Zone',
-      mobFamilyName: 'Goblins',
-      initialMobs: [{ mobId, slot: 1, name: 'Goblin', prefix: null, role: 'trash', hp: 10, maxHp: 10 }],
-      mobXpByEncounterMobId: { [mobId]: 20 },
-      roomMobSlots,
-      attackSkill: 'melee',
-      guildXpBoost: 0,
-      ...createEncounterSiteXpContributions(),
-    };
-    const siteMobs = [
-      { slot: 1, mobTemplateId: 'goblin', role: 'trash', prefix: null, status: 'alive', room: 1 },
-      { slot: 2, mobTemplateId: 'goblin', role: 'trash', prefix: null, status: 'alive', room: 2 },
-    ];
+    const result = await playRound(
+      makeSiteFight({ mobs: [makeBurningMob()], totalRooms: 2 }),
+      {},
+      [makeEncounterSlot(1), makeEncounterSlot(2, { room: 2 })],
+    );
 
-    redisMock.get.mockResolvedValue(JSON.stringify(state));
-    combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
-      playerTemplate: template,
-      actionDefinitions,
+    expect(result.end).toMatchObject({ outcome: 'cleared', completionRewards: null });
+    expect(databaseMocks.tx.encounterSite.update).toHaveBeenCalledWith({
+      where: { id: siteId },
+      data: {
+        mobs: [makeEncounterSlot(1, { status: 'defeated' }), makeEncounterSlot(2, { room: 2 })],
+        currentRoom: 2,
+        roomStrategy: [{ room: 1, mode: 'auto', bonusEligible: true }],
+      },
     });
-    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
-      id: siteId,
-      playerId,
-      mobFamilyId: 'family-1',
-      size: 'small',
-      discoveredAt: new Date(),
-      mobs: siteMobs,
-      currentRoom: 1,
-      totalRooms: 2,
-      roomStrategy: [],
-    });
-    combatOrchestrationMocks.splitAndGrantXp.mockResolvedValue([
-      { skillType: 'magic', rawXp: 20, xpAfterEfficiency: 20, leveledUp: false, newLevel: 1 },
-    ]);
-
-    await resolveManualEncounterRound(playerId, siteId, {});
-
-    expect(routeHelperMocks.serializeEncounterSiteMobs).toHaveBeenCalledWith([
-      { slot: 1, mobTemplateId: 'goblin', role: 'trash', prefix: null, status: 'defeated', room: 1 },
-      { slot: 2, mobTemplateId: 'goblin', role: 'trash', prefix: null, status: 'alive', room: 2 },
-    ]);
-    expect(databaseMocks.tx.encounterSite.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ currentRoom: 2 }),
-    }));
     expect(combatOrchestrationMocks.splitAndGrantXp).toHaveBeenCalledWith(
       playerId,
       20,
@@ -1692,5 +1355,93 @@ describe('resolveManualEncounterRound', () => {
       { melee: 0, ranged: 0, magic: 0 },
       0,
     );
+  });
+
+  describe('with a decision of the player', () => {
+    /** Plays the last round of a room, and tells how the site and the log remember this room. */
+    async function playLastRoundOf(fight: Partial<SiteFight>, choice?: RoundChoice) {
+      const { byHand } = await playRound(
+        makeSiteFight({ mobs: [makeBurningMob()], ...fight }),
+        choice,
+        [makeEncounterSlot(1), makeEncounterSlot(2, { room: 2 })],
+      );
+      const [{ data: { roomStrategy } }] = databaseMocks.tx.encounterSite.update.mock.calls[0]!;
+      const [{ data: { result } }] = databaseMocks.tx.activityLog.create.mock.calls[0]!;
+      return { byHand, roomStrategy, mode: result.mode };
+    }
+
+    const BY_TEMPLATE = { byHand: false, mode: 'auto', roomStrategy: [{ room: 1, mode: 'auto', bonusEligible: true }] };
+    const BY_HAND = { byHand: true, mode: 'manual', roomStrategy: [{ room: 1, mode: 'manual', bonusEligible: false }] };
+
+    it.each<[string, Partial<SiteFight>, RoundChoice, object]>([
+      ['no decision at all', { round: 3 }, {}, BY_TEMPLATE],
+      ['a move', {}, { action: 'light_attack' }, BY_HAND],
+      ['the move that the template would have made', {}, { action: 'defend' }, BY_HAND],
+      ['a target', {}, { targetMobSlot: 1 }, BY_HAND],
+      ['a decision in an earlier round', { round: 3, byHand: true }, {}, BY_HAND],
+    ])('pays the bonus only if the template has won the room alone: %s', async (_name, fight, choice, expected) => {
+      expect(await playLastRoundOf(fight, choice)).toEqual(expected);
+    });
+
+    it.each([[0, BY_TEMPLATE], [1, BY_HAND]])('takes another template after %s rounds', async (round, expected) => {
+      combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+        playerTemplate: [{ actionId: 'light_attack', sortOrder: 0 }],
+        actionDefinitions: BASE_ACTION_DEFINITIONS,
+      });
+
+      expect(await playLastRoundOf({ round })).toEqual(expected);
+    });
+
+    it('takes a template that was saved again without a change for the same one', async () => {
+      const savedAs = (id: string) => [{ ...DEFEND, id }];
+      const { participant } = makeSiteFight();
+      combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+        playerTemplate: savedAs('new'),
+        actionDefinitions: BASE_ACTION_DEFINITIONS,
+      });
+
+      expect(await playLastRoundOf({ round: 1, participant: { ...participant, template: savedAs('old') } })).toEqual(BY_TEMPLATE);
+    });
+
+    it('plays the chosen move at the chosen target, and the template from the next round on', async () => {
+      const mobs = [makeIdleMob({ hp: 1000 }), makeIdleMob({ id: makeEncounterMobId(2), hp: 1000 })];
+
+      const { round } = await playRound(makeSiteFight({ mobs }), { action: 'light_attack', targetMobSlot: 2 });
+
+      expect(round.log.phases.playerAttacks).toMatchObject([{ actionId: 'light_attack', targetMobId: makeEncounterMobId(2) }]);
+      expect(readSavedFight().participant).toMatchObject({ template: [DEFEND], targetMobId: null });
+    });
+
+    it.each(['meteor_strike', 'toString'])('refuses a move that the player does not know: %s', async (action) => {
+      const { [action]: _unknown, ...actionDefinitions } = BASE_ACTION_DEFINITIONS;
+      combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({ playerTemplate: [DEFEND], actionDefinitions });
+
+      await expect(playRound(makeSiteFight(), { action })).rejects.toMatchObject({ statusCode: 400, code: 'UNKNOWN_ACTION' });
+      expect(redisMock.set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('that the player loses', () => {
+    it('leaves those down who have fallen, and pays nothing', async () => {
+      const fight = makeSiteFight({ mobs: [makeBurningMob(), makeIdleMob({ id: makeEncounterMobId(2), hp: 1000 })] });
+      fight.participant.activeEffects = [makeBurn(1000)];
+
+      const { end } = await playRound(fight);
+
+      expect(end).toMatchObject({ outcome: 'defeated', completionRewards: null, xpGrants: [], questProgress: [] });
+      expect(databaseMocks.tx.encounterSite.update).toHaveBeenCalledWith({
+        where: { id: siteId },
+        data: { mobs: [makeEncounterSlot(1, { status: 'defeated' }), makeEncounterSlot(2)], currentRoom: 1 },
+      });
+      expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, playerId, 130);
+      expect(guardMocks.handleCombatDefeat).toHaveBeenCalledWith(playerId, expect.objectContaining({ maxHp: 100 }));
+      expect(progressMocks.trackProgress).not.toHaveBeenCalled();
+      expect(combatOrchestrationMocks.splitAndGrantXp).not.toHaveBeenCalled();
+    });
+
+    it('because the monsters are still there after 100 rounds', async () => {
+      expect((await playRound(makeSiteFight({ round: 98 }))).end).toBeUndefined();
+      expect((await playRound(makeSiteFight({ round: 99 }))).end).toMatchObject({ outcome: 'defeated' });
+    });
   });
 });

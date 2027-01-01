@@ -176,18 +176,20 @@ Every turn-spending action is validated: positive integer, sufficient balance, g
 ```
 Exploration discovers site → Site created (rooms + mobs)
     │
-    ├── Player sets strategy (full_clear / room_by_room)
-    ├── Player fights room by room
-    ├── Rooms cleared → chest rewards granted
+    ├── Player fights room by room, with Auto-Resolve or round by round
+    ├── Last room cleared → chest rewards granted
     │
     └── Site decays over time if not revisited (mobs despawn)
 ```
 
-- **Full clear**: all rooms' turn costs charged upfront, no refund on defeat
-- **Room by room**: pay per room
-- **HP carries between rooms** in same session
+- **Price**: turns for each living mob of a room, charged when its fight ends, won or lost
+- **HP, stamina and mana carry between rooms**. Mobs that have fallen stay down, also after a defeat
+- **Auto-Resolve**: the template plays the room, or the rest of a fight that has begun
+- **Round by round**: each round plays the next move of the template, or a move or a target of the player's own
+- **Template bonus**: a room that the template has won alone counts for 1.5 times the loot of the chest. A move or a target of the player's own, or another template in the middle of the fight, gives that up for this room
 - **Decay**: if room empties from decay, auto-advances to next room
 - **Abandon**: player can abandon site (loses remaining rooms)
+- All rules: [Rounds by Hand in Encounter Sites](reference/rounds-by-hand.md)
 
 ## Endless Dungeon
 

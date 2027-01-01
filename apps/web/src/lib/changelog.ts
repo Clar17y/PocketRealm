@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.90',
+    date: '2027-01-01',
+    title: 'Your Move',
+    summary:
+      'Camps can now be fought move by move. Choose Round by Round and you see what the monsters have announced and the next move of your template. Play it, or tap any other move that you have learned, a potion or the monster you want to hit. You can leave the rest to your template at any time. A room that your template wins alone still counts for 50% more loot in the chest, also if you only watch it round by round. A decision of your own makes that room pay its ordinary loot. Your moves stay in two rows at the bottom of the screen, those for emergencies and your latest ones first, and a panel shows all of them.',
+  },
+  {
     version: '0.89',
     date: '2027-01-01',
     title: 'Jewellery Sets',
