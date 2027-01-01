@@ -1,6 +1,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TUTORIAL_STEP_COMBAT } from '@pocketrealm/shared';
 import { CombatScreen } from './CombatScreen';
 
 const combatApiMocks = vi.hoisted(() => ({
@@ -98,11 +99,13 @@ vi.mock('@/components/encounter/EncounterSiteCombatView', () => ({
     onAutoResolve,
     onResolveRound,
     onAdvanceRoom,
+    onComplete,
   }: {
     currentRoom: number;
     onAutoResolve: () => Promise<unknown>;
     onResolveRound: (action: { action: string; targetMobSlot?: number }) => Promise<unknown>;
     onAdvanceRoom: () => Promise<unknown>;
+    onComplete: (outcome: string) => void;
   }) => (
     <div>
       <div>encounter-room-{currentRoom}</div>
@@ -114,6 +117,9 @@ vi.mock('@/components/encounter/EncounterSiteCombatView', () => ({
       </button>
       <button type="button" onClick={() => void onAdvanceRoom()}>
         advance-room
+      </button>
+      <button type="button" onClick={() => onComplete('defeated')}>
+        complete-defeated
       </button>
     </div>
   ),
@@ -384,5 +390,46 @@ describe('CombatScreen encounter site locking', () => {
     await waitFor(() => {
       expect(props.activatePendingLoot).toHaveBeenCalledWith('pending-session-2');
     });
+  });
+});
+
+describe('CombatScreen for the first fight', () => {
+  afterEach(cleanup);
+
+  it('opens the fight by itself, but not with a list from before this visit', () => {
+    const props = buildProps({ isFirstFight: true, advanceTutorial: vi.fn() });
+    const { rerender } = render(<CombatScreen {...props} />);
+    rerender(<CombatScreen {...props} pendingEncountersLoading />);
+
+    expect(screen.queryByText('encounter-room-1')).toBeNull();
+
+    rerender(<CombatScreen {...props} />);
+
+    expect(screen.getByText('encounter-room-1')).toBeTruthy();
+    expect(props.advanceTutorial).not.toHaveBeenCalled();
+  });
+
+  it('is over as soon as a fight has ended, also with a defeat', () => {
+    const props = buildProps({ isFirstFight: true, advanceTutorial: vi.fn() });
+    const { rerender } = render(<CombatScreen {...props} pendingEncountersLoading />);
+    rerender(<CombatScreen {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'complete-defeated' }));
+
+    expect(props.advanceTutorial).toHaveBeenCalledWith(TUTORIAL_STEP_COMBAT);
+  });
+
+  it('is skipped if nothing is left to fight, but not if the list failed to load', () => {
+    const props = buildProps({ isFirstFight: true, advanceTutorial: vi.fn(), pendingEncounters: [] });
+    const { rerender } = render(<CombatScreen {...props} pendingEncountersLoading />);
+    rerender(<CombatScreen {...props} pendingEncountersError="Unable to reach the server" />);
+
+    expect(props.advanceTutorial).not.toHaveBeenCalled();
+
+    cleanup();
+    const second = render(<CombatScreen {...props} pendingEncountersLoading />);
+    second.rerender(<CombatScreen {...props} />);
+
+    expect(props.advanceTutorial).toHaveBeenCalledWith(TUTORIAL_STEP_COMBAT);
   });
 });

@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.83',
+    date: '2027-01-01',
+    title: 'Straight into the Fight',
+    summary:
+      'New characters now start with a fight. Kessa hands over a weapon and a ready-made combat plan, and a nest of vermin is waiting right outside. Equipment, talents and templates are explained afterwards, when there is something to use them for, and steps with nothing left to do pass by themselves. The Explore screen shows how hard a zone is in stars, as the map does, instead of a minimum level that was never right.',
+  },
+  {
     version: '0.82',
     date: '2027-01-01',
     title: 'Every Attribute Counts',

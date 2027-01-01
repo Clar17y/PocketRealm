@@ -28,7 +28,7 @@ describe('Exploration', () => {
   ])('expects results with the chances that the server uses now (focus: %s, Perception: %i)', (focus, perception, expected) => {
     render(
       <Exploration
-        currentZone={{ name: 'Forest Edge', description: '', minLevel: 1 }}
+        currentZone={{ name: 'Forest Edge', description: '', difficulty: 1 }}
         explorationProgress={null}
         trackableMobFamilies={[{ mobFamilyId: 'wolves', name: 'Wolves', minTier: 1 }]}
         prospectableResourceNodes={[{ resourceNodeId: 'node-1', resourceType: 'copper_ore', skillRequired: 'mining', levelRequired: 1 }]}

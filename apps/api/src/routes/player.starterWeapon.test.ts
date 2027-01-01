@@ -11,12 +11,14 @@ vi.mock('../services/attributesService', () => ({
   getPlayerProgressionState: vi.fn(),
   normalizePlayerAttributes: vi.fn((a: any) => a),
 }));
+vi.mock('../services/starterKitService', () => ({ claimStarterWeapon: vi.fn() }));
 vi.mock('../middleware/auth', () => ({
   authenticate: vi.fn((_req: any, _res: any, next: any) => next()),
 }));
 
-import { mockPrisma } from '../__test__/setup';
-import { STARTER_LOADOUT } from '@pocketrealm/shared';
+import '../__test__/setup';
+import { TUTORIAL_STEP_COMBAT } from '@pocketrealm/shared';
+import { claimStarterWeapon } from '../services/starterKitService';
 import { playerRouter } from './player';
 
 function findHandler(method: string, path: string) {
@@ -40,61 +42,29 @@ describe('POST /starter-weapon', () => {
     vi.clearAllMocks();
   });
 
-  it('creates a melee starter weapon in inventory (not equipped)', async () => {
-    const templateId = STARTER_LOADOUT.starterWeaponIds.melee;
-    mockPrisma.itemTemplate.findUnique.mockResolvedValue({
-      id: templateId, maxDurability: 70,
-    });
-    mockPrisma.item.findFirst.mockResolvedValue(null);
-    mockPrisma.item.create.mockResolvedValue({ id: 'item-1' });
-
+  it('answers with the weapon and the step that comes next', async () => {
+    vi.mocked(claimStarterWeapon).mockResolvedValue({ itemId: 'item-1', tutorialStep: TUTORIAL_STEP_COMBAT });
     const req = { player: { playerId: 'p1' }, body: { weaponType: 'melee' } } as any;
     const res = mockRes();
-    const next = vi.fn();
 
-    const handler = findHandler('post', '/starter-weapon');
-    await handler(req, res, next);
+    await findHandler('post', '/starter-weapon')(req, res, vi.fn());
 
-    expect(mockPrisma.item.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        ownerId: 'p1',
-        templateId,
-        rarity: 'common',
-      }),
-      select: { id: true },
+    expect(claimStarterWeapon).toHaveBeenCalledWith('p1', 'melee');
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      itemId: 'item-1',
+      weaponType: 'melee',
+      tutorialStep: TUTORIAL_STEP_COMBAT,
     });
-    // Otherwise two requests of the same moment both find no earlier claim
-    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.item.findFirst);
-    // Weapon should NOT be auto-equipped — player equips it manually during tutorial
-    expect(mockPrisma.playerEquipment.upsert).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: true, itemId: 'item-1', weaponType: 'melee' }),
-    );
-  });
-
-  it('rejects if player already claimed a starter weapon', async () => {
-    mockPrisma.item.findFirst.mockResolvedValue({ id: 'existing-item' });
-
-    const req = { player: { playerId: 'p1' }, body: { weaponType: 'melee' } } as any;
-    const res = mockRes();
-    const next = vi.fn();
-
-    const handler = findHandler('post', '/starter-weapon');
-    await handler(req, res, next);
-
-    expect(next).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 400, code: 'ALREADY_CLAIMED' }),
-    );
   });
 
   it('rejects invalid weapon type', async () => {
     const req = { player: { playerId: 'p1' }, body: { weaponType: 'axe' } } as any;
-    const res = mockRes();
     const next = vi.fn();
 
-    const handler = findHandler('post', '/starter-weapon');
-    await handler(req, res, next);
+    await findHandler('post', '/starter-weapon')(req, mockRes(), next);
 
     expect(next).toHaveBeenCalled();
+    expect(claimStarterWeapon).not.toHaveBeenCalled();
   });
 });
