@@ -90,7 +90,7 @@ export async function playDungeonRound(
   const run = await requireDungeonRun(player.playerId, 'fighting');
   const fight = requireFight(run);
   const { participant } = fight;
-  if (action !== undefined && !participant.actionDefinitions[action]) {
+  if (action !== undefined && !Object.hasOwn(participant.actionDefinitions, action)) {
     throw new AppError(400, 'You do not know this move', 'UNKNOWN_ACTION');
   }
 
