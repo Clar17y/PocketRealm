@@ -14,6 +14,7 @@ import { mockPrisma } from '../__test__/setup';
 import {
   isSkillType,
   getEquipmentStats,
+  getProfessionLuck,
   getWornSetIds,
   equipItem,
   unequipSlot,
@@ -37,6 +38,23 @@ describe('isSkillType', () => {
     expect(isSkillType('swimming')).toBe(false);
     expect(isSkillType('')).toBe(false);
     expect(isSkillType('MELEE')).toBe(false);
+  });
+});
+
+describe('getProfessionLuck', () => {
+  it.each([
+    { perPoint: 0, luck: 4 },
+    { perPoint: 1, luck: 14 },
+  ])('is $luck with 4 Luck on gear and 10 points of it when a point counts $perPoint', async ({ perPoint, luck }) => {
+    mockPrisma.playerEquipment.findMany.mockResolvedValue([
+      { item: { currentDurability: 10, template: { baseStats: { luck: 4 }, maxDurability: 50 }, bonusStats: null } },
+    ]);
+    mockPrisma.player.findUnique.mockResolvedValue({
+      characterXp: 0, characterLevel: 20, attributePoints: 0, attributes: { luck: 10 },
+    });
+    const numbers = { ...ORIGINAL_GAME_NUMBERS, 'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': perPoint };
+
+    expect(await getProfessionLuck('p1', numbers)).toBe(luck);
   });
 });
 

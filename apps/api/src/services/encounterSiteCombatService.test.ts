@@ -498,7 +498,7 @@ describe('resolveEncounterRoomCombat', () => {
       makeMob({ id: 'encounter-mob-1', hp: 1, maxHp: 1 }),
     ];
 
-    const result = resolveEncounterRoomCombat(participant, mobs);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS);
 
     expect(result.outcome).toBe('cleared');
     expect(result.roundsResolved).toBeGreaterThan(0);
@@ -523,7 +523,7 @@ describe('resolveEncounterRoomCombat', () => {
       }),
     ];
 
-    const result = resolveEncounterRoomCombat(participant, mobs);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS);
 
     expect(result.outcome).toBe('defeated');
     expect(result.playerHpAfter).toBeLessThanOrEqual(0);
@@ -540,7 +540,7 @@ describe('resolveEncounterRoomCombat', () => {
       makeMob({ id: 'encounter-mob-3', hp: 1, maxHp: 1 }),
     ];
 
-    const result = resolveEncounterRoomCombat(participant, mobs);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS);
 
     expect(result.outcome).toBe('cleared');
     expect(result.mobResults).toHaveLength(3);
@@ -556,7 +556,7 @@ describe('resolveEncounterRoomCombat', () => {
     });
     const mobs = [makeMob({ hp: 1000, maxHp: 1000 })];
 
-    const result = resolveEncounterRoomCombat(participant, mobs, 2);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS, 2);
 
     // Neither side can decisively win in 2 rounds with 0 player damage
     expect(result.roundsResolved).toBeLessThanOrEqual(2);
@@ -571,7 +571,7 @@ describe('resolveEncounterRoomCombat', () => {
     });
     const mobs = [makeMob({ hp: 1, maxHp: 1 })];
 
-    const result = resolveEncounterRoomCombat(participant, mobs);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS);
 
     expect(result.rounds.length).toBe(result.roundsResolved);
   });
@@ -602,7 +602,7 @@ describe('resolveEncounterRoomCombat', () => {
       }),
     ];
 
-    const result = resolveEncounterRoomCombat(participant, mobs, 2, 'ranged');
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS, 2, 'ranged');
 
     expect(result.damageByScalingStat.magic).toBeGreaterThan(0);
     expect(result.damageByScalingStat.ranged).toBeGreaterThan(0);
@@ -645,7 +645,7 @@ describe('resolveEncounterRoomCombat', () => {
       }),
     ];
 
-    const result = resolveEncounterRoomCombat(participant, mobs, 1, 'melee');
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS, 1, 'melee');
     const tickDamage = result.rounds[0]!.log.phases.effectTicks
       .filter((tick) => tick.targetType === 'mob')
       .reduce((total, tick) => total + tick.damage, 0);
@@ -666,7 +666,7 @@ describe('resolveEncounterRoomCombat', () => {
     });
     const mobs = [makeMob({ hp: 1, maxHp: 1 })];
 
-    const result = resolveEncounterRoomCombat(participant, mobs);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS);
 
     expect(result.potionsConsumed).toHaveLength(0);
   });
@@ -683,7 +683,7 @@ describe('resolveEncounterRoomCombat', () => {
       makeMob({ id: 'encounter-mob-2', hp: 100000, maxHp: 100000 }),
     ];
 
-    const result = resolveEncounterRoomCombat(participant, mobs, 5);
+    const result = resolveEncounterRoomCombat(participant, mobs, ORIGINAL_GAME_NUMBERS, 5);
 
     expect(result.mobResults).toHaveLength(2);
     // At least one mob should be dead (mob1 has 1 hp)

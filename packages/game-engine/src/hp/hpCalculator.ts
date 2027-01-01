@@ -1,26 +1,34 @@
-import { HP_CONSTANTS } from '@pocketrealm/shared';
+import { HP_CONSTANTS, type GameNumbers } from '@pocketrealm/shared';
 
 export interface HpCalculationInput {
+  characterLevel: number;
   vitalityLevel: number;
   equipmentHealthBonus: number;
 }
 
-export function calculateMaxHp(input: HpCalculationInput): number {
+export function calculateMaxHp(input: HpCalculationInput, numbers: GameNumbers): number {
   return (
     HP_CONSTANTS.BASE_HP +
-    input.vitalityLevel * HP_CONSTANTS.HP_PER_VITALITY +
+    input.characterLevel * numbers['HP_CONSTANTS.HP_PER_LEVEL'] +
+    input.vitalityLevel * numbers['HP_CONSTANTS.HP_PER_VITALITY'] +
     input.equipmentHealthBonus
   );
 }
 
-export function calculateRegenPerSecond(vitalityLevel: number): number {
+export function calculateRegenPerSecond(vitalityLevel: number, maxHp: number, numbers: GameNumbers): number {
+  const restHealShare = numbers['HP_CONSTANTS.REST_HEAL_SHARE'];
+  if (restHealShare > 0) return maxHp * restHealShare * HP_CONSTANTS.PASSIVE_REGEN_PER_REST_HEAL;
+
   return (
     HP_CONSTANTS.BASE_PASSIVE_REGEN +
     vitalityLevel * HP_CONSTANTS.PASSIVE_REGEN_PER_VITALITY
   );
 }
 
-export function calculateHealPerTurn(vitalityLevel: number): number {
+export function calculateHealPerTurn(vitalityLevel: number, maxHp: number, numbers: GameNumbers): number {
+  const restHealShare = numbers['HP_CONSTANTS.REST_HEAL_SHARE'];
+  if (restHealShare > 0) return maxHp * restHealShare;
+
   return (
     HP_CONSTANTS.BASE_REST_HEAL +
     vitalityLevel * HP_CONSTANTS.REST_HEAL_PER_VITALITY
@@ -51,7 +59,7 @@ export function calculateRestHealing(
 ): { turnsUsed: number; healedAmount: number; newHp: number } {
   const hpNeeded = maxHp - currentHp;
   const maxHealAmount = healPerTurn * turnsToSpend;
-  const actualHealAmount = Math.min(hpNeeded, maxHealAmount);
+  const actualHealAmount = Math.floor(Math.min(hpNeeded, maxHealAmount));
   const turnsUsed = Math.ceil(actualHealAmount / healPerTurn);
 
   return {

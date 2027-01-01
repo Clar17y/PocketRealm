@@ -4,6 +4,7 @@ import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
 import { GameNumber } from '@/components/wiki/GameNumber';
+import { ProfessionLuck } from '@/components/wiki/ProfessionLuck';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
 
@@ -39,6 +40,7 @@ export default function GatheringPage() {
         <Const>{GEM_CRIT_CONSTANTS.LUCK_BONUS}</Const>
         <Op>,</Op> <Const>{GEM_CRIT_CONSTANTS.MAX_CHANCE}</Const><Op>)</Op>
       </FormulaBlock>
+      <ProfessionLuck />
 
       <ConstantsTable
         rows={[

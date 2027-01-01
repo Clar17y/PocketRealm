@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/auth';
+import { getGameNumbers } from '../services/gameNumbersService';
 import { getHpState, rest, recover } from '../services/hpService';
 import { getTurnState } from '../services/turnBankService';
 import { calculateHealPerTurn, calculateRecoveryExitHp } from '@pocketrealm/game-engine';
@@ -125,7 +126,7 @@ hpRouter.get('/rest/estimate', asyncHandler(async (req, res) => {
 
   const effectiveTurns = calculateEffectiveTurns(query.turns, taxRate);
 
-  const healPerTurn = calculateHealPerTurn(vitalityLevel);
+  const healPerTurn = calculateHealPerTurn(vitalityLevel, hpState.maxHp, await getGameNumbers());
   const hpNeeded = hpState.maxHp - hpState.currentHp;
   const maxHealAmount = healPerTurn * effectiveTurns;
   const actualHealAmount = Math.min(hpNeeded, maxHealAmount);

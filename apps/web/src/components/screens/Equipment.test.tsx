@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLAYER_ATTRIBUTES, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 
 vi.mock('@/hooks/useGameNumbers', () => ({
-  useGameNumbers: () => ({ ...ORIGINAL_GAME_NUMBERS, 'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': 0.75 }),
+  useGameNumbers: () => ({
+    ...ORIGINAL_GAME_NUMBERS,
+    'EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL': 0.75,
+    'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': 0.015,
+  }),
 }));
 
 import { Equipment } from './Equipment';
@@ -59,5 +63,21 @@ describe('Equipment', () => {
 
     expect(screen.queryByText(/Requires/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Equipped' })).toBeTruthy();
+  });
+
+  it.each([
+    [10, '24%'],
+    [70, '100%'],
+  ])('adds the crit chance from %i Luck points to the one from gear, up to 100%%', (luck, expected) => {
+    render(
+      <Equipment
+        slots={[]}
+        inventoryItems={[]}
+        wearer={{ characterLevel: 30, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, luck }, skills: [] }}
+        stats={{ ...stats, luck: 7, critChance: 0.04 }}
+      />,
+    );
+
+    expect(screen.getByText(expected)).toBeTruthy();
   });
 });

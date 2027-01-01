@@ -9,24 +9,35 @@ import {
   calculateRecoveryExitHp,
   calculateStaminaRestHealing,
   calculateManaRestHealing,
+  type HpCalculationInput,
 } from '@pocketrealm/game-engine';
 import type { HpState, RestResult, RecoveryResult } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { getEquipmentStats } from './equipmentService';
+import { getGameNumbers } from './gameNumbersService';
 import { getResourceState } from './resourceService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { applyGuildTaxTx, getPlayerTaxRateTx, calculateInflatedCost, calculateEffectiveTurns, type TaxResult } from './guildTaxService';
 import { normalizePlayerAttributes } from './attributesService';
 
-async function getVitalityLevel(playerId: string): Promise<number> {
+type HealthLevels = Pick<HpCalculationInput, 'characterLevel' | 'vitalityLevel'>;
+
+function readHealthLevels(player: { characterLevel: number; attributes: unknown }): HealthLevels {
+  return {
+    characterLevel: player.characterLevel,
+    vitalityLevel: normalizePlayerAttributes(player.attributes).vitality,
+  };
+}
+
+async function getHealthLevels(playerId: string): Promise<HealthLevels> {
   const player = await prisma.player.findUnique({
     where: { id: playerId },
-    select: { attributes: true },
+    select: { characterLevel: true, attributes: true },
   });
   if (!player) {
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
-  return normalizePlayerAttributes(player.attributes).vitality;
+  return readHealthLevels(player);
 }
 
 export async function getHpState(
@@ -47,15 +58,13 @@ export async function getHpState(
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const vitalityLevel = await getVitalityLevel(playerId);
+  const healthLevels = await getHealthLevels(playerId);
   const equipmentStats = await getEquipmentStats(playerId);
+  const numbers = await getGameNumbers();
 
-  const maxHp = calculateMaxHp({
-    vitalityLevel,
-    equipmentHealthBonus: equipmentStats.health,
-  });
+  const maxHp = calculateMaxHp({ ...healthLevels, equipmentHealthBonus: equipmentStats.health }, numbers);
 
-  const regenPerSecond = calculateRegenPerSecond(vitalityLevel);
+  const regenPerSecond = calculateRegenPerSecond(healthLevels.vitalityLevel, maxHp, numbers);
 
   const currentHp = calculateCurrentHp(
     player.currentHp,
@@ -93,6 +102,7 @@ export async function rest(
       lastHpRegenAt: true,
       isRecovering: true,
       recoveryCost: true,
+      characterLevel: true,
       attributes: true,
       currentStamina: true,
       lastStaminaRegenAt: true,
@@ -109,20 +119,18 @@ export async function rest(
     throw new AppError(400, 'Cannot rest while recovering. Spend recovery turns first.', 'IS_RECOVERING');
   }
 
-  const vitalityLevel = normalizePlayerAttributes(player.attributes).vitality;
+  const healthLevels = readHealthLevels(player);
 
   // Parallelize independent lookups
-  const [equipmentStats, resourceState] = await Promise.all([
+  const [equipmentStats, resourceState, numbers] = await Promise.all([
     getEquipmentStats(playerId),
     getResourceState(playerId, now),
+    getGameNumbers(),
   ]);
 
-  const maxHp = calculateMaxHp({
-    vitalityLevel,
-    equipmentHealthBonus: equipmentStats.health,
-  });
+  const maxHp = calculateMaxHp({ ...healthLevels, equipmentHealthBonus: equipmentStats.health }, numbers);
 
-  const regenPerSecond = calculateRegenPerSecond(vitalityLevel);
+  const regenPerSecond = calculateRegenPerSecond(healthLevels.vitalityLevel, maxHp, numbers);
   const currentHp = calculateCurrentHp(
     player.currentHp,
     player.lastHpRegenAt,
@@ -140,7 +148,7 @@ export async function rest(
     throw new AppError(400, 'Already fully rested', 'FULLY_RESTED');
   }
 
-  const healPerTurn = calculateHealPerTurn(vitalityLevel);
+  const healPerTurn = calculateHealPerTurn(healthLevels.vitalityLevel, maxHp, numbers);
 
   // Spend turns, apply tax, and update all resources atomically.
   const { healing, taxResult } = await prisma.$transaction(async (tx) => {
@@ -241,13 +249,13 @@ export async function recover(
 
   const recoveryCost = player.recoveryCost ?? 0;
 
-  const vitalityLevel = await getVitalityLevel(playerId);
+  const healthLevels = await getHealthLevels(playerId);
   const equipmentStats = await getEquipmentStats(playerId);
 
-  const maxHp = calculateMaxHp({
-    vitalityLevel,
-    equipmentHealthBonus: equipmentStats.health,
-  });
+  const maxHp = calculateMaxHp(
+    { ...healthLevels, equipmentHealthBonus: equipmentStats.health },
+    await getGameNumbers(),
+  );
 
   const exitHp = calculateRecoveryExitHp(maxHp);
 
