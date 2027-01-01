@@ -118,6 +118,7 @@ describe('persistedMobService', () => {
     });
 
     it('deletes and returns null when mob is fully healed', async () => {
+      const damagedAt = new Date();
       mockPrisma.persistedMob.findFirst.mockResolvedValue({
         id: 'pm-1',
         playerId: 'p-1',
@@ -125,7 +126,7 @@ describe('persistedMobService', () => {
         zoneId: 'z-1',
         currentHp: 50,
         maxHp: 100,
-        damagedAt: new Date(),
+        damagedAt,
       });
 
       vi.spyOn(Math, 'random').mockReturnValue(0.1);
@@ -133,14 +134,16 @@ describe('persistedMobService', () => {
 
       const result = await checkPersistedMobReencounter('p-1', 'z-1', 'm-1');
       expect(result).toBeNull();
+      // Another fight can wound it again in the meantime
       expect(mockPrisma.persistedMob.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'pm-1' },
+        where: { id: 'pm-1', damagedAt },
       });
 
       vi.spyOn(Math, 'random').mockRestore();
     });
 
     it('deletes a fully regenerated mob before rolling reencounter', async () => {
+      const damagedAt = new Date(Date.now() - 10 * 60 * 1000);
       mockPrisma.persistedMob.findFirst.mockResolvedValue({
         id: 'pm-1',
         playerId: 'p-1',
@@ -148,7 +151,7 @@ describe('persistedMobService', () => {
         zoneId: 'z-1',
         currentHp: 5,
         maxHp: 100,
-        damagedAt: new Date(Date.now() - 10 * 60 * 1000),
+        damagedAt,
       });
 
       const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.9);
@@ -158,7 +161,7 @@ describe('persistedMobService', () => {
 
       expect(result).toBeNull();
       expect(mockPrisma.persistedMob.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'pm-1' },
+        where: { id: 'pm-1', damagedAt },
       });
       expect(randomSpy).not.toHaveBeenCalled();
 

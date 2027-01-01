@@ -13,12 +13,6 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { MAIL_CONSTANTS } from '@pocketrealm/shared';
 
-vi.mock('./blockService', () => ({
-  isBlocked: vi.fn().mockResolvedValue(false),
-}));
-
-import { isBlocked } from './blockService';
-
 const SENDER_ID = 'player-1';
 const RECIPIENT_ID = 'player-2';
 const SENDER_ACCOUNT_ID = 'account-1';
@@ -47,7 +41,7 @@ function makeMail(overrides: Record<string, unknown> = {}) {
 describe('friendMailService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (isBlocked as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    mockPrisma.playerBlock.findFirst.mockResolvedValue(null);
     mockPrisma.player.findUnique.mockImplementation(({ where }: { where: { id: string } }) => {
       if (where.id === SENDER_ID) {
         return Promise.resolve({ id: SENDER_ID, accountId: SENDER_ACCOUNT_ID, username: 'Alice' });
@@ -116,31 +110,37 @@ describe('friendMailService', () => {
       });
     });
 
-    it('throws BLOCKED when sender has blocked recipient', async () => {
+    it('throws BLOCKED when one of them has blocked the other', async () => {
       mockPrisma.friendship.findFirst.mockResolvedValue({ id: 'friend-1' });
-      (isBlocked as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-
-      await expect(sendMail(SENDER_ID, RECIPIENT_ID, 'Hi', 'Body')).rejects.toThrow(AppError);
-      await expect(sendMail(SENDER_ID, RECIPIENT_ID, 'Hi', 'Body')).rejects.toMatchObject({
-        statusCode: 400,
-        code: 'BLOCKED',
-      });
-    });
-
-    it('throws BLOCKED when recipient has blocked sender (reverse direction)', async () => {
-      mockPrisma.friendship.findFirst.mockResolvedValue({ id: 'friend-1' });
-      // First call (sender→recipient) returns false, second call (recipient→sender) returns true
-      (isBlocked as ReturnType<typeof vi.fn>)
-        .mockResolvedValueOnce(false)
-        .mockResolvedValueOnce(true);
+      mockPrisma.playerBlock.findFirst.mockResolvedValue({ id: 'block-1' });
 
       await expect(sendMail(SENDER_ID, RECIPIENT_ID, 'Hi', 'Body')).rejects.toMatchObject({
         statusCode: 400,
         code: 'BLOCKED',
       });
       // Both directions checked
-      expect(isBlocked).toHaveBeenCalledWith(SENDER_ID, RECIPIENT_ID);
-      expect(isBlocked).toHaveBeenCalledWith(RECIPIENT_ID, SENDER_ID);
+      expect(mockPrisma.playerBlock.findFirst).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { blockerId: SENDER_ACCOUNT_ID, blockedId: RECIPIENT_ACCOUNT_ID },
+            { blockerId: RECIPIENT_ACCOUNT_ID, blockedId: SENDER_ACCOUNT_ID },
+          ],
+        },
+        select: { id: true },
+      });
+      expect(mockPrisma.player.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('holds both accounts before it looks at their friendship and blocks', async () => {
+      mockPrisma.friendship.findFirst.mockResolvedValue({ id: 'friend-1' });
+      mockPrisma.player.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.friendMail.create.mockResolvedValue(makeMail());
+
+      await sendMail(SENDER_ID, RECIPIENT_ID, 'Hi', 'Body');
+
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [SENDER_ACCOUNT_ID, RECIPIENT_ACCOUNT_ID]);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.friendship.findFirst);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerBlock.findFirst);
     });
 
     it('throws INSUFFICIENT_GOLD when sender cannot afford the cost', async () => {
@@ -411,7 +411,7 @@ describe('friendMailService', () => {
       await sendSystemMail(SENDER_ID, RECIPIENT_ID, 'System', 'Body');
 
       expect(mockPrisma.friendship.findFirst).not.toHaveBeenCalled();
-      expect(isBlocked).not.toHaveBeenCalled();
+      expect(mockPrisma.playerBlock.findFirst).not.toHaveBeenCalled();
     });
 
     it('does not deduct gold', async () => {

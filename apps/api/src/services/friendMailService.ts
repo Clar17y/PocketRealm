@@ -1,7 +1,6 @@
 import { prisma } from '@pocketrealm/database';
 import { MAIL_CONSTANTS, type FriendMailEntry } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { isBlocked } from './blockService';
 import { lockAccounts } from '../utils/rowLocks';
 import { sanitizeUserText } from '../utils/sanitize';
 
@@ -74,30 +73,41 @@ export async function sendMail(
     throw new AppError(400, 'Cannot send mail to yourself', 'SELF_MAIL');
   }
 
-  // Check friendship (either direction)
-  const friendship = await prisma.friendship.findFirst({
-    where: {
-      status: 'accepted',
-      OR: [
-        { senderId: sender.accountId, receiverId: recipient.accountId },
-        { senderId: recipient.accountId, receiverId: sender.accountId },
-      ],
-    },
-    select: { id: true },
-  });
-  if (!friendship) {
-    throw new AppError(400, 'You must be friends to send mail', 'NOT_FRIENDS');
-  }
-
-  // Check blocks in both directions
-  if (await isBlocked(senderId, recipientId) || await isBlocked(recipientId, senderId)) {
-    throw new AppError(400, 'Cannot send mail to this player', 'BLOCKED');
-  }
-
   const truncatedSubject = sanitizeUserText(subject).slice(0, MAIL_CONSTANTS.MAX_SUBJECT_LENGTH);
   const truncatedBody = sanitizeUserText(body).slice(0, MAIL_CONSTANTS.MAX_BODY_LENGTH);
 
   const mail = await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, sender.accountId, recipient.accountId);
+
+    // Check friendship (either direction)
+    const friendship = await tx.friendship.findFirst({
+      where: {
+        status: 'accepted',
+        OR: [
+          { senderId: sender.accountId, receiverId: recipient.accountId },
+          { senderId: recipient.accountId, receiverId: sender.accountId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!friendship) {
+      throw new AppError(400, 'You must be friends to send mail', 'NOT_FRIENDS');
+    }
+
+    // Check blocks in both directions
+    const block = await tx.playerBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: sender.accountId, blockedId: recipient.accountId },
+          { blockerId: recipient.accountId, blockedId: sender.accountId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (block) {
+      throw new AppError(400, 'Cannot send mail to this player', 'BLOCKED');
+    }
+
     // Atomic gold deduction — only decrements if balance is sufficient
     const { count } = await tx.player.updateMany({
       where: { id: senderId, gold: { gte: MAIL_CONSTANTS.GOLD_COST } },

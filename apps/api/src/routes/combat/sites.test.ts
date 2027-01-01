@@ -567,16 +567,12 @@ describe('a fight whose room has ended in another request', () => {
     expect(next).toHaveBeenCalledExactlyOnceWith(error);
   }
 
-  it.each([
-    [true, [siteId, null]],
-    [false, [siteId]],
-  ])('frees the player at the start of a room: %s', async (isUnavailable, expected) => {
+  it('leaves the lockout to the faster request at the start of a room', async () => {
     encounterSiteCombatMocks.startManualEncounterRoom.mockRejectedValueOnce(error);
-    encounterSiteCombatMocks.isSiteUnavailable.mockReturnValueOnce(isUnavailable);
+    encounterSiteCombatMocks.isSiteUnavailable.mockReturnValue(true);
 
     await request('/sites/:id/start-room');
-    expect(encounterSiteCombatMocks.isSiteUnavailable).toHaveBeenCalledExactlyOnceWith(error);
-    expect(lockouts()).toEqual(expected);
+    expect(lockouts()).toEqual([siteId]);
   });
 
   it.each([

@@ -1,6 +1,7 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type {
+  BossActiveEffect,
   CombatantStats,
   RaidParticipant,
   RaidParticipantResult,
@@ -1161,7 +1162,7 @@ describe('startManualEncounterRoom', () => {
 
     await startManualEncounterRoom('test-player', 'site-1', 'Tester');
 
-    expect(redisMock.set).toHaveBeenCalledTimes(1);
+    expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number));
     expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ turnCostCharged: 140 });
     expectNumbersBeforeDecay();
   });
@@ -1239,7 +1240,51 @@ describe('resolveManualEncounterRound', () => {
     expect(databaseMocks.prisma.player.update).not.toHaveBeenCalled();
   });
 
-  it('charges the price that the room had at its start', async () => {
+  describe('when another request has ended the fight meanwhile', () => {
+    const ended = { statusCode: 400, code: 'NO_COMBAT_SESSION' };
+
+    /** One round against a monster with 5 health. */
+    function play(activeEffects: BossActiveEffect[]) {
+      const state = makeManualEncounterState({ mobs: [makeMob({ id: makeEncounterMobId(1), hp: 5, activeEffects })] });
+      redisMock.get.mockResolvedValue(JSON.stringify(state));
+      combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+        playerTemplate: state.participant.template,
+        actionDefinitions: state.participant.actionDefinitions,
+      });
+      return resolveManualEncounterRound(state.playerId, state.siteId, {});
+    }
+
+    it('does not bring it back', async () => {
+      redisMock.set.mockResolvedValue(null);
+
+      await expect(play([])).rejects.toMatchObject(ended);
+      expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number), 'XX');
+    });
+
+    it('does not end it a second time', async () => {
+      redisMock.del.mockResolvedValue(0);
+
+      await expect(play([{
+        name: 'Arcane Burn',
+        stat: 'attack',
+        modifier: 0,
+        roundsRemaining: 1,
+        damagePerRound: 10,
+        dotDamageType: 'magic',
+        sourceScalingStat: 'magic',
+      }])).rejects.toMatchObject(ended);
+      expect(databaseMocks.prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['', 1],
+    [', also without Redis at the end', new Error('ERR monthly request limit exceeded')],
+  ])('charges the price that the room had at its start%s', async (_name, removed) => {
+    redisMock.del.mockImplementation(async () => {
+      if (removed instanceof Error) throw removed;
+      return removed;
+    });
     const state = makeManualEncounterState({
       mobs: [
         makeMob({

@@ -64,7 +64,8 @@ export async function checkPersistedMobReencounter(
 
   // Fully healed mobs are no longer eligible for persisted reencounters.
   if (regenHp >= row.maxHp) {
-    await removePersistedMob(row.id);
+    // A fight that has just ended can have wounded it again
+    await prisma.persistedMob.deleteMany({ where: { id: row.id, damagedAt: row.damagedAt } });
     return null;
   }
 

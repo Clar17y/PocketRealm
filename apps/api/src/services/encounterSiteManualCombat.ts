@@ -123,6 +123,8 @@ export function isManualCombatSessionPersistenceError(err: unknown): boolean {
     && (err as Partial<ManualCombatSessionStorageError>)[COMBAT_SESSION_OPERATION] === 'write';
 }
 
+const noCombatSession = () => new AppError(400, 'No active manual combat session. Call start-room first.', 'NO_COMBAT_SESSION');
+
 async function getCombatSession(playerId: string, siteId: string): Promise<ManualCombatState | null> {
   let data: string | null;
   try {
@@ -148,11 +150,17 @@ async function setCombatSession(playerId: string, siteId: string, state: ManualC
     throw new AppError(500, 'Manual combat session could not be serialized.', 'COMBAT_SESSION_SERIALIZATION_FAILED');
   }
 
+  const key = combatSessionKey(playerId, siteId);
+  let saved: 'OK' | null;
   try {
-    await redis.set(combatSessionKey(playerId, siteId), data, 'EX', COMBAT_SESSION_TTL_SECONDS);
+    // A round only saves a fight that is still there. Another request can have ended it meanwhile.
+    saved = state.roundNumber > 0
+      ? await redis.set(key, data, 'EX', COMBAT_SESSION_TTL_SECONDS, 'XX')
+      : await redis.set(key, data, 'EX', COMBAT_SESSION_TTL_SECONDS);
   } catch {
     throw combatSessionUnavailableError('write');
   }
+  if (saved === null) throw noCombatSession();
 }
 
 function ensureManualXpContributions(state: ManualCombatState): EncounterSiteXpContributions {
@@ -172,11 +180,12 @@ function ensureManualXpContributions(state: ManualCombatState): EncounterSiteXpC
   };
 }
 
-export async function deleteCombatSession(playerId: string, siteId: string): Promise<void> {
+/** Returns false if there was no session any more. */
+export async function deleteCombatSession(playerId: string, siteId: string): Promise<boolean> {
   try {
-    await redis.del(combatSessionKey(playerId, siteId));
+    return (await redis.del(combatSessionKey(playerId, siteId))) > 0;
   } catch {
-    // Best-effort
+    return true; // Best-effort: a fight that has ended is saved without Redis as well
   }
 }
 
@@ -414,7 +423,7 @@ export async function resolveManualEncounterRound(
   if (!state) {
     // Session expired or server restarted — clear stale lockout
     await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } }).catch(() => {});
-    throw new AppError(400, 'No active manual combat session. Call start-room first.', 'NO_COMBAT_SESSION');
+    throw noCombatSession();
   }
 
   // Refresh template from DB so mid-combat template switches take effect
@@ -516,8 +525,8 @@ export async function resolveManualEncounterRound(
     };
   }
 
-  // Room resolved — remove session from Redis and persist to DB
-  await deleteCombatSession(playerId, siteId);
+  // Room resolved — remove session from Redis and persist to DB. Only one request can end a fight.
+  if (!await deleteCombatSession(playerId, siteId)) throw noCombatSession();
 
   const { availableSlots: chestAvailableSlots } = await getInventoryState(playerId);
 
