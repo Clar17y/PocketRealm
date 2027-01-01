@@ -452,11 +452,13 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await expect(inMemory(() => mine(direct))).rejects.toMatchObject(error);
     });
 
-    it('waits for others only as long as a transaction may take', async () => {
+    it('doesn\'t mind a change of what it leaves to the database', async () => {
       await inMemory(async () => {
-        await spend(direct);
-        expect(await direct.$queryRaw`SHOW lock_timeout`).toEqual([{ lock_timeout: '5s' }]);
+        await setQuantity(direct);
+        await others.item.update({ where: item3, data: { maxDurability: 10 } });
+        await direct.item.update({ where: item3, data: { maxDurability: { multiply: 2 } } });
       });
+      expect(await others.item.findUnique({ where: item3 })).toMatchObject({ quantity: 4, maxDurability: 20 });
     });
 
     it('doesn\'t mind changes of something else', async () => {
@@ -686,9 +688,9 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await direct.item.updateMany({ where: { ownerId: ann }, data: { quantity: { increment: 1 } } });
       await direct.item.create({ data: { templateId: ore, ownerId: ann } });
     }));
-    // The templates come from the copy. There is one change for each table, and BEGIN, the time limit, the lock of the owner, the
-    // contents of the backpack and COMMIT.
-    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 8 });
+    // The templates come from the copy. There is one change for each table, and BEGIN, the lock of the owner, the contents of the
+    // backpack and COMMIT.
+    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 7 });
   });
 
   it('asks everything else that it will need together with the rows', async () => {
@@ -697,6 +699,12 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       expect([await ask(), await ask()]).toEqual([4, 4]);
     }));
     expect(packets).toBe(1);
+  });
+
+  it('refuses questions that change something, because they would come before all checks', async () => {
+    const change = () => direct.$executeRaw`UPDATE "players" SET gold = 1 WHERE id = ${ann}`;
+    await expect(direct.$inMemory({ ...plan, questions: [change] }, async () => undefined)).rejects.toThrow('questions of a plan');
+    expect(await others.player.findUnique({ where: { id: ann } })).toMatchObject({ gold: 300 });
   });
 
   it('asks again if something has changed', async () => {

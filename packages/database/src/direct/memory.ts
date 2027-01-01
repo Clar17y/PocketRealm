@@ -68,7 +68,7 @@ const shapeOf = (model: Model, args: Args | undefined) => new RowShape(new Whole
 export class Memory {
   private readonly tables = new Map<Model, Table>();
   /** The changes that the database doesn't know yet. */
-  private readonly history: [table: Table, row: KeptRow, before: Values | undefined][] = [];
+  private readonly history: [table: Table, row: KeptRow, before: Pick<KeptRow, 'values' | 'reasons'>][] = [];
 
   add(table: Table): void {
     this.tables.set(table.model, table);
@@ -96,7 +96,7 @@ export class Memory {
 
   /** Takes back all changes since then. */
   undo(age: number): void {
-    for (const [, row, before] of this.history.splice(age).reverse()) row.values = before;
+    for (const [, row, before] of this.history.splice(age).reverse()) Object.assign(row, before);
   }
 
   /** The database knows all changes now. */
@@ -271,8 +271,8 @@ export class Memory {
     // Every change of a row changes its update time, whatever it was about.
     const replaced = changes.map(({ column }) => column).filter(({ isUpdatedAt }) => !isUpdatedAt);
     for (const row of rows) {
-      row.reasons = new Set([...(row.reasons ?? []), ...conditions, ...replaced]);
-      this.replace(table, row, changedValues(row.values!, changes));
+      const reasons = new Set([...(row.reasons ?? []), ...conditions, ...replaced]);
+      this.replace(table, row, changedValues(row.values!, changes), reasons);
     }
     return rows;
   }
@@ -300,9 +300,9 @@ export class Memory {
     return inserted;
   }
 
-  private replace(table: Table, row: KeptRow, values: Values | undefined): void {
-    this.history.push([table, row, row.values]);
-    row.values = values;
+  private replace(table: Table, row: KeptRow, values: Values | undefined, reasons = row.reasons): void {
+    this.history.push([table, row, { values: row.values, reasons: row.reasons }]);
+    Object.assign(row, { values, reasons });
   }
 
   /**

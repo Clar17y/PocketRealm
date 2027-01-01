@@ -147,12 +147,12 @@ export async function incrementContractProgress(
 
 /** The amounts count one after the other: those that come after the completion of the contract are lost. */
 async function addProgress(guildId: string, contractType: GuildContractType, now: Date, amounts: readonly number[]): Promise<void> {
-  // Find matching active contract
+  // Find the contract of that week. It can have expired since then, but the progress was made in time.
   const contract = await prisma.guildContract.findFirst({
     where: {
       guildId,
       contractKey: contractType,
-      status: 'active',
+      status: { not: 'completed' },
       weekStartedAt: { gte: getWeekStart(now), lte: now },
       expiresAt: { gt: now },
     },
@@ -176,9 +176,9 @@ async function addProgress(guildId: string, contractType: GuildContractType, now
       // An officer can replace the contract at the same moment, and needs the guild first
       await lockGuild(tx, guildId);
 
-      // Only complete if still active (guards against concurrent completion)
+      // Only complete once (guards against concurrent completion)
       const { count } = await tx.guildContract.updateMany({
-        where: { id: contract.id, status: 'active' },
+        where: { id: contract.id, status: { not: 'completed' } },
         data: { status: 'completed' },
       });
       if (count === 0) return false; // Another call already completed it

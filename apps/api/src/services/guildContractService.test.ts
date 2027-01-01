@@ -156,13 +156,18 @@ function storedContract(currentValue: number, targetValue: number) {
     weekStartedAt: NOW,
     expiresAt: new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000),
   };
-  db.guildContract.findFirst.mockImplementation(async () => (contract.status === 'active' ? { ...contract } : null));
+  const isMeant = (status: Prisma.GuildContractWhereInput['status']) => (
+    typeof status === 'object' ? status.not !== contract.status : status === contract.status
+  );
+  db.guildContract.findFirst.mockImplementation(async ({ where }: { where: Prisma.GuildContractWhereInput }) => (
+    isMeant(where.status) ? { ...contract } : null
+  ));
   db.guildContract.update.mockImplementation(async ({ data }: { data: { currentValue: { increment: number } } }) => {
     contract.currentValue += data.currentValue.increment;
     return { ...contract };
   });
   db.guildContract.updateMany.mockImplementation(async ({ where, data }: Prisma.GuildContractUpdateManyArgs) => {
-    if (where?.status !== contract.status) return { count: 0 };
+    if (!isMeant(where?.status)) return { count: 0 };
     Object.assign(contract, data);
     return { count: 1 };
   });
@@ -189,7 +194,7 @@ describe('incrementContractProgress', () => {
     expect(db.$transaction).toHaveBeenCalled();
     expect(db.guildContract.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'c1', status: 'active' },
+        where: { id: 'c1', status: { not: 'completed' } },
       }),
     );
     // Like an officer who replaces the contract, it holds the guild first
@@ -243,6 +248,17 @@ describe('incrementContractProgress', () => {
       [{ data: { currentValue: { increment: 5 } } }],
       [{ data: { currentValue: { increment: 7 } } }],
     ]);
+  });
+
+  it('counts progress that was made before the contract expired', async () => {
+    const contract = storedContract(95, 100);
+
+    await runAction('p1', async () => {
+      await incrementContractProgress(GUILD_ID, 'kill_count', 5);
+      contract.status = 'expired';
+    });
+
+    expect(contract).toMatchObject({ currentValue: 100, status: 'completed' });
   });
 
   it('does nothing for zero or negative amount', async () => {

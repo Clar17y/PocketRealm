@@ -68,6 +68,18 @@ describe('storePendingLoot', () => {
     );
   });
 
+  it('stores them again when the action is saved, because their time begins then', async () => {
+    mockRedis.set.mockResolvedValue('OK');
+
+    await runAction('p1', async () => {
+      await storePendingLoot('p1', sampleLoot);
+      expect(mockRedis.set).toHaveBeenCalledTimes(1);
+    });
+
+    const [before, ...after] = mockRedis.set.mock.calls;
+    expect(after).toEqual([before]);
+  });
+
   it('fails with the action if Redis does, because the loot would be lost', async () => {
     mockRedis.set.mockRejectedValue(new Error('Connection is closed'));
 

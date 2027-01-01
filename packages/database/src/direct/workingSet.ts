@@ -94,7 +94,7 @@ function isQuestion(text: string): boolean {
   return /^\s*SELECT\b/i.test(text) && !/\bFOR\s+(NO|KEY|UPDATE|SHARE)\b|\bINTO\b|\bpg_|\b(nextval|setval|set_config)\b/i.test(text);
 }
 
-/** Others may wait for the rows of a transaction, so it has to be over after this time. It waits no longer for theirs either. */
+/** Others may wait for the rows of a transaction, so it has to be over after this time. */
 const MOST_OPEN_MS = 5000;
 
 /** Somebody has not waited for a change. It is saved nevertheless, even if the work has failed. */
@@ -114,8 +114,8 @@ export class WorkingSet implements Executor {
   private readonly outside: Executor;
   private readonly answers = new Map<string, { readonly about: readonly Model[]; readonly answer: Promise<Answer> }>();
   private transaction: Promise<TransactionExecutor> | undefined;
-  /** What the transaction begins with. Its own clock stops as soon as everything is sent, so PostgreSQL needs one as well. */
-  private readonly first: Step[] = [{ text: `SET LOCAL lock_timeout=${MOST_OPEN_MS}`, values: [] }];
+  /** What the transaction begins with. */
+  private readonly first: Step[] = [];
   /** The changes that are on their way to the database. */
   private readonly sent: Promise<unknown>[] = [];
   private failure: { readonly reason: unknown } | undefined;
@@ -136,6 +136,8 @@ export class WorkingSet implements Executor {
       copies && this.copies.get(copies).then((tables) => tables.forEach((table) => this.memory.add(table))),
       ...questions.map((ask) => ask()),
     ]);
+    // The transaction would have begun without the checks that follow here.
+    if (this.transaction) unsupported('changes in the questions of a plan');
     if (owner) this.first.push({ text: `SELECT 1 FROM ${models.get(owner[0])!.table} WHERE id=$1 FOR NO KEY UPDATE`, values: [owner[1]] });
     for (const [name, where] of Object.entries(guarded)) {
       const model = models.get(name)!;
