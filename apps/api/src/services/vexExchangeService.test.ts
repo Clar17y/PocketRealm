@@ -160,7 +160,7 @@ describe('listVexExchanges', () => {
       playerGold: 6000,
       preview: {
         summary: 'Creates a soulbound tier 2 off-hand shield.',
-        details: expect.arrayContaining(['Accuracy +10, Armor +4, Health +8']),
+        details: expect.arrayContaining(['Accuracy +8, Armor +3, Health +5']),
       },
       requiredItems: [{ itemTemplateName: 'Alpha Wolf Fang', quantity: 4, ownedQuantity: 7 }],
       canPurchase: true,

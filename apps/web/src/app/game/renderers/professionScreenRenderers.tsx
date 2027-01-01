@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import type { SkillType } from '@pocketrealm/shared';
+import type { ItemStats, SkillType } from '@pocketrealm/shared';
 import { calculateEfficiency } from '@pocketrealm/game-engine';
 import { Crafting } from '@/components/screens/Crafting';
 import { Forge } from '@/components/screens/Forge';
@@ -112,7 +112,10 @@ export function ForgeScreenRenderer({ gc }: { gc: GameControllerState }) {
             rarity: item.rarity,
             type: item.template.itemType,
             equippedSlot: item.equippedSlot,
-            baseStats: item.template.baseStats,
+            slot: item.template.slot,
+            requiredLevel: item.template.requiredLevel,
+            weightClass: item.template.weightClass,
+            baseStats: item.template.baseStats as ItemStats,
             bonusStats: item.bonusStats ?? null,
             recipeSkillLevel: recipeInfo?.recipeSkillLevel ?? null,
             recipeRequiredLevel: recipeInfo?.recipeRequiredLevel ?? null,

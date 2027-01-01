@@ -1,3 +1,5 @@
+import { MOVE_IMAGES } from './moveImages.constants';
+
 function slugify(value: string): string {
   return value
     .trim()
@@ -62,6 +64,7 @@ const itemNameOverrides: Record<string, string> = {
   'arcanist_wraps': 'cursed_gloves',
   'arcanist_trousers': 'cursed_pants',
   'arcanist_slippers': 'cursed_slippers',
+  'goblin_hoarders_crown': 'goblin_kings_crown',
 };
 
 export function itemImageSrc(itemName: string, itemType: string): string {
@@ -83,6 +86,10 @@ export function itemImageSrc(itemName: string, itemType: string): string {
 export function monsterImageSrc(monsterName: string): string {
   const key = slugify(monsterName);
   return `/assets/monsters/monster_${key}-pixelated-128.webp`;
+}
+
+export function moveImageSrc(actionId: string): string {
+  return `/assets/${MOVE_IMAGES[actionId] ?? 'ui/ui_attack'}-pixelated-128.webp`;
 }
 
 /** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */

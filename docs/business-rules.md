@@ -199,7 +199,7 @@ Entrance ──→ READY ──(won)──→ CHOOSING ──(bonus)──→ RE
 - One dungeon a week for everybody on all three servers, from Monday 00:00 UTC. One run at a time, as many as the player likes
 - A run has its own HP, stamina and mana. Nobody is knocked out, and nothing outside waits for the run
 - Coming in and beginning a fight need what every activity needs: not recovering, not over-encumbered. It works in towns and in the wild
-- The template alone earns 1.5 times the loot. One move or target of the player's own makes the floor pay the ordinary loot
+- The template alone earns 1.5 times the loot. One move or target of the player's own, or another template in the middle of the fight, makes the floor pay the ordinary loot
 - Loot goes into the backpack when the run ends. What has no room waits as pending loot
 - Pays skill XP and counts for quests, but not for achievements or the bestiary
 - All rules and numbers: [Endless Dungeon](reference/endless-dungeon.md)
@@ -259,6 +259,11 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 - **Soulbound**: certain boss/cache recipes marked `soulbound: true` — cannot be sold/traded
 - **Consumables**: items with `consumableEffect` (heal_flat, heal_percent, restore_stamina, restore_mana, cleanse_magic_dot, buff_attack, buff_defence)
 - **Rarity progression**: common → uncommon → rare → epic → legendary
+- **Bonus stats**: one for uncommon gear up to four for legendary, from drops, crafting and the forge alike. `BONUS_STAT_CONSTANTS` says what each slot offers
+  - Size = required level × `SIZE_PER_LEVEL`, give or take 30%, at least 1. Weapons add 5 to 10% of their own power and backpacks 10 to 30% of their own slots. Crit chance and crit damage are the same at every level
+  - No stat comes twice as long as the slot offers another one
+  - Power means the kind that the piece has. Gloves without power use the kind of their weight class: heavy attack, medium ranged, light magic
+- **Attributes on gear**: Luck is the only one, and a point counts as much as a point of the attribute. Gear, sets and the forge never give Spirit, Speed or Perception
 - **Gem crit bonuses**: gems provide crit chance/damage bonuses per `GEM_CRIT_CONSTANTS`
 
 ## Resource System (Stamina & Mana)

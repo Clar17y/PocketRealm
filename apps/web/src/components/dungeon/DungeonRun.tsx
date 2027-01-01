@@ -5,10 +5,11 @@ import { getDungeonLootLoss } from '@pocketrealm/game-engine';
 import { ENCOUNTER_SITE_CONSTANTS } from '@pocketrealm/shared';
 import type { CombatTemplateData, DungeonRunView } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
-import { MoveGrid } from '@/components/combat/MoveGrid';
-import { CombatActionButtons, CombatRoundLog, TemplateQuickSwitch } from '@/components/common/combat';
+import { MoveBar } from '@/components/combat/MoveBar';
+import { CombatRoundLog, TemplateQuickSwitch } from '@/components/common/combat';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { CopyButton } from '@/components/common/CopyButton';
+import { DockedActionBar } from '@/components/common/DockedActionBar';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
 import { useRoundPlayback } from '@/hooks/useRoundPlayback';
 import { formatEncounterSiteShareText } from '@/lib/combatShare';
@@ -56,6 +57,7 @@ export function DungeonRun({
   const turnCost = run?.nextFloor.turnCost ?? 0;
   const cannotBegin = disabled || isRecovering || turns < turnCost;
   const fight = run?.fight;
+  const lastRound = fight?.rounds.at(-1);
   const target = stage && findTarget(stage, targetId);
   const hint = {
     ready: `This floor costs ${turnCost} turns.`,
@@ -65,99 +67,10 @@ export function DungeonRun({
     choosing: '',
   }[run?.state ?? 'choosing'];
 
-  const templateSwitch = (
-    <TemplateQuickSwitch
-      templates={templates}
-      activeTemplateId={templates.find(({ isActive }) => isActive)?.id ?? templates[0]?.id ?? null}
-      onActivate={async (templateId) => {
-        await onActivateTemplate(templateId);
-        // The next move comes from the new template.
-        await dungeon.reload();
-      }}
-      disabled={disabled}
-    />
-  );
-
-  const controls = {
-    ready: (
-      <>
-        <CombatActionButtons
-          actions={[
-            {
-              key: 'auto',
-              label: 'Auto-Resolve',
-              subtext: `Your template fights: ${TEMPLATE_BONUS}`,
-              onClick: () => void dungeon.finishFight(),
-              disabled: cannotBegin,
-            },
-            {
-              key: 'manual',
-              label: 'Fight Round by Round',
-              subtext: 'Replace any move of your template',
-              onClick: () => void dungeon.startFight(),
-              disabled: cannotBegin,
-            },
-            { key: 'leave', label: 'Leave', variant: 'secondary', onClick: () => setIsLeaving(true), disabled },
-          ]}
-        />
-        {turns < turnCost && (
-          <p className="text-sm text-[var(--rpg-red-light)]">
-            You have {turns} turns, and this floor costs {turnCost}. Your run waits for you here.
-          </p>
-        )}
-        {templateSwitch}
-      </>
-    ),
-    fighting: run && (
-      <>
-        {fight && (
-          <>
-            <MoveGrid
-              unlockedActions={unlockedActions}
-              next={fight.nextAction}
-              stamina={run.player.stamina}
-              mana={run.player.mana}
-              activeEffects={fight.rounds.at(-1)?.playerState.activeEffects ?? []}
-              potions={fight.potions}
-              disabled={disabled}
-              onPlay={(action) => {
-                skip();
-                void dungeon.playRound({ action, targetMobSlot: target?.slot });
-              }}
-            />
-            <p className="text-center text-xs text-[var(--rpg-text-secondary)]">
-              {fight.byHand
-                ? 'You fight by hand, so this floor pays its ordinary loot.'
-                : `Your template still earns ${TEMPLATE_BONUS}. A move or a target of your own gives that up.`}
-            </p>
-          </>
-        )}
-        <CombatActionButtons
-          actions={[
-            {
-              key: 'rest',
-              label: 'Auto-Resolve the Rest',
-              variant: 'secondary',
-              visible: Boolean(fight),
-              onClick: () => {
-                skip();
-                void dungeon.finishFight();
-              },
-              disabled,
-            },
-            { key: 'flee', label: 'Run Away', variant: 'danger', onClick: () => setIsLeaving(true), disabled },
-          ]}
-        />
-        {fight && templateSwitch}
-      </>
-    ),
-    choosing: null,
-  };
-
   return (
     <>
       {stage && (
-        <div ref={stageRef} className={`space-y-3 ${CLEAR_OF_BARS}`}>
+        <div ref={stageRef} className={CLEAR_OF_BARS}>
           <DungeonStage
             stage={stage}
             shownRounds={shownRounds}
@@ -165,12 +78,87 @@ export function DungeonRun({
             targetId={target?.mobId}
             onSetTarget={fight && !disabled ? setTargetId : undefined}
           />
-          {isFightOver && isPlaying && (
-            <div className="text-center">
-              <PixelButton size="sm" variant="secondary" onClick={skip}>Skip</PixelButton>
-            </div>
+        </div>
+      )}
+      {isFightOver && isPlaying && (
+        <div className="text-center">
+          <PixelButton size="sm" variant="secondary" onClick={skip}>Skip</PixelButton>
+        </div>
+      )}
+
+      {run?.state === 'ready' && (
+        <DockedActionBar className="flex gap-2">
+          <PixelButton
+            variant="secondary"
+            className="flex-1 leading-tight"
+            onClick={() => void dungeon.startFight()}
+            disabled={cannotBegin}
+          >
+            Round by Round
+            <span className="block text-xs font-normal">Replace any move</span>
+          </PixelButton>
+          <PixelButton className="flex-1 leading-tight" onClick={() => void dungeon.finishFight()} disabled={cannotBegin}>
+            Auto-Resolve
+            <span className="block text-xs font-normal">{TEMPLATE_BONUS}</span>
+          </PixelButton>
+        </DockedActionBar>
+      )}
+
+      {run && fight && (
+        <DockedActionBar>
+          <MoveBar
+            unlockedActions={unlockedActions}
+            next={fight.nextAction}
+            stamina={run.player.stamina}
+            mana={run.player.mana}
+            activeEffects={lastRound?.playerState.activeEffects ?? []}
+            potions={fight.potions}
+            telegraphs={lastRound?.log.telegraphs ?? fight.telegraphs}
+            disabled={disabled}
+            onPlay={(action) => {
+              skip();
+              void dungeon.playRound({ action, targetMobSlot: target?.slot });
+            }}
+            onAutoResolve={() => {
+              skip();
+              void dungeon.finishFight();
+            }}
+          />
+        </DockedActionBar>
+      )}
+
+      {run && run.state !== 'choosing' && (
+        <div className="space-y-3 text-xs text-[var(--rpg-text-secondary)]">
+          {fight && (
+            <p>
+              {fight.byHand
+                ? 'You fight by hand, so this floor pays its ordinary loot.'
+                : `Your template still earns ${TEMPLATE_BONUS}. A move, a target or another template gives that up.`}
+            </p>
           )}
-          {run && controls[run.state]}
+          {run.state === 'ready' && turns < turnCost && (
+            <p className="text-sm text-[var(--rpg-red-light)]">
+              You have {turns} turns, and this floor costs {turnCost}. Your run waits for you here.
+            </p>
+          )}
+          <TemplateQuickSwitch
+            templates={templates}
+            activeTemplateId={templates.find(({ isActive }) => isActive)?.id ?? templates[0]?.id ?? null}
+            onActivate={async (templateId) => {
+              await onActivateTemplate(templateId);
+              // The next move comes from the new template.
+              await dungeon.reload();
+            }}
+            disabled={disabled}
+          />
+          <button
+            type="button"
+            onClick={() => setIsLeaving(true)}
+            disabled={disabled}
+            className="underline hover:text-[var(--rpg-text-primary)] disabled:opacity-50"
+          >
+            {run.state === 'ready' ? 'Leave the dungeon' : 'Run away'}
+          </button>
         </div>
       )}
 

@@ -66,18 +66,42 @@ describe('Equipment', () => {
   });
 
   it.each([
-    [10, '24%'],
+    [10, '33%'],
     [70, '100%'],
-  ])('adds the crit chance from %i Luck points to the one from gear, up to 100%%', (luck, expected) => {
+  ])('shows the crit chance with %i Luck points and the Luck on the gear, up to 100%%', (luck, expected) => {
     render(
       <Equipment
         slots={[]}
         inventoryItems={[]}
         wearer={{ characterLevel: 30, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, luck }, skills: [] }}
-        stats={{ ...stats, luck: 7, critChance: 0.04 }}
+        stats={{ ...stats, luck: 6, critChance: 0.04 }}
       />,
     );
 
     expect(screen.getByText(expected)).toBeTruthy();
+  });
+
+  it('compares a piece with the worn one, and shows equal power for all fighting styles as one stat', () => {
+    const ring = { rarity: 'common', slot: 'ring', itemType: 'armor', equippedSlot: null, durability: null } as const;
+    render(
+      <Equipment
+        slots={[{
+          id: 'ring',
+          name: 'Ring',
+          item: { ...ring, id: 'worn', name: 'Old Ring', tier: 1, durability: 1, maxDurability: 1, baseStats: { accuracy: 5, critChance: 0.01 } },
+        }]}
+        inventoryItems={[{
+          ...ring, id: 'new', name: 'New Ring', baseStats: { attack: 3, rangedPower: 3, magicPower: 3 }, bonusStats: { critChance: 0.03 },
+        }]}
+        wearer={{ characterLevel: 30, attributes: DEFAULT_PLAYER_ATTRIBUTES, skills: [] }}
+        stats={stats}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '❓' }));
+
+    for (const difference of ['+3 Power', '-5 Accuracy', '+2% Crit Chance']) {
+      expect(screen.getByText(difference)).toBeTruthy();
+    }
+    expect(screen.queryByText('+3 Attack')).toBeNull();
   });
 });

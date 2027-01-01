@@ -40,7 +40,7 @@ export const VEX_EXCHANGES: VexExchangeDefinition[] = [
     preview: {
       summary: 'Creates a soulbound tier 2 off-hand shield.',
       details: [
-        'Accuracy +10, Armor +4, Health +8',
+        'Accuracy +8, Armor +3, Health +5',
         'Required level 8',
         'Max durability 100',
         'Does not require the original Wayfinder Buckler.',
@@ -60,7 +60,7 @@ export const VEX_EXCHANGES: VexExchangeDefinition[] = [
     preview: {
       summary: 'Transforms a Wayfarer Aegis into a stronger tier 4 off-hand.',
       details: [
-        'Accuracy +14, Armor +5, Magic Defence +8, Health +12',
+        'Accuracy +9, Armor +5, Health +6',
         'Required level 16',
         'Max durability 140',
         'Consumes the selected Wayfarer Aegis.',

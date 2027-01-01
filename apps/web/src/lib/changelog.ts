@@ -7,11 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.87',
+    version: '0.88',
     date: '2027-01-01',
     title: 'The Endless Dungeon',
     summary:
       'A dungeon without a last floor has opened in the Combat menu. Its monsters match your level and get stronger with every floor. After each floor you take one of three bonuses and go deeper, or leave with your loot. A defeat costs half of it. Let your template fight for 50% more loot, or play round by round: you see what the monsters have announced and the next move of your template, and can replace it with one of your own. Everybody meets the same monsters for a week, and a ranking shows who got deepest. A new dungeon opens every Monday.',
+  },
+  {
+    version: '0.87',
+    date: '2027-01-01',
+    title: 'Gear Worth Choosing',
+    summary:
+      '92 pieces of equipment have new values, so that shields, gloves, belts, jewellery, expedition sets and the rewards for defeating whole monster families are all worth wearing for somebody. Jewellery with power now helps melee, ranged and magic alike. Luck on equipment gives critical hits, just like the attribute, so most pieces carry less of it. Bonus stats from drops, crafting and the forge are fairer: every slot has its own list, their size follows the level of the piece, and none comes twice before you have all the others. The forge shows what a piece can get. Bonuses on equipment that you already own stay as they are.',
   },
   {
     version: '0.86',

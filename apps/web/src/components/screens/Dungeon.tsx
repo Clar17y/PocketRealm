@@ -64,7 +64,7 @@ export function Dungeon({ hpState, onNavigateToRest, onSideEffects, setError, ..
   if (!overview) return <SkeletonCard count={2} />;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer bottomInset={run !== null && run.state !== 'choosing'}>
       <FirstVisitHowTo storageKey="howto_dungeon" title="Endless Dungeon" sections={HOW_TO} />
       {isRecovering && (
         <KnockoutBanner action="fighting" recoveryCost={recoveryCost} onClick={onNavigateToRest} />

@@ -68,7 +68,7 @@ const COLOURS: Record<string, Colours<Family>> = {
 };
 
 /** Worn on the hair: the picture of the item itself. */
-const CROWNS = new Set(["Goblin King's Crown"]);
+const CROWNS = new Set(["Goblin King's Crown", "Goblin Hoarder's Crown"]);
 const CROWN = { scale: 0.32, stand: { at: [33, 20], turn: 0 }, strike: { at: [47, 28], turn: -12 } };
 /** A band around the hair. */
 const CIRCLETS = new Set(['Arcanist Circlet']);

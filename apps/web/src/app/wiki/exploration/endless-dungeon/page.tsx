@@ -97,7 +97,8 @@ export default function EndlessDungeonPage() {
         </li>
         <li>
           If your template wins a floor alone, the floor pays <strong>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}</strong>{' '}
-          times as much. One move or target of your own, and it pays the ordinary loot.
+          times as much. One move or target of your own, or another template in the middle of the fight, and it pays the
+          ordinary loot.
         </li>
         <li>
           Your loot is yours when you leave. A defeat, or running away from a fight, costs{' '}

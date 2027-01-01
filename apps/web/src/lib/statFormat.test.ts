@@ -4,6 +4,7 @@ import {
   prettyStatName,
   formatStatValue,
   formatSignedStatValue,
+  formatStatRange,
   signedClass,
   numStat,
   statEntries,
@@ -131,6 +132,19 @@ describe('formatSignedStatValue', () => {
   });
 });
 
+// ── formatStatRange ──────────────────────────────────────────────────
+
+describe('formatStatRange', () => {
+  it('shows the smallest and the biggest value', () => {
+    expect(formatStatRange('armor', { min: 3, max: 5 })).toBe('+3 to 5');
+    expect(formatStatRange('critChance', { min: 0.02, max: 0.04 })).toBe('+2% to 4%');
+  });
+
+  it('shows one value if both are the same', () => {
+    expect(formatStatRange('dodge', { min: 1, max: 1 })).toBe('+1');
+  });
+});
+
 // ── signedClass ──────────────────────────────────────────────────────
 
 describe('signedClass', () => {
@@ -245,6 +259,12 @@ describe('statEntries', () => {
       ['armor', 3],
       ['dodge', 2],
     ]);
+  });
+
+  it('shows three equal powers as one stat', () => {
+    expect(statEntries({ attack: 4, rangedPower: 4, magicPower: 4, luck: 2 })).toEqual([['power', 4], ['luck', 2]]);
+    expect(statEntries({ attack: 5, rangedPower: 4, magicPower: 4 }))
+      .toEqual([['attack', 5], ['magicPower', 4], ['rangedPower', 4]]);
   });
 
   it('places unknown stats after known stats', () => {

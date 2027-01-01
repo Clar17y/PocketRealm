@@ -180,6 +180,7 @@ describe('buildPlayerCombatStats', () => {
         magicDefence: 1,
         health: 10,
         dodge: 1,
+        luck: 0,
         critChance: 0.2,
         critDamage: 0.35,
       },
@@ -192,12 +193,12 @@ describe('buildPlayerCombatStats', () => {
 
   it.each([
     { critChancePerLuck: 0, expected: 0.2 },
-    { critChancePerLuck: 0.015, expected: 0.35 },
-  ])('adds $critChancePerLuck crit chance per point of Luck', ({ critChancePerLuck, expected }) => {
+    { critChancePerLuck: 0.015, expected: 0.41 },
+  ])('adds $critChancePerLuck crit chance per point of Luck, of the character and of the gear', ({ critChancePerLuck, expected }) => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, strength: 8, luck: 10 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, critChance: 0.2 },
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, luck: 4, critChance: 0.2 },
       { ...ORIGINAL_GAME_NUMBERS, 'CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK': critChancePerLuck },
     );
     expect(stats.critChance).toBeCloseTo(expected);
@@ -210,7 +211,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, evasion: 10, speed: 10 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, luck: 0 },
       {
         ...ORIGINAL_GAME_NUMBERS,
         'CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED': doubleHit,
@@ -224,7 +225,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, strength: 8 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 8 strength = 16
@@ -235,7 +236,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'ranged', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, dexterity: 8 } },
-      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 8 dexterity = 16
@@ -246,7 +247,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'magic', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, intelligence: 8 } },
-      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 8 intelligence = 16
@@ -257,7 +258,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, dexterity: 10, intelligence: 10 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0 },
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 0, magicDefence: 0, health: 0, dodge: 0, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     // floor(10/2) + 3 equipAccuracy + 0 (strength is 0, dex/int ignored) = 8
@@ -268,7 +269,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'melee', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, vitality: 5, strength: 5, evasion: 4 } },
-      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 },
+      { attack: 5, rangedPower: 0, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     expect(stats.damageType).toBe('physical');
@@ -278,7 +279,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'ranged', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, vitality: 5, dexterity: 5, evasion: 4 } },
-      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 },
+      { attack: 0, rangedPower: 5, magicPower: 0, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     expect(stats.damageType).toBe('physical');
@@ -288,7 +289,7 @@ describe('buildPlayerCombatStats', () => {
     const stats = buildPlayerCombatStats(
       80, 100,
       { attackStyle: 'magic', skillLevel: 10, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, vitality: 5, intelligence: 5, evasion: 4 } },
-      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1 },
+      { attack: 0, rangedPower: 0, magicPower: 5, accuracy: 3, armor: 2, magicDefence: 1, health: 10, dodge: 1, luck: 0 },
       ORIGINAL_GAME_NUMBERS,
     );
     expect(stats.damageType).toBe('magic');

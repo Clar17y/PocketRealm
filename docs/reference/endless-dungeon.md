@@ -123,7 +123,8 @@ The rounds know nothing about the bonuses. Those change the player's values befo
 - It costs the price of a fight for each monster. `start` takes it at once, `fight` from the state `ready` with its result.
   `round` and `fight` from the state `fighting` cost nothing.
 - `round` plays the next move of the template, or `action`, one of the moves that the player has learned. `targetMobSlot` picks
-  the target. A move or a target of the player's own makes the whole floor one that was fought by hand.
+  the target. A move or a target of the player's own makes the whole floor one that was fought by hand. So does another
+  template than in the round before, but not before the first round.
   A move by hand takes the place of a step, and the template goes on after it.
 - The template, the moves and the potions are read again for every round. All else stays as it was at the beginning.
 - Potions leave the backpack with the rounds that used them. Worn gear loses durability at the end, also after a defeat and if the

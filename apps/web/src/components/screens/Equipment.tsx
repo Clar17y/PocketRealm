@@ -9,7 +9,7 @@ import { RARITY_COLORS, type Rarity } from '@/lib/rarity';
 import { titleCaseFromSnake, fmtDur } from '@/lib/format';
 import { COMBAT_CONSTANTS, repairTurnCost } from '@pocketrealm/shared';
 import { getStaggerDelay } from '@/lib/animations';
-import { numStat, formatSignedStatValue, prettyStatName, prettyWeightClass, statDisplayMeta, type StatDisplayMeta } from '@/lib/statFormat';
+import { numStat, formatSignedStatValue, prettyStatName, prettyWeightClass, signedClass, statDisplayMeta, statEntries, type StatDisplayMeta } from '@/lib/statFormat';
 import { getGearRequirements, type GearWearer } from '@/lib/gearRequirements';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { ModalOverlay } from '@/components/common/ModalOverlay';
@@ -93,19 +93,19 @@ function totalStatValue(
   return statValue(baseStats, key) + statValue(bonusStats ?? undefined, key);
 }
 
+type PieceStats = Pick<EquippedItem, 'baseStats' | 'bonusStats'>;
+
 const COMPARE_STATS = [
-  { key: 'attack', label: 'Attack' },
-  { key: 'armor', label: 'Armor' },
-  { key: 'magicDefence', label: 'Magic Def' },
-  { key: 'health', label: 'HP' },
-  { key: 'dodge', label: 'Dodge' },
-  { key: 'accuracy', label: 'Accuracy' },
-  { key: 'magicPower', label: 'Magic Power' },
-  { key: 'rangedPower', label: 'Ranged Power' },
-  { key: 'luck', label: 'Luck' },
-  { key: 'critChance', label: 'Crit Chance' },
-  { key: 'critDamage', label: 'Crit Damage' },
+  'attack', 'armor', 'magicDefence', 'health', 'dodge', 'accuracy', 'magicPower', 'rangedPower', 'luck', 'critChance', 'critDamage',
 ] as const;
+
+/** What a piece gives with its bonuses, or how much more that is than what the other piece gives */
+function compareStats(piece: PieceStats, other?: PieceStats | null): Array<[string, number]> {
+  return statEntries(Object.fromEntries(COMPARE_STATS.map((stat) => [
+    stat,
+    totalStatValue(piece.baseStats, piece.bonusStats, stat) - totalStatValue(other?.baseStats, other?.bonusStats, stat),
+  ])));
+}
 
 /** Extract only the fields StatBlock expects from StatDisplayMeta (uses cssVar format). */
 function pickStatBlock(meta: StatDisplayMeta) {
@@ -123,7 +123,7 @@ function repairCost(item: EquippedItem): number {
 export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, onRepairItem, onRepairAll, turns, stats }: EquipmentProps) {
   const gameNumbers = useGameNumbers();
   const critChance = Math.min(1, COMBAT_CONSTANTS.CRIT_CHANCE + stats.critChance
-    + wearer.attributes.luck * gameNumbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK']);
+    + (wearer.attributes.luck + stats.luck) * gameNumbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK']);
   const slotPositions: Record<string, { gridColumn: string; gridRow: string; label: string }> = {
     head: { gridColumn: '2', gridRow: '1', label: 'Head' },
     neck: { gridColumn: '2', gridRow: '2', label: 'Neck' },
@@ -343,7 +343,7 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                     )}
 
                     <div className="grid grid-cols-2 gap-2 text-sm">
-                      {(['attack', 'armor', 'magicDefence', 'health', 'dodge', 'accuracy', 'magicPower', 'rangedPower', 'luck', 'critChance', 'critDamage'] as const).map((statKey) => {
+                      {compareStats(currentItem).map(([statKey, value]) => {
                         const meta = statDisplayMeta(statKey);
                         return (
                           <StatLine
@@ -351,7 +351,7 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                             icon={meta.icon}
                             label={meta.label}
                             statKey={statKey}
-                            value={totalStatValue(currentItem.baseStats, currentItem.bonusStats, statKey)}
+                            value={value}
                             color={meta.cssClass}
                           />
                         );
@@ -372,8 +372,7 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                     </div>
 
                     {(() => {
-                      const bonusEntries = Object.entries(currentItem.bonusStats ?? {})
-                        .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] !== 0);
+                      const bonusEntries = statEntries(currentItem.bonusStats);
                       if (bonusEntries.length === 0) return null;
 
                       return (
@@ -404,11 +403,7 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                 ) : (
                   <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                     {candidates.map((item) => {
-                      const diffs = COMPARE_STATS.map(({ key, label }) => ({
-                        key: label,
-                        diff: totalStatValue(item.baseStats, item.bonusStats, key) - totalStatValue(currentItem?.baseStats, currentItem?.bonusStats, key),
-                      })).filter((d) => d.diff !== 0);
-
+                      const diffs = compareStats(item, currentItem);
                       const isEquippedHere = item.equippedSlot === activeSlotId;
                       const missing = isEquippedHere
                         ? []
@@ -479,17 +474,9 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
 
                               {diffs.length > 0 && (
                                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[8px] font-pixel">
-                                  {diffs.map((d) => (
-                                    <span
-                                      key={d.key}
-                                      className={
-                                        d.diff > 0
-                                          ? 'text-[var(--rpg-green-light)]'
-                                          : 'text-[var(--rpg-red)]'
-                                      }
-                                    >
-                                      {d.diff > 0 ? '+' : ''}
-                                      {d.diff} {d.key}
+                                  {diffs.map(([stat, diff]) => (
+                                    <span key={stat} className={signedClass(diff, 'text-[var(--rpg-green-light)]')}>
+                                      {formatSignedStatValue(stat, diff)} {statDisplayMeta(stat).label}
                                     </span>
                                   ))}
                                 </div>
@@ -687,8 +674,7 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                         showNumbers={false}
                       />
                       {(() => {
-                        const bonusEntries = Object.entries(slot.item.bonusStats ?? {})
-                          .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] !== 0);
+                        const bonusEntries = statEntries(slot.item.bonusStats);
                         if (bonusEntries.length === 0) return null;
 
                         return (

@@ -38,6 +38,8 @@ export interface DungeonFight extends RoomFight {
 type StoredFight = Omit<DungeonFight, 'participant'> & {
   server: string;
   participant: Omit<RaidParticipant, keyof Moves>;
+  /** That of the last round. As text, because the database changes the order of keys. */
+  template: string;
 };
 
 export interface DungeonRun {
@@ -80,12 +82,18 @@ async function resumeFight(playerId: string, stored: StoredFight | null): Promis
     fetchFreshTemplateData(playerId, participant.maxHp),
     buildPotionPool(playerId, participant.maxHp),
   ]);
-  return { ...stored, participant: { ...participant, template: playerTemplate, actionDefinitions, availablePotions } };
+  // Another template in the middle of a fight is a decision of the player's own.
+  const isAnother = stored.round > 0 && JSON.stringify(playerTemplate) !== stored.template;
+  return {
+    ...stored,
+    byHand: stored.byHand || isAnother,
+    participant: { ...participant, template: playerTemplate, actionDefinitions, availablePotions },
+  };
 }
 
 function storeFight({ participant, ...fight }: DungeonFight): StoredFight {
-  const { template: _template, actionDefinitions: _actions, availablePotions: _potions, ...fighter } = participant;
-  return { ...fight, server: FIGHT_FORM, participant: fighter };
+  const { template, actionDefinitions: _actions, availablePotions: _potions, ...fighter } = participant;
+  return { ...fight, server: FIGHT_FORM, participant: fighter, template: JSON.stringify(template) };
 }
 
 /** The player's run, if it is in one of these states. */
