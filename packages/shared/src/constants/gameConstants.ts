@@ -4,6 +4,7 @@
  */
 
 import type { CombatMode, HitCurveConfig } from '../types/combat.types';
+import type { DungeonBonusDefinition } from '../types/dungeon.types';
 import type {
   GuildProjectDefinition,
   GuildSpecializationDefinition,
@@ -1024,6 +1025,150 @@ export const ENCOUNTER_SITE_ROLE_CONSTANTS = {
     undead: ['undead', 'skeleton', 'wraith', 'lich'],
   },
 } as const;
+
+// =============================================================================
+// ENDLESS DUNGEON
+// =============================================================================
+
+export const DUNGEON_CONSTANTS = {
+  /** Every n-th floor has a mini-boss. Of the others, every n-th has an elite. */
+  MINI_BOSS_FLOOR_INTERVAL: 10,
+  ELITE_FLOOR_INTERVAL: 5,
+
+  /** Monsters on an ordinary floor, and the ordinary ones that stand next to an elite or a mini-boss */
+  MOBS_PER_FLOOR: { min: 2, max: 4 },
+  ESCORTS: { min: 1, max: 2 },
+
+  /**
+   * The values of an ordinary monster by level, in hundredths: base + perLevel × level. Every monster moves along these
+   * lines from its own level to the player's, so it stays as tough or as quick as its kind is.
+   */
+  MOB_LEVEL_CURVES: {
+    hp: { base: 800, perLevel: 190 },
+    accuracy: { base: 800, perLevel: 47 },
+    defence: { base: 300, perLevel: 50 },
+    damage: { base: 200, perLevel: 30 },
+    xp: { base: 400, perLevel: 160 },
+  },
+
+  /** The best gear needs level 30. Above it the monsters gain one level for every `divisor` levels of the player. */
+  SLOWER_LEVELS: { from: 30, divisor: 2 },
+
+  /**
+   * Elites and mini-bosses with a name of their own are this much stronger than an ordinary monster of their level, in
+   * percent. It is taken out, because their role makes them stronger already.
+   */
+  NAMED_MOB_PERCENT: {
+    elite: { hp: 160, damage: 130, defence: 140 },
+    mini_boss: { hp: 200, damage: 145, defence: 160 },
+  },
+
+  /** HP and damage of the monsters on a floor, in percent: start + perFloor × (floor - 1) + the square of it / divisor */
+  STRENGTH: { start: 80, perFloor: 8, squareDivisor: 3 },
+
+  /** XP of a monster in percent of an ordinary one of its level. In the dungeon nobody has to search or rest. */
+  XP_PERCENT: 60,
+
+  /** What comes back after each floor, in percent of the maximum */
+  REST: { hp: 15, stamina: 50, mana: 50 },
+
+  LOOT: {
+    /** Average number of finds. Like an encounter site, a floor that the template wins alone pays more. */
+    ROLLS_PER_MOB: 0.4,
+    LEADER_ROLLS: { trash: 0, elite: 1, mini_boss: 2 },
+    /** From which floor on the finds come from a better chest */
+    RARITY_FROM_FLOOR: { common: 1, uncommon: 3, rare: 6, epic: 11, legendary: 16 },
+    /** From which player level on they come from zones of difficulty 1, 2, 3, 4 and 5 */
+    DIFFICULTY_FROM_LEVEL: [1, 5, 10, 18, 28],
+  },
+
+  /** Percent of the loot that a defeat costs */
+  DEFEAT_LOOT_LOSS_PERCENT: 50,
+
+  /** How deep a computer player gets in a week: this, plus two dice from 0 to `dice` */
+  BOT_DEPTH: { lowest: 3, dice: 5 },
+
+  /** Places that the weekly ranking shows */
+  RANKING_SIZE: 20,
+} as const;
+
+/** One of each kind is offered after every floor. */
+export const DUNGEON_BONUSES = {
+  keen_edge: {
+    kind: 'might',
+    name: 'Keen Edge',
+    description: 'Your attacks deal 12% more damage.',
+    effect: { damagePercent: 12 },
+  },
+  hawk_eye: {
+    kind: 'might',
+    name: "Hawk's Eye",
+    description: '10% more chance of a critical hit, and critical hits deal 20% more damage.',
+    effect: { critChancePoints: 10, critDamagePoints: 20 },
+  },
+  giant_slayer: {
+    kind: 'might',
+    name: 'Giant Slayer',
+    description: '35% more damage on floors with an elite or a mini-boss.',
+    effect: { leaderDamagePercent: 35 },
+  },
+  battle_rhythm: {
+    kind: 'might',
+    name: 'Battle Rhythm',
+    description: '40% more stamina and mana come back each round.',
+    effect: { regenPercent: 40 },
+  },
+  stone_skin: {
+    kind: 'guard',
+    name: 'Stone Skin',
+    description: '20% more defence and magic defence.',
+    effect: { defencePercent: 20 },
+  },
+  stout_heart: {
+    kind: 'guard',
+    name: 'Stout Heart',
+    description: '8% more maximum HP, healed at once.',
+    effect: { maxHpPercent: 8 },
+  },
+  light_step: {
+    kind: 'guard',
+    name: 'Light Step',
+    description: 'Monsters miss you more often.',
+    effect: { avoidPercent: 20 },
+  },
+  mending: {
+    kind: 'guard',
+    name: 'Mending',
+    description: 'You rest better: 10% more HP after every floor.',
+    effect: { restHpPercent: 10 },
+  },
+  second_wind: {
+    kind: 'fortune',
+    name: 'Second Wind',
+    description: 'Heals 50% of your HP now.',
+    effect: { healPercent: 50 },
+  },
+  deep_breath: {
+    kind: 'fortune',
+    name: 'Deep Breath',
+    description: 'Fills your stamina and mana and heals 25% of your HP now.',
+    effect: { refillPercent: 100, healPercent: 25 },
+  },
+  treasure_sense: {
+    kind: 'fortune',
+    name: 'Treasure Sense',
+    description: '25% more loot on the floors that follow.',
+    effect: { lootPercent: 25 },
+  },
+  safe_bag: {
+    kind: 'fortune',
+    name: 'Safe Bag',
+    description: 'A defeat costs 20% less of your loot.',
+    effect: { safeLootPoints: 20 },
+  },
+} as const satisfies Record<string, DungeonBonusDefinition>;
+
+export type DungeonBonusId = keyof typeof DUNGEON_BONUSES;
 
 // =============================================================================
 // LEADERBOARD

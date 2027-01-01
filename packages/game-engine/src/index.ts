@@ -60,5 +60,11 @@ export type { BetValidation } from './casino/roulette';
 // Expedition
 export { generateExpeditionRooms } from './expedition/roomGenerator';
 
+// Endless dungeon
+export * from './dungeon/dungeonFloor';
+export * from './dungeon/dungeonMobs';
+export * from './dungeon/dungeonBonuses';
+export * from './dungeon/dungeonLoot';
+
 // Utils
 export { clamp, randomUnit } from './utils/math';
