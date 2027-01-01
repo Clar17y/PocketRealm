@@ -9,6 +9,7 @@ export type Screen =
   | 'explore'
   | 'inventory'
   | 'combat'
+  | 'dungeon'
   | 'settings'
   | 'skills'
   | 'equipment'

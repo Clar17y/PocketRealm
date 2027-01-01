@@ -26,7 +26,7 @@ export interface MobTemplateForConversion {
  * suitable for use in the raidRoundResolver.
  */
 export function buildEncounterRaidMob(
-  slot: EncounterMobSlot,
+  slot: Pick<EncounterMobSlot, 'slot' | 'role' | 'prefix'>,
   template: MobTemplateForConversion,
 ): ExpeditionMobState {
   return {

@@ -20,7 +20,7 @@ import { applyResourceCosts } from '../combatHelpers';
 import { tickTaunts } from '../threatSystem';
 import type { RaidRoundRng } from '../raidPlayerPhase';
 import { announceMoves, resolveMobActions } from '../raidMobPhase';
-import { findStrongestResourcePotionIndex, isResourcePotionType } from '../potionSelection';
+import { findCleansableEffects, findStrongestResourcePotionIndex, isResourcePotionType } from '../potionSelection';
 
 export function resolveRaidOutcomePhases({
   input,
@@ -174,13 +174,7 @@ export function resolveRaidOutcomePhases({
         continue;
       }
 
-      const effects = participant.activeEffects ?? [];
-      const statDebuffs = effects.filter(
-        (effect: BossActiveEffect) => effect.stat !== 'potionSickness' && effect.modifier < 0 && !effect.damagePerRound,
-      );
-      const magicDots = effects.filter(
-        (effect: BossActiveEffect) => effect.damagePerRound && effect.damagePerRound > 0 && effect.dotDamageType === 'magic',
-      );
+      const { statDebuffs, magicDots } = findCleansableEffects(participant.activeEffects ?? []);
       if (statDebuffs.length === 0 && magicDots.length === 0) {
         continue;
       }

@@ -16,7 +16,7 @@ const logParamsSchema = z.object({
 const listLogsQuerySchema = z.object({
   ...paginationSchema,
   outcome: z.enum(['victory', 'defeat', 'fled']).optional(),
-  source: z.enum(['zone_combat', 'encounter_site', 'encounter_site_room', 'exploration_ambush', 'travel_ambush']).optional(),
+  source: z.enum(['zone_combat', 'encounter_site', 'encounter_site_room', 'dungeon_floor', 'exploration_ambush', 'travel_ambush']).optional(),
   zoneId: z.guid().optional(),
   mobTemplateId: z.guid().optional(),
   sort: z.enum(['recent', 'xp']).default('recent'),

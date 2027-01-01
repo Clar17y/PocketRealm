@@ -125,6 +125,11 @@ export function resolveParticipantActions(
   }
 }
 
+/** A rooted player defends, whatever they have chosen. */
+export function isRooted(participant: Pick<CombatParticipantInput, 'activeEffects'> | undefined): boolean {
+  return participant?.activeEffects?.some(e => e.stat === 'rooted' && e.roundsRemaining > 0) ?? false;
+}
+
 // ---------------------------------------------------------------------------
 // 2. Resolve supportive actions (heal_self / heal_ally)
 // ---------------------------------------------------------------------------

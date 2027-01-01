@@ -14,6 +14,7 @@ const SEEN_KEYS = [
   'howto_achievements',
   'howto_bestiary',
   'howto_casino',
+  'howto_dungeon',
   'howto_encounter_sites',
   'howto_equipment',
   'howto_guild',

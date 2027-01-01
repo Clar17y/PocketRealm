@@ -1,0 +1,61 @@
+/** A picture of its own for every combat move, chosen from those of items, resources and the menu. */
+export const MOVE_IMAGES: Record<string, string> = {
+  light_attack: 'items/item_copper_dagger',
+  normal_attack: 'items/item_iron_longsword',
+  heavy_attack: 'items/item_dark_iron_greatsword',
+  defend: 'items/item_ironbark_shield',
+  counter: 'items/item_wolfsbane_blade',
+  ward: 'items/item_spiritbound_aegis',
+
+  use_hp_potion: 'consumables/consumable_health_potion',
+  use_stamina_potion: 'consumables/consumable_stamina_potion',
+  use_mana_potion: 'consumables/consumable_mana_potion',
+  use_cleanse_potion: 'consumables/consumable_antivenom_potion',
+  use_resist_potion: 'consumables/consumable_resist_potion',
+  use_elixir_of_power: 'consumables/consumable_elixir_of_power',
+
+  power_strike: 'items/item_mithril_blade',
+  cleave: 'items/item_hydra_fang_sabre',
+  battle_cry: 'resources/resource_boar_tusk',
+  devastating_blow: 'items/item_boar_tusk_mace',
+  berserker_rage: 'items/item_dark_iron_gauntlets',
+  execute: 'items/item_bandit_lords_blade',
+  titans_wrath: 'items/item_death_knights_gauntlets',
+  rending_slash: 'items/item_crawler_fang_blade',
+  venomous_strike: 'resources/resource_ooze_residue',
+  flame_sword: 'resources/resource_heartwood_gem',
+  whirlwind: 'skills/skill_melee',
+
+  aimed_shot: 'items/item_oak_shortbow',
+  crippling_shot: 'items/item_bat_wing_crossbow',
+  eagle_eye: 'resources/resource_harpy_feather',
+  volley: 'skills/skill_ranged',
+  snipers_mark: 'resources/resource_cut_ruby',
+  piercing_shot: 'items/item_ancient_bow',
+  death_mark: 'resources/resource_bone_fragment',
+  barbed_arrow: 'items/item_harpy_talon_bow',
+  flame_arrow: 'items/item_maple_longbow',
+  shadow_arrow: 'items/item_bogwood_longbow',
+  scatter_shot: 'items/item_wraith_bow',
+
+  fire_bolt: 'items/item_elderwood_staff',
+  minor_heal: 'ui/ui_hp',
+  heal_ally: 'resources/resource_cut_heartwood',
+  regeneration: 'resources/resource_forest_sage',
+  frost_nova: 'items/item_crystal_staff',
+  enhanced_fortitude: 'items/item_iron_breastplate',
+  arcane_blast: 'resources/resource_crystal_shard',
+  meteor_strike: 'resources/resource_raw_amber',
+  earth_spikes: 'resources/resource_ancient_ore',
+  life_drain: 'resources/resource_rough_ruby',
+  curse: 'items/item_goblin_hex_staff',
+  enfeeble: 'items/item_coven_amulet',
+  blizzard: 'resources/resource_cut_starcrystal',
+  rally: 'items/item_goblin_kings_crown',
+
+  taunt: 'items/item_wolf_fang_necklace',
+  fortify: 'items/item_mithril_warplate',
+};
+
+/** Moves whose picture leaves most of its square empty. It is shown larger, so that all look about the same size. */
+export const SMALL_MOVE_IMAGES = new Set(['whirlwind', 'volley', 'minor_heal']);

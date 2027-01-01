@@ -56,9 +56,19 @@ function formatCombatSource(source: string | null | undefined): string {
   if (source === 'zone_combat') return 'Zone Combat';
   if (source === 'encounter_site') return 'Encounter Site';
   if (source === 'encounter_site_room') return 'Encounter Room';
+  if (source === 'dungeon_floor') return 'Dungeon Floor';
   if (source === 'exploration_ambush') return 'Ambush (Exploring)';
   if (source === 'travel_ambush') return 'Ambush (Travel)';
   return 'Combat';
+}
+
+/** Fights against several monsters at once. Their log is written in rounds. */
+function isRoomFight({ source }: CombatHistoryListItemResponse): boolean {
+  return source === 'encounter_site_room' || source === 'dungeon_floor';
+}
+
+function formatRoom({ source, siteRoom, siteTotalRooms }: CombatHistoryListItemResponse): string {
+  return source === 'dungeon_floor' ? `Floor ${siteRoom}` : `Room ${siteRoom}/${siteTotalRooms}`;
 }
 
 function fullTimestamp(iso: string): string {
@@ -281,13 +291,13 @@ export function CombatHistory() {
 
   const shareText = useMemo(() => {
     if (!selectedEntry || !selectedDetail) return '';
-    if (selectedEntry.source === 'encounter_site_room') {
+    if (isRoomFight(selectedEntry)) {
       return formatEncounterSiteShareText({
         outcome: formatOutcome(selectedEntry.outcome),
         siteName: selectedEntry.siteName,
-        zoneName: selectedEntry.zoneName,
-        room: selectedEntry.siteRoom,
-        totalRooms: selectedEntry.siteTotalRooms,
+        ...(selectedEntry.source === 'dungeon_floor'
+          ? { floor: selectedEntry.siteRoom }
+          : { zoneName: selectedEntry.zoneName, room: selectedEntry.siteRoom, totalRooms: selectedEntry.siteTotalRooms }),
         createdAt: fullTimestamp(selectedEntry.createdAt),
         rounds: selectedDetail.rounds ?? [],
         rewards: selectedDetail.rewards,
@@ -347,6 +357,7 @@ export function CombatHistory() {
           >
             <option value="all">Source: All</option>
             <option value="encounter_site_room">Encounter Room</option>
+            <option value="dungeon_floor">Dungeon Floor</option>
             <option value="exploration_ambush">Ambush (Exploring)</option>
             <option value="travel_ambush">Ambush (Travel)</option>
           </select>
@@ -408,7 +419,7 @@ export function CombatHistory() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm text-[var(--rpg-text-primary)] font-semibold truncate">
-                    {entry.source === 'encounter_site_room' ? (
+                    {isRoomFight(entry) ? (
                       <>
                         <span className="truncate">
                           <span className={outcomeColor(entry.outcome)}>{outcomeIcon(entry.outcome)}</span>
@@ -416,7 +427,7 @@ export function CombatHistory() {
                           {entry.siteName ?? 'Unknown Site'}
                         </span>
                         <span className="text-[8px] px-1.5 py-0.5 rounded bg-[var(--rpg-blue-light)]/10 text-[var(--rpg-blue-light)] font-pixel font-normal">
-                          Room {entry.siteRoom}/{entry.siteTotalRooms}
+                          {formatRoom(entry)}
                         </span>
                       </>
                     ) : (
@@ -459,7 +470,7 @@ export function CombatHistory() {
                     {formatOutcome(entry.outcome)}
                   </div>
                 </div>
-                {entry.source === 'encounter_site_room' ? (
+                {isRoomFight(entry) ? (
                   <div className="text-xs text-[var(--rpg-text-secondary)] mt-1">
                     {entry.mobFamilyName ?? 'Unknown'} | {entry.siteMode === 'auto' ? 'Auto' : 'Manual'} | {entry.zoneName ?? 'Unknown Zone'} | {relativeTime(entry.createdAt)}
                   </div>
@@ -490,15 +501,15 @@ export function CombatHistory() {
         <div className="bg-[var(--rpg-surface)] border border-[var(--rpg-border)] rounded-lg p-3 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-[var(--rpg-text-primary)] font-semibold font-almendra flex-wrap">
-              {selectedEntry.source !== 'encounter_site_room' && (selectedDetail?.mobName ?? selectedEntry.mobName) && (
+              {!isRoomFight(selectedEntry) && (selectedDetail?.mobName ?? selectedEntry.mobName) && (
                 <img
                   src={monsterImageSrc((selectedDetail?.mobName ?? selectedEntry.mobName)!)}
                   alt={selectedDetail?.mobDisplayName ?? selectedEntry.mobName ?? 'Mob'}
                   className="w-8 h-8 rounded object-cover shrink-0"
                 />
               )}
-              {selectedEntry.source === 'encounter_site_room'
-                ? `${selectedEntry.siteName ?? 'Encounter Site'} — Room ${selectedEntry.siteRoom}/${selectedEntry.siteTotalRooms}`
+              {isRoomFight(selectedEntry)
+                ? `${selectedEntry.siteName ?? 'Encounter Site'} — ${formatRoom(selectedEntry)}`
                 : (() => {
                     const { role, name } = splitEncounterMobDisplayName(
                       selectedDetail?.mobDisplayName ?? selectedEntry.mobDisplayName ?? selectedEntry.mobName ?? 'Combat',
@@ -541,7 +552,7 @@ export function CombatHistory() {
                 />
               )}
 
-              {selectedEntry.source === 'encounter_site_room' ? (
+              {isRoomFight(selectedEntry) ? (
                 <div className="max-h-96 overflow-y-auto space-y-3 border-t border-[var(--rpg-border)] pt-2">
                   {(selectedDetail.rounds ?? []).map((entry: Record<string, unknown>, i: number) => {
                     // Auto-resolve stores RoundSnapshot[] ({roundNumber, log, ...}),
@@ -559,6 +570,9 @@ export function CombatHistory() {
                   {selectedDetail.rewards?.xp > 0 && (
                     <div className="border-t border-[var(--rpg-border)] pt-2 text-xs text-[var(--rpg-text-primary)]">
                       +{selectedDetail.rewards.xp} XP
+                      {selectedDetail.rewards.loot?.map(({ itemTemplateId, itemName, quantity }) => (
+                        <div key={itemTemplateId}>{itemName ?? itemTemplateId} x{quantity}</div>
+                      ))}
                     </div>
                   )}
                   {!!selectedDetail.chestReward && (() => {

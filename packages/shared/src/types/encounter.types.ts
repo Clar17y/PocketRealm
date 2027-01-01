@@ -1,3 +1,6 @@
+import type { ExpeditionRoundLog } from './expedition.types';
+import type { BossActiveEffect } from './worldEvent.types';
+
 // ---------------------------------------------------------------------------
 // Encounter mob ID helpers
 // ---------------------------------------------------------------------------
@@ -66,4 +69,44 @@ export interface RoomCarryState {
   hp: number;
   stamina: number;
   mana: number;
+}
+
+// --- Fights in a room (API responses) ---
+
+/** A monster at the beginning of a fight */
+export interface EncounterMobSnapshot {
+  mobId: string;
+  slot: number;
+  name: string;
+  prefix: string | null;
+  role: EncounterMobRole;
+  hp: number;
+  maxHp: number;
+}
+
+export interface EncounterRoomMobState {
+  slot: number;
+  hp: number;
+  maxHp: number;
+  role?: EncounterMobRole;
+  alive: boolean;
+  activeEffects: BossActiveEffect[];
+}
+
+export interface EncounterPlayerState {
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  maxStamina: number;
+  mana: number;
+  maxMana: number;
+  activeEffects: BossActiveEffect[];
+}
+
+/** A round and how it left everybody */
+export interface EncounterRoundSnapshot {
+  roundNumber: number;
+  log: ExpeditionRoundLog;
+  mobStates: EncounterRoomMobState[];
+  playerState: EncounterPlayerState;
 }
