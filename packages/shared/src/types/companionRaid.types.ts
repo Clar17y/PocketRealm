@@ -62,9 +62,12 @@ export interface CompanionRaidOverview {
 }
 
 /** Where a raid stands. */
-export type CompanionRaidPosition = Pick<CompanionRaidData, 'attempt' | 'currentRoom' | 'roundNumber'>;
+export type CompanionRaidPosition = Pick<CompanionRaidData, 'id' | 'attempt' | 'currentRoom' | 'roundNumber'>;
 
-/** The position is the one that the player saw. Without it, a request that arrives twice would fight twice. */
+/**
+ * The position is the one that the player saw. Without it, a request that arrives twice would fight twice, and one from
+ * an old tab would fight in a raid that the player began elsewhere.
+ */
 export interface CompanionRaidOrders extends CompanionRaidPosition {
   mode: 'round' | 'room';
   /** Whom the whole party attacks. Without it, everybody goes for the enemy with the lowest HP. */

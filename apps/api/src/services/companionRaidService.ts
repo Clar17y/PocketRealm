@@ -345,9 +345,11 @@ export async function fightCompanionRaid(
   const { player, ...raidRow } = row;
   const raid = toRaid(raidRow);
   const { id, themeId, attempt, currentRoom, roundNumber } = raid;
-  if (attempt !== orders.attempt || currentRoom !== orders.currentRoom || roundNumber !== orders.roundNumber) {
-    throw hasMovedOn();
-  }
+  const isSeen = id === orders.id
+    && attempt === orders.attempt
+    && currentRoom === orders.currentRoom
+    && roundNumber === orders.roundNumber;
+  if (!isSeen) throw hasMovedOn();
 
   const standing = raid.party.filter((member) => !member.isKnockedOut);
   const numbers = await getGameNumbers();
@@ -435,7 +437,7 @@ export async function fightCompanionRaid(
     return deductConsumedPotions(playerId, fight.fighters.flatMap((fighter) => fighter.potionsConsumed), tx);
   });
 
-  await tryStep('kills', { playerId }, () => recordExpeditionKills(themeId, [playerId], raid.mobs, fight.mobs));
+  await tryStep('kills', { playerId }, () => recordExpeditionKills(themeId, [playerId], fight.mobsMet, fight.mobs));
 
   return { raid: toRaidData(next), outcome, tokensAwarded, stateUpdates: await getPotionUpdates(playerId, usedPotions) };
 }
@@ -457,10 +459,10 @@ async function getPotionUpdates(
 // Abandon
 // ---------------------------------------------------------------------------
 
-export async function abandonCompanionRaid(playerId: string): Promise<void> {
+export async function abandonCompanionRaid(playerId: string, id: string): Promise<void> {
   const { count } = await prisma.companionRaid.updateMany({
-    where: { playerId, status: 'in_progress' },
+    where: { id, playerId, status: 'in_progress' },
     data: { status: 'failed', completedAt: new Date(), roundLogs: [] },
   });
-  if (count === 0) throw notInRaid();
+  if (count === 0) throw hasMovedOn();
 }

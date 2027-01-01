@@ -30,6 +30,8 @@ interface RaidFighterAfter extends RaidParticipant {
 interface RaidFightResult {
   /** Only those that still stand. */
   mobs: ExpeditionMobState[];
+  /** All that stood at the beginning or were summoned on the way, each as it was then. */
+  mobsMet: ExpeditionMobState[];
   fighters: RaidFighterAfter[];
   threatTable: RaidThreatEntry[];
   roundNumber: number;
@@ -49,6 +51,7 @@ export function fightRaidRounds(fight: RaidFight, maxRounds: number): RaidFightR
   const roundLogs: ExpeditionRoundLog[] = [];
   const lastRound = fight.roundNumber + maxRounds;
   let mobs = room.mobs.filter((mob) => mob.hp > 0);
+  const mobsMet = [...mobs];
   let { threatTable, roundNumber } = fight;
 
   while (roundNumber < lastRound && mobs.length > 0) {
@@ -85,12 +88,13 @@ export function fightRaidRounds(fight: RaidFight, maxRounds: number): RaidFightR
     }
 
     mobs = result.mobsAfter.filter((mob) => mob.hp > 0);
+    mobsMet.push(...mobs.filter(({ id }) => mobsMet.every((met) => met.id !== id)));
     threatTable = result.threatTableAfter;
     roundLogs.push({ ...result.roundLog, roomIndex: room.roomIndex });
     if (result.roomCleared || result.allPlayersDead) break;
   }
 
-  return { mobs, fighters, threatTable, roundNumber, roundLogs };
+  return { mobs, mobsMet, fighters, threatTable, roundNumber, roundLogs };
 }
 
 /** The rooms after a fight in one of them. Mobs that are gone stay in it with 0 hp, and summoned ones join it. */

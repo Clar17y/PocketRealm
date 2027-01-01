@@ -31,6 +31,9 @@ export async function fightCompanionRaid(orders: CompanionRaidOrders) {
   });
 }
 
-export async function abandonCompanionRaid() {
-  return fetchApi<{ success: boolean }>('/api/v1/raids/abandon', { method: 'POST' });
+export async function abandonCompanionRaid(id: string) {
+  return fetchApi<{ success: boolean }>('/api/v1/raids/abandon', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  });
 }

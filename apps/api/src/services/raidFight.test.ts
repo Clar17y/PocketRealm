@@ -62,6 +62,15 @@ describe('fightRaidRounds', () => {
     expect(result.roundLogs).toEqual([1, 2, 3].map((round) => ({ round, roomIndex: 3 })));
   });
 
+  it('names everybody the party met, also who was summoned and fell on the way', () => {
+    playRound((round) => [[mob('b', 90), mob('summoned')], [mob('b', 60), mob('summoned', 20)], [mob('b', 30)]][round - 1]);
+
+    const result = fight([member('p1')], 3, { mobs: [mob('a'), mob('b'), mob('fallen', 0)] });
+
+    expect(result.mobs).toEqual([mob('b', 30)]);
+    expect(result.mobsMet).toEqual([mob('a'), mob('b'), mob('summoned')]);
+  });
+
   it('goes on after the last round of the room and stops when no more are allowed', () => {
     playRound(() => [mob('a')]);
 

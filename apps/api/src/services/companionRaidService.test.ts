@@ -69,8 +69,9 @@ const raidRow = (rest = {}) => ({
 
 /** What the round loop returns. Every fighter has the same HP afterwards. */
 function endFight({ hp = 80, mobs = [mob('mob-0-0', 50)], rounds = 1 } = {}) {
-  vi.mocked(fightRaidRounds).mockImplementation(({ participants, threatTable, roundNumber }) => ({
+  vi.mocked(fightRaidRounds).mockImplementation(({ room, participants, threatTable, roundNumber }) => ({
     mobs: mobs as never,
+    mobsMet: [...room.mobs, mob('summoned') as never],
     fighters: participants.map((p) => ({
       ...p, hp, stamina: 40.8, mana: 11.9, damageDealt: 25, healingDone: 5, templateRound: 5, activeEffects: [], potionsConsumed: [],
     })),
@@ -84,8 +85,8 @@ const savedRaid = () => mockPrisma.companionRaid.updateMany.mock.lastCall![0].da
 
 /** Gives an order to the raid as it stands. */
 async function fight(orders: Partial<CompanionRaidOrders> = {}) {
-  const { attempt, currentRoom, roundNumber } = (await mockPrisma.companionRaid.findFirst()) ?? raidRow();
-  return fightCompanionRaid('p1', { mode: 'round', attempt, currentRoom, roundNumber, ...orders });
+  const { id, attempt, currentRoom, roundNumber } = (await mockPrisma.companionRaid.findFirst()) ?? raidRow();
+  return fightCompanionRaid('p1', { mode: 'round', id, attempt, currentRoom, roundNumber, ...orders });
 }
 
 describe('companionRaidService', () => {
@@ -208,7 +209,7 @@ describe('companionRaidService', () => {
         ...member('torvin'), currentHp: 80, currentStamina: 40, currentMana: 11, maxHp: 300, maxStamina: 160, maxMana: 50,
         totalDamage: 125, totalHealing: 5, roomDamage: 55, roomHealing: 5, threatValue: 37.5, tauntRoundsRemaining: 0, templateRound: 5,
       });
-      expect(recordExpeditionKills).toHaveBeenCalledWith('wolf_pack', ['p1'], [mob('mob-0-0')], [mob('mob-0-0', 50)]);
+      expect(recordExpeditionKills).toHaveBeenCalledWith('wolf_pack', ['p1'], [mob('mob-0-0'), mob('summoned')], [mob('mob-0-0', 50)]);
     });
 
     it('gives the orders to everybody who stands, and the companions their numbers and actions', async () => {
@@ -305,7 +306,7 @@ describe('companionRaidService', () => {
       expect(recordExpeditionKills).not.toHaveBeenCalled();
     });
 
-    it.each([{ attempt: 2 }, { currentRoom: 1 }, { roundNumber: 1 }])('refuses an order that was given elsewhere: %o', async (seen) => {
+    it.each([{ id: 'raid-0' }, { attempt: 2 }, { currentRoom: 1 }, { roundNumber: 1 }])('refuses an order that was given elsewhere: %o', async (seen) => {
       await expect(fight(seen)).rejects.toMatchObject({ statusCode: 409, code: 'CONCURRENT_MODIFICATION' });
       expect(fightRaidRounds).not.toHaveBeenCalled();
     });
@@ -318,19 +319,19 @@ describe('companionRaidService', () => {
   });
 
   describe('abandonCompanionRaid', () => {
-    it('ends the raid', async () => {
-      await abandonCompanionRaid('p1');
+    it('ends the raid that the player names', async () => {
+      await abandonCompanionRaid('p1', 'raid-1');
 
       expect(mockPrisma.companionRaid.updateMany).toHaveBeenCalledWith({
-        where: { playerId: 'p1', status: 'in_progress' },
+        where: { id: 'raid-1', playerId: 'p1', status: 'in_progress' },
         data: { status: 'failed', completedAt: NOW, roundLogs: [] },
       });
     });
 
-    it('needs a raid', async () => {
+    it('refuses a raid that is over', async () => {
       mockPrisma.companionRaid.updateMany.mockResolvedValue({ count: 0 });
 
-      await expect(abandonCompanionRaid('p1')).rejects.toMatchObject({ statusCode: 404, code: 'NOT_IN_RAID' });
+      await expect(abandonCompanionRaid('p1', 'raid-0')).rejects.toMatchObject({ statusCode: 409, code: 'CONCURRENT_MODIFICATION' });
     });
   });
 });

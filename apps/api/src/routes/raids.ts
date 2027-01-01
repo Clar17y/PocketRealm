@@ -36,6 +36,7 @@ raidsRouter.post('/', requireActiveSeason, asyncHandler(async (req, res) => {
 // POST /fight
 const fightSchema = z.object({
   mode: z.enum(['round', 'room']),
+  id: z.string(),
   attempt: z.number().int(),
   currentRoom: z.number().int(),
   roundNumber: z.number().int(),
@@ -48,7 +49,9 @@ raidsRouter.post('/fight', requireActiveSeason, asyncHandler(async (req, res) =>
 }));
 
 // POST /abandon
+const abandonSchema = z.object({ id: z.string() });
+
 raidsRouter.post('/abandon', requireActiveSeason, asyncHandler(async (req, res) => {
-  await abandonCompanionRaid(req.player!.playerId);
+  await abandonCompanionRaid(req.player!.playerId, abandonSchema.parse(req.body).id);
   res.json({ success: true });
 }));

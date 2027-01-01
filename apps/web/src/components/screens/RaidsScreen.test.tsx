@@ -147,13 +147,13 @@ describe('RaidsScreen', () => {
     click('Fight one round');
     await screen.findByText('Round 4');
     expect(api.fightCompanionRaid).toHaveBeenLastCalledWith({
-      attempt: 1, currentRoom: 0, roundNumber: 3, mode: 'round', targetMobId: 'mob-0-0', healTargetId: 'torvin',
+      id: 'raid-1', attempt: 1, currentRoom: 0, roundNumber: 3, mode: 'round', targetMobId: 'mob-0-0', healTargetId: 'torvin',
     });
 
     // The wolf is gone, so nobody can attack it any more.
     click('Fight the room');
     expect(api.fightCompanionRaid).toHaveBeenLastCalledWith({
-      attempt: 1, currentRoom: 0, roundNumber: 4, mode: 'room', healTargetId: 'torvin',
+      id: 'raid-1', attempt: 1, currentRoom: 0, roundNumber: 4, mode: 'room', healTargetId: 'torvin',
     });
   });
 
@@ -210,6 +210,6 @@ describe('RaidsScreen', () => {
     click('Abandon');
 
     expect(await screen.findByRole('region', { name: 'Companions' })).toBeTruthy();
-    expect(api.abandonCompanionRaid).toHaveBeenCalledOnce();
+    expect(api.abandonCompanionRaid).toHaveBeenCalledExactlyOnceWith('raid-1');
   });
 });

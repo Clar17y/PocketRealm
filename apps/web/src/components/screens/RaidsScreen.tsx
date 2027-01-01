@@ -88,15 +88,18 @@ export function RaidsScreen({
 
   const handleFight = (orders: RaidOrders) => {
     if (!raid) return;
-    const { attempt, currentRoom, roundNumber } = raid;
-    act(() => fightCompanionRaid({ attempt, currentRoom, roundNumber, ...orders }), (data) => {
+    const { id, attempt, currentRoom, roundNumber } = raid;
+    act(() => fightCompanionRaid({ id, attempt, currentRoom, roundNumber, ...orders }), (data) => {
       setRaid(data.raid);
       setReport(data);
       onStateUpdates(data.stateUpdates);
     });
   };
 
-  const handleAbandon = () => act(abandonCompanionRaid, () => void loadRaids());
+  const handleAbandon = () => {
+    if (!raid) return;
+    act(() => abandonCompanionRaid(raid.id), () => void loadRaids());
+  };
 
   if (isMissing) {
     return (

@@ -69,7 +69,9 @@ describe('raid routes', () => {
   });
 
   it('passes the orders on', async () => {
-    const orders = { mode: 'round', attempt: 1, currentRoom: 0, roundNumber: 3, targetMobId: 'mob-0-1', healTargetId: 'torvin' };
+    const orders = {
+      mode: 'round', id: 'raid-1', attempt: 1, currentRoom: 0, roundNumber: 3, targetMobId: 'mob-0-1', healTargetId: 'torvin',
+    };
     vi.mocked(fightCompanionRaid).mockResolvedValue({ outcome: 'undecided' } as never);
 
     expect(await call('post', '/fight', orders)).toMatchObject({ status: 200, body: { outcome: 'undecided' } });
@@ -77,16 +79,20 @@ describe('raid routes', () => {
   });
 
   it.each([
-    ['an unknown way to fight', { mode: 'raid', attempt: 1, currentRoom: 0, roundNumber: 0 }],
-    ['an order for no round', { mode: 'round' }],
+    ['an unknown way to fight', { mode: 'raid', id: 'raid-1', attempt: 1, currentRoom: 0, roundNumber: 0 }],
+    ['an order for no round', { mode: 'round', id: 'raid-1' }],
+    ['an order for no raid', { mode: 'round', attempt: 1, currentRoom: 0, roundNumber: 0 }],
   ])('refuses %s', async (_name, body) => {
     expect((await call('post', '/fight', body)).error).toMatchObject({ name: 'ZodError' });
     expect(fightCompanionRaid).not.toHaveBeenCalled();
   });
 
-  it('gives a raid up', async () => {
-    expect(await call('post', '/abandon')).toMatchObject({ status: 200, body: { success: true } });
-    expect(abandonCompanionRaid).toHaveBeenCalledWith('p1');
+  it('gives up the raid that the player names', async () => {
+    expect(await call('post', '/abandon', { id: 'raid-1' })).toMatchObject({ status: 200, body: { success: true } });
+    expect(abandonCompanionRaid).toHaveBeenCalledWith('p1', 'raid-1');
+
+    expect((await call('post', '/abandon')).error).toMatchObject({ name: 'ZodError' });
+    expect(abandonCompanionRaid).toHaveBeenCalledOnce();
   });
 
   it('changes nothing for a player whose season has ended', () => {

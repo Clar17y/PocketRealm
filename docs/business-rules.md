@@ -377,7 +377,7 @@ The tier 1 themes of the guild expeditions, for one player with hired companions
 - Everybody starts at full HP, stamina and mana, whatever the player has outside. The raid keeps its own values, so it doesn't change the player's HP, stamina or mana outside either
 
 ### Fight
-- One round (`mode: round`) or the rest of the room (`mode: room`). Every request names the attempt, room and round that the player saw. If the raid stands elsewhere, the answer is 409 `CONCURRENT_MODIFICATION`
+- One round (`mode: round`) or the rest of the room (`mode: room`). Every request names the raid, attempt, room and round that the player saw, and abandoning names the raid. If the player is elsewhere by now, the answer is 409 `CONCURRENT_MODIFICATION`
 - The orders of a request count for the whole party and for this request only: one enemy to attack (otherwise the one with the lowest HP), one member to heal (otherwise the one with the lowest HP)
 - The player fights with the stats, gear, template and potions of the moment of each request, and the companions with their current rows. There is no equipment lock
 - The player can be knocked out while the companions go on
@@ -387,7 +387,7 @@ The tier 1 themes of the guild expeditions, for one player with hired companions
 - Cleared: tokens as in a guild expedition, `AUTO_RESOLVE_TOKEN_BONUS_PERCENT` more if the room was fought in one request from its first round. The party rests at once (20% HP, 30% stamina, 30% mana) and the fallen get up
 - Lost: the same room begins again, with everybody at full strength. The third loss (`MAX_ATTEMPTS`) ends the raid as `failed`. Tokens of cleared rooms stay
 - Last room cleared: completion bonus as in a guild expedition, status `completed`
-- Kills count for the raid bestiary. No guild XP, no loot
+- Kills count for the raid bestiary, those of summoned mobs too. No guild XP, no loot
 
 ### Cooldown
 - Per theme: once a room is cleared, the same raid opens again 7 days after its start. A raid without a cleared room closes nothing
