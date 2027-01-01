@@ -32,8 +32,8 @@ import {
   clearManualCombatSession,
   isManualCombatSessionPersistenceError,
   isSiteUnavailable,
-  parseEncounterMobSlot,
 } from '../../services/encounterSiteCombatService';
+import type { SiteFightEnd } from '../../services/encounterSiteFight';
 import { buildStateUpdates, mergeLootIntoStateUpdates } from '../../services/stateUpdateHelpers.js';
 import { requireActiveSeason } from '../../middleware/seasonGuard';
 
@@ -42,11 +42,12 @@ const abandonSchema = z.object({
 });
 
 const roundSchema = z.object({
-  action: z.enum(['template']).optional(),
+  // Older websites ask for the move of the template by this name instead of leaving it out
+  action: z.string().min(1).max(64).transform((action) => action === 'template' ? undefined : action).optional(),
   targetMobSlot: z.number().int().optional(),
 });
 
-async function mapChestRewardDTO(completionRewards: Awaited<ReturnType<typeof autoResolveEncounterRoom>>['completionRewards']) {
+async function mapChestRewardDTO(completionRewards: SiteFightEnd['completionRewards']) {
   if (!completionRewards) return undefined;
 
   // Look up item template names for the loot
@@ -69,6 +70,40 @@ async function mapChestRewardDTO(completionRewards: Awaited<ReturnType<typeof au
     recipe: completionRewards.recipeUnlocked
       ? { recipeId: completionRewards.recipeUnlocked.recipeId, name: completionRewards.recipeUnlocked.recipeName }
       : null,
+  };
+}
+
+/** What the end of a fight has changed for the player */
+async function toFightEndDTO(
+  playerId: string,
+  {
+    completionRewards, pendingLootSessionId, xpGrants, questProgress, durabilityDamagedItemIds, fleeResult, respawnedTo,
+  }: Omit<SiteFightEnd, 'outcome'>,
+) {
+  const stateUpdates = await buildStateUpdates(playerId, ['hp', 'resources', 'buffs', 'skills', 'characterProgression']);
+  stateUpdates.activeEncounterSiteId = null;
+
+  // Merge chest reward + durability-damaged items into stateUpdates so frontend stays in sync
+  const newItemIds = completionRewards?.newItemIds ?? [];
+  const updatedItemIds = [...(completionRewards?.updatedItemIds ?? []), ...durabilityDamagedItemIds];
+  if (newItemIds.length > 0 || updatedItemIds.length > 0) {
+    await mergeLootIntoStateUpdates(playerId, newItemIds, updatedItemIds, stateUpdates);
+  }
+
+  // On defeat the player is respawned to a town — sync the zone in the UI
+  if (respawnedTo) {
+    const player = await prisma.player.findUnique({ where: { id: playerId }, select: { currentZoneId: true } });
+    if (player?.currentZoneId) stateUpdates.currentZoneId = player.currentZoneId;
+  }
+
+  return {
+    chestReward: await mapChestRewardDTO(completionRewards),
+    ...(pendingLootSessionId ? { pendingLootSessionId } : {}),
+    ...(xpGrants.length ? { skillXpGrants: xpGrants.map(serializeXpGrant) } : {}),
+    ...(questProgress.length ? { questProgress } : {}),
+    fleeResult,
+    respawnedTo,
+    stateUpdates,
   };
 }
 
@@ -379,36 +414,8 @@ export function registerSiteRoutes(router: Router): void {
       await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: siteId } });
 
       try {
-        const result = await autoResolveEncounterRoom(playerId, siteId, username);
-        const stateUpdates = await buildStateUpdates(playerId, ['hp', 'resources', 'buffs', 'skills', 'characterProgression']);
-        stateUpdates.activeEncounterSiteId = null;
-
-        // Merge chest reward + durability-damaged items into stateUpdates so frontend stays in sync
-        const rewardNewIds = result.completionRewards?.newItemIds ?? [];
-        const rewardUpdatedIds = [...(result.completionRewards?.updatedItemIds ?? []), ...result.durabilityDamagedItemIds];
-        if (rewardNewIds.length > 0 || rewardUpdatedIds.length > 0) {
-          await mergeLootIntoStateUpdates(playerId, rewardNewIds, rewardUpdatedIds, stateUpdates);
-        }
-
-        // On defeat the player is respawned to a town — sync the zone in the UI
-        if (result.respawnedTo) {
-          const player = await prisma.player.findUnique({ where: { id: playerId }, select: { currentZoneId: true } });
-          if (player?.currentZoneId) stateUpdates.currentZoneId = player.currentZoneId;
-        }
-
-        res.json({
-          outcome: result.outcome,
-          rounds: result.rounds,
-          telegraphs: result.telegraphs,
-          initialMobs: result.initialMobs,
-          chestReward: await mapChestRewardDTO(result.completionRewards),
-          ...(result.pendingLootSessionId ? { pendingLootSessionId: result.pendingLootSessionId } : {}),
-          ...(result.xpGrants.length ? { skillXpGrants: result.xpGrants.map(serializeXpGrant) } : {}),
-          ...(result.questProgress.length ? { questProgress: result.questProgress } : {}),
-          fleeResult: result.fleeResult,
-          respawnedTo: result.respawnedTo,
-          stateUpdates,
-        });
+        const { outcome, rounds, telegraphs, initialMobs, byHand, ...end } = await autoResolveEncounterRoom(playerId, siteId, username);
+        res.json({ outcome, rounds, telegraphs, initialMobs, byHand, ...await toFightEndDTO(playerId, end) });
       } finally {
         // Clear lockout when combat resolves (or throws)
         await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } });
@@ -439,39 +446,23 @@ export function registerSiteRoutes(router: Router): void {
         throw err;
       }
 
-      // Site was auto-cleared (all remaining rooms decayed) — clear lockout and return
-      if (result.siteAutoCleared) {
-        await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } });
-        const stateUpdates: Record<string, unknown> = { activeEncounterSiteId: null };
-        if (result.completionRewards) {
-          await mergeLootIntoStateUpdates(playerId, result.completionRewards.newItemIds, result.completionRewards.updatedItemIds, stateUpdates);
-        }
-        res.json({
-          siteAutoCleared: true,
-          chestReward: await mapChestRewardDTO(result.completionRewards ?? null),
-          ...(result.pendingLootSessionId ? { pendingLootSessionId: result.pendingLootSessionId } : {}),
-          stateUpdates,
-        });
+      if ('view' in result) {
+        res.json(result.view);
         return;
       }
 
-      // Transform to frontend DTO
+      // Site was auto-cleared (all remaining rooms decayed) — clear lockout and return
+      const { completionRewards, pendingLootSessionId } = result.end;
+      await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } });
+      const stateUpdates: Record<string, unknown> = { activeEncounterSiteId: null };
+      if (completionRewards) {
+        await mergeLootIntoStateUpdates(playerId, completionRewards.newItemIds, completionRewards.updatedItemIds, stateUpdates);
+      }
       res.json({
-        currentRoom: result.currentRoom,
-        totalRooms: result.totalRooms,
-        mobs: result.mobs,
-        playerState: {
-          hp: result.playerHp,
-          maxHp: result.playerMaxHp,
-          stamina: result.playerStamina,
-          maxStamina: result.playerMaxStamina,
-          mana: result.playerMana,
-          maxMana: result.playerMaxMana,
-          activeEffects: [],
-        },
-        roundNumber: result.roundNumber,
-        roundLogs: result.roundLogs,
-        telegraphs: result.telegraphs,
+        siteAutoCleared: true,
+        chestReward: await mapChestRewardDTO(completionRewards),
+        ...(pendingLootSessionId ? { pendingLootSessionId } : {}),
+        stateUpdates,
       });
   }));
 
@@ -495,68 +486,29 @@ export function registerSiteRoutes(router: Router): void {
         throw err;
       }
 
-      const combatEnded = result.outcome !== 'ongoing';
-
-      // Clear lockout when combat ends
-      if (combatEnded) {
+      const { round, initialMobs, byHand, next, end } = result;
+      const siteCleared = end?.outcome === 'site_cleared';
+      const roomCleared = siteCleared || end?.outcome === 'cleared';
+      if (end) {
+        // Clear lockout when combat ends
         await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } });
       }
 
-      // Transform mobs to mobStates with slot info
-      const mobStates = result.mobs.map(m => ({
-        slot: parseEncounterMobSlot(m.mobId) ?? 0,
-        hp: m.hpRemaining,
-        maxHp: m.maxHp,
-        role: m.role,
-        alive: m.alive,
-        activeEffects: m.activeEffects ?? [],
-      }));
-
-      // Include stateUpdates when combat ends so global HP/resource bars refresh
-      const stateUpdates = combatEnded
-        ? await buildStateUpdates(playerId, ['hp', 'resources', 'buffs', 'skills', 'characterProgression'])
-        : undefined;
-      if (stateUpdates) stateUpdates.activeEncounterSiteId = null;
-
-      // Merge chest reward + durability-damaged items into stateUpdates so frontend stays in sync
-      if (stateUpdates) {
-        const rewardNewIds = result.completionRewards?.newItemIds ?? [];
-        const rewardUpdatedIds = [...(result.completionRewards?.updatedItemIds ?? []), ...result.durabilityDamagedItemIds];
-        if (rewardNewIds.length > 0 || rewardUpdatedIds.length > 0) {
-          await mergeLootIntoStateUpdates(playerId, rewardNewIds, rewardUpdatedIds, stateUpdates);
-        }
-      }
-
-      // On defeat the player is respawned to a town — sync the zone in the UI
-      if (stateUpdates && result.respawnedTo) {
-        const player = await prisma.player.findUnique({ where: { id: playerId }, select: { currentZoneId: true } });
-        if (player?.currentZoneId) stateUpdates.currentZoneId = player.currentZoneId;
-      }
-
       res.json({
-        roundNumber: result.roundNumber,
-        roundLog: result.roundLog,
-        mobStates,
-        playerState: {
-          hp: result.playerHpAfter,
-          maxHp: result.playerMaxHp,
-          stamina: result.playerStaminaAfter,
-          maxStamina: result.playerMaxStamina,
-          mana: result.playerManaAfter,
-          maxMana: result.playerMaxMana,
-          activeEffects: [],
-        },
-        outcome: result.outcome === 'site_cleared' ? 'cleared' : result.outcome,
-        defeated: result.outcome === 'defeated',
-        roomCleared: result.outcome === 'cleared' || result.outcome === 'site_cleared',
-        siteCleared: result.siteCleared,
-        chestReward: await mapChestRewardDTO(result.completionRewards),
-        ...(result.pendingLootSessionId ? { pendingLootSessionId: result.pendingLootSessionId } : {}),
-        ...(combatEnded && result.xpGrants?.length ? { skillXpGrants: result.xpGrants.map(serializeXpGrant) } : {}),
-        ...(combatEnded && result.questProgress?.length ? { questProgress: result.questProgress } : {}),
-        fleeResult: result.fleeResult,
-        respawnedTo: result.respawnedTo,
-        ...(stateUpdates ? { stateUpdates } : {}),
+        roundNumber: round.roundNumber,
+        roundLog: round.log,
+        // Those that are still standing
+        mobStates: round.mobStates.filter(({ alive }) => alive).map((mob) => ({
+          ...mob,
+          role: initialMobs.find(({ slot }) => slot === mob.slot)?.role,
+        })),
+        playerState: round.playerState,
+        outcome: roomCleared ? 'cleared' : end?.outcome ?? 'ongoing',
+        defeated: end?.outcome === 'defeated',
+        roomCleared,
+        siteCleared,
+        byHand,
+        ...(end ? await toFightEndDTO(playerId, end) : { ...next, fleeResult: null, respawnedTo: null }),
       });
   }));
 }

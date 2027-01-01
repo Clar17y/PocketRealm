@@ -56,7 +56,10 @@ GET    /exploration/estimate
 ```
 GET    /combat/sites
 POST   /combat/sites/abandon
-POST   /combat/sites/:id/strategy
+POST   /combat/sites/:id/abandon
+POST   /combat/sites/:id/start-room
+POST   /combat/sites/:id/round
+POST   /combat/sites/:id/auto-resolve
 POST   /combat/start
 GET    /combat/logs
 GET    /combat/logs/:id

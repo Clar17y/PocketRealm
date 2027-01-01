@@ -1,26 +1,16 @@
 import { Prisma, prisma } from '@pocketrealm/database';
 import type {
   DungeonBonusId,
-  DungeonFightView,
   DungeonFloorView,
   DungeonRunState,
   DungeonRunView,
-  EncounterMobSnapshot,
-  EncounterRoundSnapshot,
-  MobTelegraphEntry,
   RaidParticipant,
 } from '@pocketrealm/shared';
-import {
-  getDungeonMaxHp,
-  getNextTemplateAction,
-  isDungeonBonusId,
-  type DungeonMaximums,
-} from '@pocketrealm/game-engine';
+import { getDungeonMaxHp, isDungeonBonusId, type DungeonMaximums } from '@pocketrealm/game-engine';
 import { AppError } from '../../middleware/errorHandler';
 import { lockPlayers } from '../../utils/rowLocks';
 import { fetchFreshTemplateData } from '../combatOrchestrationService';
-import type { AttackSkill } from '../combatStatsService';
-import { toInitialMobSnapshot, type EncounterFight } from '../encounterSiteCombatCore';
+import { toInitialMobSnapshot, viewNextRound, type RoomFight } from '../encounterSiteCombatCore';
 import { getGameNumbers } from '../gameNumbersService';
 import { getHpState } from '../hpService';
 import { buildPotionPool } from '../potionService';
@@ -38,17 +28,9 @@ const FIGHT_FORM = 'typescript';
 type Moves = Pick<RaidParticipant, 'template' | 'actionDefinitions' | 'availablePotions'>;
 
 /** A fight by hand between two rounds */
-export interface DungeonFight extends EncounterFight {
+export interface DungeonFight extends RoomFight {
   mobFamilyName: string;
-  initialMobs: EncounterMobSnapshot[];
-  /** Attacks announced for the first round */
-  telegraphs: MobTelegraphEntry[];
-  rounds: EncounterRoundSnapshot[];
-  byHand: boolean;
-  attackSkill: AttackSkill;
-  guildXpBoost: number;
   xpReward: number;
-  turnCost: number;
   /** The player's own, without the bonuses of the dungeon */
   maximums: DungeonMaximums;
 }
@@ -176,17 +158,9 @@ export async function viewDungeonRun(run: DungeonRun): Promise<DungeonRunView> {
     fight: fight && {
       telegraphs: fight.telegraphs,
       rounds: fight.rounds,
-      byHand: fight.byHand,
-      nextAction: getNextTemplateAction(fight.participant, fight.mobs, fight.round + 1),
-      potions: countPotions(fight.participant),
+      ...viewNextRound(fight),
     },
   };
-}
-
-function countPotions({ availablePotions }: RaidParticipant): DungeonFightView['potions'] {
-  const counts: DungeonFightView['potions'] = {};
-  for (const { potionType } of availablePotions) counts[potionType] = (counts[potionType] ?? 0) + 1;
-  return counts;
 }
 
 async function viewFloor({ week, level }: DungeonRun, floor: number): Promise<DungeonFloorView> {

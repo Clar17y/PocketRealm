@@ -1,11 +1,10 @@
 import type { DungeonBonusId } from '../constants/gameConstants';
-import type { CombatPotion } from './combat.types';
-import type { NextTemplateAction } from './combatAction.types';
 import type {
   EncounterMobRole,
   EncounterMobSnapshot,
   EncounterPlayerState,
   EncounterRoundSnapshot,
+  NextRoundView,
 } from './encounter.types';
 import type { MobTelegraphEntry } from './expedition.types';
 
@@ -74,15 +73,10 @@ export interface DungeonFloorView {
 }
 
 /** A fight by hand, as far as it has got */
-export interface DungeonFightView {
+export interface DungeonFightView extends NextRoundView {
   /** Attacks announced for the first round. Later ones are in the log of the round before. Not every server sends them yet. */
   telegraphs?: MobTelegraphEntry[];
   rounds: EncounterRoundSnapshot[];
-  /** The player has picked a move or a target, so the floor pays like a room fought by hand. */
-  byHand: boolean;
-  nextAction: NextTemplateAction;
-  /** Those in the player's backpack, by kind. Kinds that they have none of are missing. */
-  potions: Partial<Record<CombatPotion['potionType'], number>>;
 }
 
 export interface DungeonRunView {

@@ -65,7 +65,7 @@ The attack is always physical, also if the monster's damage is magic. Only its s
   3. less the player's defence or magic defence with the active effects of that moment, at least 1.
   Dodging, critical hits, Defend and effects that only some moves ask for (Marked for Death, Nature's Curse) don't count.
 - In a raid an attack on one player has `expectedDamage` only for the player with the monsters' attention. The round log of a raid
-  leaves it out, because everybody reads the same log. Templates use it all the same.
+  with several players leaves it out, because everybody reads the same log. Templates use it all the same.
 
 ## Staggered
 
