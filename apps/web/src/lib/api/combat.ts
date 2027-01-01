@@ -1,4 +1,4 @@
-import type { QuestProgressUpdate, StateUpdates, BossActiveEffect, ExpeditionRoundLog, EncounterMobRole } from '@pocketrealm/shared';
+import type { QuestProgressUpdate, StateUpdates, BossActiveEffect, ExpeditionRoundLog, EncounterMobRole, RoadSceneData } from '@pocketrealm/shared';
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
 import type { CombatAction } from '@pocketrealm/shared';
 
@@ -85,6 +85,7 @@ export async function travelToZone(zoneId: string) {
     newDiscoveries: Array<{ id: string; name: string }>;
     tax: TaxInfo | null;
     pendingLootSessionId?: string;
+    roadScene?: RoadSceneData;
     stateUpdates?: StateUpdates;
   }>('/api/v1/zones/travel', {
     method: 'POST',
@@ -165,6 +166,7 @@ export async function startExploration(
     pendingLootSessionIds?: string[];
     tax: TaxInfo | null;
     questProgress?: QuestProgressUpdate[];
+    roadScene?: RoadSceneData;
     stateUpdates?: StateUpdates;
   }>('/api/v1/exploration/start', {
     method: 'POST',

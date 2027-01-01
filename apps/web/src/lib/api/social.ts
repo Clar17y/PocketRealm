@@ -220,6 +220,8 @@ export interface WorldEventResponse {
   startedAt: string;
   expiresAt: string | null;
   status: WorldEventStatus;
+  /** Only the player who sees it has this event. It comes from a road scene. */
+  personal?: true;
 }
 
 export async function getActiveEvents() {

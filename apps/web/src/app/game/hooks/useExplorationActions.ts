@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { trackEvent } from '@/lib/analytics';
 import { startExploration } from '@/lib/api';
-import type { StateUpdates, QuestProgressUpdate } from '@pocketrealm/shared';
+import type { StateUpdates, QuestProgressUpdate, RoadSceneData } from '@pocketrealm/shared';
 import { TUTORIAL_STEP_EXPLORE } from '@/lib/tutorial';
 import { nowStamp } from './useActivityLog';
 import { mapPlaybackEventsToLogs } from '../gameControllerHelpers';
@@ -20,6 +20,7 @@ interface ExplorationPlaybackData {
   playerMaxHp: number;
   pendingLootSessionIds?: string[];
   stateUpdates?: StateUpdates;
+  roadScene?: RoadSceneData;
 }
 
 interface UseExplorationActionsParams {
@@ -41,6 +42,7 @@ interface UseExplorationActionsParams {
   updateQuestProgress: (updates?: QuestProgressUpdate[]) => void;
   reloadZones: (options?: { expectedActiveZoneId?: string | null }) => Promise<void>;
   refreshCraftingRecipes: () => Promise<void>;
+  meetRoadScene: (scene?: RoadSceneData) => void;
 }
 
 export function useExplorationActions({
@@ -62,6 +64,7 @@ export function useExplorationActions({
   updateQuestProgress,
   reloadZones,
   refreshCraftingRecipes,
+  meetRoadScene,
 }: UseExplorationActionsParams) {
   const [explorationPlaybackData, setExplorationPlaybackData] = useState<ExplorationPlaybackData | null>(null);
 
@@ -97,6 +100,7 @@ export function useExplorationActions({
   const finalizeExplorationPlayback = async () => {
     const pendingIds = explorationPlaybackData?.pendingLootSessionIds;
     const savedStateUpdates = explorationPlaybackData?.stateUpdates;
+    const roadScene = explorationPlaybackData?.roadScene;
     const expectedActiveZoneId = currentZone?.id ?? null;
 
     if (explorationPlaybackData) {
@@ -120,6 +124,7 @@ export function useExplorationActions({
       pendingLootQueueRef.current = pendingIds.slice(1);
       await activatePendingLoot(pendingIds[0]);
     }
+    meetRoadScene(roadScene);
   };
 
   const handleStartExploration = async (
@@ -168,6 +173,7 @@ export function useExplorationActions({
         playerMaxHp: maxHpBefore,
         pendingLootSessionIds: data.pendingLootSessionIds,
         stateUpdates: data.stateUpdates,
+        roadScene: data.roadScene,
       });
       setPlaybackActive(true);
 

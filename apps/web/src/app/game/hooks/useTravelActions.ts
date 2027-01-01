@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { travelToZone, claimLoot } from '@/lib/api';
-import type { StateUpdates } from '@pocketrealm/shared';
+import type { RoadSceneData, StateUpdates } from '@pocketrealm/shared';
 import { TUTORIAL_STEP_TRAVEL } from '@/lib/tutorial';
 import { nowStamp } from './useActivityLog';
 import { mapPlaybackEventsToLogs } from '../gameControllerHelpers';
@@ -53,6 +53,7 @@ interface UseTravelActionsParams {
     itemName?: string; newDurability?: number; maxDurability?: number;
     isBroken?: boolean; crossedWarningThreshold?: boolean;
   }>) => void;
+  meetRoadScene: (scene: RoadSceneData | null) => void;
 }
 
 export function useTravelActions({
@@ -76,13 +77,20 @@ export function useTravelActions({
   pendingLootQueueRef,
   activateNextQueuedLoot,
   logDurabilityWarnings,
+  meetRoadScene,
 }: UseTravelActionsParams) {
   const [travelPlaybackData, setTravelPlaybackData] = useState<TravelPlaybackState | null>(null);
   const [confirmAbandonLoot, setConfirmAbandonLoot] = useState<{ travelZoneId: string } | null>(null);
   const travelRouteRef = useRef<TravelRouteState | null>(null);
   const arrivedInTownRef = useRef(false);
+  const metRoadSceneRef = useRef<RoadSceneData | null>(null);
   const pendingLootSessionRef = useRef(pendingLootSession);
   pendingLootSessionRef.current = pendingLootSession;
+
+  const showMetRoadScene = () => {
+    meetRoadScene(metRoadSceneRef.current);
+    metRoadSceneRef.current = null;
+  };
 
   const completeQueuedTravelRoute = async () => {
     travelRouteRef.current = null;
@@ -97,6 +105,7 @@ export function useTravelActions({
     if (!pendingLootSessionRef.current && pendingLootQueueRef.current.length > 0) {
       await activateNextQueuedLoot();
     }
+    showMetRoadScene();
   };
 
   const executeNextTravelHop = async () => {
@@ -121,11 +130,14 @@ export function useTravelActions({
       if (pendingLootQueueRef.current.length > 0) {
         await activateNextQueuedLoot();
       }
+      showMetRoadScene();
       return;
     }
 
     setTurns(data.turns.currentTurns);
     route.remainingZoneIds.shift();
+    // On a route with several stops it waits for the end of the last one.
+    metRoadSceneRef.current = data.roadScene ?? metRoadSceneRef.current;
 
     const arrivedInTown = data.zone.zoneType === 'town';
     if (arrivedInTown) arrivedInTownRef.current = true;
