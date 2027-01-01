@@ -148,6 +148,16 @@ describe('resolveRaidRound', () => {
       expect(result.mobsAfter).toHaveLength(1);
       expect(result.mobsAfter[0]?.role).toBe('mini_boss');
     });
+
+    it('logs the name of an action that only a later participant has unlocked', () => {
+      const { normal_attack, fire_bolt } = BASE_ACTION_DEFINITIONS;
+      const p1 = makeParticipant({ playerId: 'p1', actionDefinitions: { normal_attack } });
+      const p2 = makeParticipant({ playerId: 'p2', actionDefinitions: { fire_bolt }, template: [{ actionId: 'fire_bolt', sortOrder: 0 }] });
+
+      const result = resolveRaidRound(makeInput({ participants: [p1, p2] }), alwaysHitRng);
+
+      expect(result.roundLog.phases.playerAttacks).toMatchObject([{ actionLabel: 'Normal Attack' }, { actionLabel: 'Fire Bolt' }]);
+    });
   });
 
   describe('auto-target lowest HP mob', () => {

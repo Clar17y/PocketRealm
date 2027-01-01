@@ -1,13 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mockPrisma } from '../__test__/setup';
-import { getExpeditionBestiary } from './expeditionBestiaryService';
 
-/** Kills as they are saved: for each template, and a season can have one of its own for the same mob. */
-function mockKills(...kills: Array<{ templateId: string; name: string; killCount: number }>) {
-  mockPrisma.playerExpeditionBestiary.findMany.mockResolvedValue(kills.map(({ templateId, killCount }) => (
-    { playerId: 'player1', mobTemplateId: templateId, theme: 'spider_nest', killCount, firstEncounteredAt: new Date() }
+vi.mock('./staticDataCacheService', () => ({ getCachedExpeditionMobTemplates: vi.fn() }));
+
+import { getExpeditionBestiary } from './expeditionBestiaryService';
+import { getCachedExpeditionMobTemplates } from './staticDataCacheService';
+
+type MobTemplateRow = Awaited<ReturnType<typeof getCachedExpeditionMobTemplates>>[number];
+
+const numbers = { magicDefence: 3, evasion: 4, damageMin: 5, damageMax: 6, damageType: 'physical' };
+
+/** The permanent realm and one season have templates of their own for the same mob. */
+const templates = [
+  { ...numbers, id: 'spider', seasonId: null, name: 'Cavern Spider', hp: 501, accuracy: 51, defence: 52 },
+  { ...numbers, id: 'spider-season-1', seasonId: 'season-1', name: 'Cavern Spider', hp: 601, accuracy: 61, defence: 62 },
+  { ...numbers, id: 'webweaver', seasonId: null, name: 'Webweaver', hp: 701, accuracy: 71, defence: 72 },
+] as MobTemplateRow[];
+
+function mockKills(kills: Record<string, number>, seasonId: string | null = null) {
+  mockPrisma.player.findUnique.mockResolvedValue({ seasonId });
+  mockPrisma.playerExpeditionBestiary.findMany.mockResolvedValue(Object.entries(kills).map(([mobTemplateId, killCount]) => (
+    { playerId: 'player1', mobTemplateId, theme: 'spider_nest', killCount, firstEncounteredAt: new Date() }
   )));
-  mockPrisma.mobTemplate.findMany.mockResolvedValue(kills.map(({ templateId, name }) => ({ id: templateId, name })));
 }
 
 async function getCavernSpider() {
@@ -19,11 +33,12 @@ async function getCavernSpider() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getCachedExpeditionMobTemplates).mockResolvedValue(templates);
 });
 
 describe('getExpeditionBestiary', () => {
   it('returns all themes with attempted=false when player has no kills', async () => {
-    mockKills();
+    mockKills({});
 
     const result = await getExpeditionBestiary('player1');
 
@@ -38,7 +53,7 @@ describe('getExpeditionBestiary', () => {
   });
 
   it('marks theme as attempted when player has kills in it', async () => {
-    mockKills({ templateId: 'template-1', name: 'Cavern Spider', killCount: 2 });
+    mockKills({ spider: 2 });
 
     const result = await getExpeditionBestiary('player1');
 
@@ -46,31 +61,28 @@ describe('getExpeditionBestiary', () => {
   });
 
   it('adds up the kills of a mob in all seasons', async () => {
-    mockKills(
-      { templateId: 'template-1', name: 'Cavern Spider', killCount: 2 },
-      { templateId: 'template-of-the-season', name: 'Cavern Spider', killCount: 1 },
-      { templateId: 'template-2', name: 'Webweaver', killCount: 7 },
-    );
+    mockKills({ spider: 2, 'spider-season-1': 1, webweaver: 7 });
 
     const mob = await getCavernSpider();
 
     expect(mob.killCount).toBe(3);
-    expect(mockPrisma.mobTemplate.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: { in: ['template-1', 'template-of-the-season', 'template-2'] } },
-    }));
   });
 
-  it('reveals stats at 3+ kills', async () => {
-    mockKills({ templateId: 'template-1', name: 'Cavern Spider', killCount: 3 });
+  it.each([
+    [null, { hp: 501, attack: 51, defence: 52 }],
+    ['season-1', { hp: 601, attack: 61, defence: 62 }],
+    ['season-2', { hp: 501, attack: 51, defence: 52 }],
+  ])('reveals at 3+ kills the stats that the mob has in season %s', async (seasonId, stats) => {
+    mockKills({ spider: 3 }, seasonId);
 
     const mob = await getCavernSpider();
 
-    expect(mob.stats!.hp).toBeGreaterThan(0);
+    expect(mob.stats).toEqual(stats);
     expect(mob.rotation).toBeNull();
   });
 
   it('reveals rotation at 5+ kills', async () => {
-    mockKills({ templateId: 'template-1', name: 'Cavern Spider', killCount: 5 });
+    mockKills({ spider: 5 });
 
     const mob = await getCavernSpider();
 
