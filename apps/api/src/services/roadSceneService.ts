@@ -15,6 +15,7 @@ import { pickWeighted } from '../utils/pickWeighted';
 import { roadSceneSchema, type StoredRoadScene } from '../utils/roadSceneSchema';
 import { assertCanAct, trackAchievements } from '../utils/routeHelpers';
 import { routeJson, type AuthenticatedRouteServiceRequest, type RouteServiceResponse } from '../utils/routeServiceResponse';
+import { lockPlayers } from '../utils/rowLocks';
 import { getPlayerProgressionState } from './attributesService';
 import { grantCacheLootTx } from './cacheLootService';
 import { getSkillLevel } from './combatStatsService';
@@ -154,7 +155,7 @@ async function choose(playerId: string, sceneKey: string, optionKey: string): Pr
   const newHp = Math.round(Math.max(1, Math.min(hpState.maxHp, hpState.currentHp + (outcome.health ?? 0) * hpState.maxHp)));
 
   const { paid, won, cache, effect } = await prisma.$transaction(async (tx) => {
-    const paid = await spendWithTaxTx(tx, playerId, option.cost?.turns ?? 0);
+    await lockPlayers(tx, playerId);
     const now = new Date();
     const chosen = await tx.playerRoadScene.updateMany({
       where: { playerId, sceneKey, choice: null },
@@ -172,6 +173,7 @@ async function choose(playerId: string, sceneKey: string, optionKey: string): Pr
     });
     if (changed.count === 0) throw new AppError(400, 'Not enough gold', 'INSUFFICIENT_GOLD');
 
+    const paid = await spendWithTaxTx(tx, playerId, option.cost?.turns ?? 0);
     const won = outcome.turns ? await refundPlayerTurnsTx(tx, playerId, outcome.turns) : null;
     const cache = cacheFamily && await grantCacheLootTx(tx, {
       playerId,
