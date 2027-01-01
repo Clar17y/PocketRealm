@@ -441,6 +441,39 @@ const eliteDrainingStrike: ActionDefinition = {
   lifeLeechPercent: 25,
 };
 
+const { lightDamage, spikeDamage } = ENCOUNTER_SITE_ROLE_CONSTANTS.ROLE_ACTION_MULTIPLIERS.trash;
+
+const trashAttack: ActionDefinition = {
+  ...bossPhysicalAttack,
+  id: 'trash_attack',
+  description: 'A light attack.',
+  damageMultiplier: lightDamage,
+};
+
+const trashMagicAttack: ActionDefinition = {
+  ...bossMagicAttack,
+  id: 'trash_magic_attack',
+  description: 'A light magical attack.',
+  damageMultiplier: lightDamage,
+};
+
+const trashHeavyBlow: ActionDefinition = {
+  ...bossPhysicalAttack,
+  id: 'trash_heavy_blow',
+  name: 'Heavy Blow',
+  description: 'A strong blow. Counter it.',
+  actionType: 'heavy_attack',
+  damageMultiplier: spikeDamage,
+};
+
+const trashMagicBurst: ActionDefinition = {
+  ...bossMagicAttack,
+  id: 'trash_magic_burst',
+  name: 'Magic Burst',
+  description: 'A strong burst of magic. Ward it off.',
+  damageMultiplier: spikeDamage,
+};
+
 const miniBossWeaken: ActionDefinition = {
   ...bossWeaken,
   id: 'mini_boss_weaken',
@@ -733,6 +766,10 @@ export const BOSS_ACTION_DEFINITIONS: Record<string, ActionDefinition> = {
   boss_root: bossRoot,
   boss_fear_howl: bossFearHowl,
   boss_frenzy: bossFrenzy,
+  trash_attack: trashAttack,
+  trash_magic_attack: trashMagicAttack,
+  trash_heavy_blow: trashHeavyBlow,
+  trash_magic_burst: trashMagicBurst,
   elite_venom_strike: eliteVenomStrike,
   elite_maul: eliteMaul,
   elite_backstab: eliteBackstab,

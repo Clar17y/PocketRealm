@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KNOWN_EFFECTS } from './combatEffectNames';
+import { formatCombatEffectDescription, KNOWN_EFFECTS } from './combatEffectNames';
 
 function descriptionFor(effectName: string): string {
   const effect = KNOWN_EFFECTS.find((entry) => entry.name === effectName);
@@ -17,6 +17,10 @@ describe('combat effect display names', () => {
     expect(descriptionFor('Burn')).toBe('Magic DoT: 5 damage + 15% of hit damage per round for 3 rounds');
     expect(descriptionFor('Death Mark')).toBe('Defence -40 and Magic DoT: 5 damage per round for 4 rounds');
     expect(descriptionFor('Pinned')).toBe('Forced to defend for 1 round');
+  });
+
+  it('says what a staggered monster loses', () => {
+    expect(formatCombatEffectDescription({ stat: 'staggered', modifier: 0, roundsRemaining: 1 })).toBe('Loses its next move');
   });
 
   it('keeps boss-only effects readable in template selectors', () => {

@@ -399,6 +399,7 @@ export function registerSiteRoutes(router: Router): void {
         res.json({
           outcome: result.outcome,
           rounds: result.rounds,
+          telegraphs: result.telegraphs,
           initialMobs: result.initialMobs,
           chestReward: await mapChestRewardDTO(result.completionRewards),
           ...(result.pendingLootSessionId ? { pendingLootSessionId: result.pendingLootSessionId } : {}),
@@ -470,6 +471,7 @@ export function registerSiteRoutes(router: Router): void {
         },
         roundNumber: result.roundNumber,
         roundLogs: result.roundLogs,
+        telegraphs: result.telegraphs,
       });
   }));
 

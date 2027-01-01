@@ -125,13 +125,24 @@ export type ConditionType =
   | 'any_debuff'
   | 'any_magic_dot';
 
+/** A reaction can ask about the enemies, too. */
+export type ReactionConditionType =
+  | ConditionType
+  | 'physical_announced'
+  | 'magic_announced'
+  | 'enemies_at_least'
+  | 'target_hp_below';
+
 export type ConditionResourceType = 'hp' | 'stamina' | 'mana';
 
-export interface SlotCondition {
-  type: ConditionType;
+export interface SlotCondition<Type extends ReactionConditionType = ConditionType> {
+  type: Type;
   /** Required for resource_below/resource_above */
   resource?: ConditionResourceType;
-  /** 0-100, required for resource_below/resource_above */
+  /**
+   * 0-100, required for resource_below/resource_above and for the questions about the enemies: the damage that they have
+   * announced in percent of the own maximum HP, their number, the HP of the target in percent
+   */
   threshold?: number;
   /** Required for buff/debuff conditions */
   effectName?: string;
@@ -139,15 +150,22 @@ export interface SlotCondition {
 
 // --- Combat Template ---
 
+/** Whom an attack on one enemy hits: the one with the least HP, the one that hits hardest, or one that has announced an attack. */
+export type Aim = 'weakest' | 'strongest' | 'announcing';
+
 export interface CombatTemplateSlotData {
   id: string;
   sortOrder: number;
   /** Default/else action */
   actionId: string;
   /** Optional if/then condition */
-  condition?: SlotCondition;
+  condition?: SlotCondition<ReactionConditionType>;
   /** Action when condition is true */
   thenActionId?: string;
+  /** Without it the weakest */
+  aim?: Aim;
+  /** Checked before the steps in every round. If its condition holds, its action replaces that of the step. */
+  isReaction?: boolean;
 }
 
 export interface CombatTemplateData {
@@ -156,6 +174,8 @@ export interface CombatTemplateData {
   name: string;
   isActive: boolean;
   slots: CombatTemplateSlotData[];
+  /** Missing in the answers of servers that don't know reactions and aims yet */
+  reactions?: CombatTemplateSlotData[];
   createdAt: string;
   updatedAt: string;
 }

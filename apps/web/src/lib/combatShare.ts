@@ -4,6 +4,8 @@ export interface ShareCombatLogEntry {
   round: number;
   actor: 'combatantA' | 'combatantB';
   actorName?: string;
+  action?: string;
+  actionName?: string;
   roll?: number;
   damage?: number;
   evaded?: boolean;
@@ -90,6 +92,10 @@ export function formatCombatShareText(input: CombatShareInput): string {
 
   for (const entry of log) {
     const actor = entry.actor === 'combatantA' ? (entry.actorName ?? 'You') : (entry.actorName ?? 'Mob');
+    if (entry.action === 'announce') {
+      lines.push(`R${entry.round} ${actor} prepares ${entry.actionName}`);
+      continue;
+    }
     const dmg = entry.damage !== undefined ? ` ${entry.damage} dmg` : '';
     const isExplicitMiss = (
       entry.hitChance !== undefined &&
@@ -243,6 +249,7 @@ export function formatEncounterSiteShareText(input: EncounterSiteShareInput): st
     }
 
     for (const mobAction of log.phases.mobActions) {
+      if (mobAction.targets.length === 0) lines.push(`R${log.round} ${mobAction.mobName}: ${mobAction.actionLabel}`);
       for (const target of mobAction.targets) {
         const outcome = target.blocked
           ? 'BLOCKED'

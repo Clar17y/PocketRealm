@@ -108,12 +108,34 @@ export default function MobRolesPage() {
 
       <h2>Combat Rotations</h2>
       <p>
-        In encounter sites, promoted mobs do not just have bigger numbers — they
-        fight differently. Encounter-site Elites and Mini-Bosses run a
-        family-themed rotation (spider, wolf, bandit, treant, spirit, undead, or
-        caster) with a setup move, a damage spike, and, for Mini-Bosses, a
-        telegraphed finisher. Their special and spike actions are amplified
-        relative to a normal mob:
+        Every mob repeats a short rotation and announces its strong attacks a
+        round in advance, which gives you a window to block, heal, or burst it
+        down before the hit lands. See{' '}
+        <a href="/wiki/combat/defensive-mechanics">Defensive Mechanics</a> for
+        your answers. Each mob starts at a random point of its rotation, so you
+        can&apos;t count out when the strong attack comes.
+      </p>
+      <ul>
+        <li>
+          <strong>Normal</strong>: two light attacks ({mult(ACTIONS.trash.lightDamage)}{' '}
+          damage), then a strong one ({mult(ACTIONS.trash.spikeDamage)}). Together
+          they do as much damage as three ordinary attacks.
+        </li>
+        <li>
+          <strong>Elite</strong>: a setup move and a damage spike, with an
+          ordinary attack after each of them. It announces the spike.
+        </li>
+        <li>
+          <strong>Mini-Boss</strong>: an ordinary attack, a special attack, a setup
+          move, another ordinary attack and a finisher, which is its damage spike.
+          It announces the special attack and the finisher, and it never opens a
+          fight with the finisher.
+        </li>
+      </ul>
+      <p>
+        In encounter sites, the rotation of Elites and Mini-Bosses follows the
+        theme of their family (spider, wolf, bandit, treant, spirit, undead, or
+        caster), and their special and spike actions are amplified:
       </p>
       <table className="wiki-table">
         <thead>
@@ -130,11 +152,10 @@ export default function MobRolesPage() {
         </tbody>
       </table>
       <p>
-        A Mini-Boss telegraphs its finisher a round in advance, giving you a
-        window to defend, heal, or burst it down before the hit lands.
-        Exploration and travel Elites use the same base combat pattern as their
-        underlying mob, with only the role stat, XP, durability, and display
-        changes applied.
+        Exploration and travel Elites fight like the normal version of their mob,
+        with only the role stat, XP, durability, and display changes applied.
+        There, a mob that knows spells casts them in fixed rounds of its rotation,
+        and a damage spell takes the place of the strong attack.
       </p>
 
       <h2>Rewards &amp; Costs</h2>

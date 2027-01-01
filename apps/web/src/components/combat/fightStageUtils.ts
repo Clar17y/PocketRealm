@@ -1,4 +1,4 @@
-import type { ExpeditionRoundLog } from '@pocketrealm/shared';
+import type { ExpeditionRoundLog, MobTelegraphEntry } from '@pocketrealm/shared';
 import type { LastCombatLogEntry } from '@/app/game/gameController.types';
 
 export const STAGE_HERO = 'hero';
@@ -29,6 +29,9 @@ export interface StageBeat {
   isHeroGuarding: boolean;
   pops: StagePop[];
 }
+
+/** An attack that a monster has announced and not made yet. */
+export type StageWarning = Pick<MobTelegraphEntry, 'actionLabel' | 'damageType' | 'expectedDamage'>;
 
 const RESOURCE_SUFFIX = { hp: '', stamina: ' STA', mana: ' MP' } as const;
 
@@ -84,8 +87,18 @@ export function beatOfLogEntry(log: readonly LastCombatLogEntry[], index: number
     });
   }
   if (entry.wasExhausted) beat.pops.push(notePop(actor, 'Exhausted'));
+  if (entry.forcedActionReason === 'staggered') beat.pops.push(notePop(actor, 'Staggered'));
 
   return beat;
+}
+
+/** What the opponent of a single fight has announced, until its own move in the same round. */
+export function warningAt(log: readonly LastCombatLogEntry[], index: number): StageWarning | undefined {
+  const round = log.slice(0, index + 1).filter((entry) => entry.round === log[index].round);
+  const announced = round.findIndex(({ action }) => action === 'announce');
+  if (announced < 0 || round.slice(announced + 1).some(({ actor }) => actor === 'combatantB')) return undefined;
+  const { actionName = 'Strong attack', announcement } = round[announced];
+  return { actionLabel: actionName, ...announcement };
 }
 
 /** One round in a room: first the player's move, then the answers of all monsters. */

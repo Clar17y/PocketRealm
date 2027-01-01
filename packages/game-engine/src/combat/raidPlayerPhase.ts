@@ -5,12 +5,14 @@ import type {
   RaidThreatEntry,
   ExpeditionMobState,
   HealingEntry,
+  MobTelegraphEntry,
   PlayerAttackEntry,
   CombatantStats,
 } from '@pocketrealm/shared';
 import { mobDisplayName } from '@pocketrealm/shared';
 import type { CombatParticipantState } from './combatHelpers';
 import { getEffectiveStatValue } from './combatHelpers';
+import { pickTarget } from './enemyView';
 import { addDamageThreat } from './threatSystem';
 import {
   resolveHitCheck,
@@ -92,6 +94,8 @@ export interface OffensiveAttackContext {
   combatMode: CombatMode;
   roll: RaidRoundRng;
   mobState: RaidMobState[];
+  /** What the monsters have announced for this round */
+  announcements: MobTelegraphEntry[];
   playerActionDefs: Record<string, ActionDefinition>;
   getUsername: (id: string) => string;
   splashCascade?: boolean;
@@ -100,7 +104,6 @@ export interface OffensiveAttackContext {
 /**
  * Resolve a player's offensive attack against mobs. Handles target selection,
  * hit resolution, damage, debuff/DoT application, and log generation.
- * Used by both Step 4 (primary offensive) and Step 5c (potion fallback).
  */
 export function resolvePlayerOffensive(
   p: RaidParticipant,
@@ -114,15 +117,9 @@ export function resolvePlayerOffensive(
   if (aliveMobs.length === 0) return entries;
 
   const isAoe = AOE_ACTION_IDS.has(s.actionId);
-  let targets: typeof aliveMobs;
-  if (isAoe) {
-    targets = aliveMobs;
-  } else if (p.targetMobId) {
-    const preferred = aliveMobs.find(m => m.id === p.targetMobId);
-    targets = [preferred ?? aliveMobs.reduce((lowest, m) => m.hp < lowest.hp ? m : lowest)];
-  } else {
-    targets = [aliveMobs.reduce((lowest, m) => m.hp < lowest.hp ? m : lowest)];
-  }
+  const targets = isAoe
+    ? aliveMobs
+    : [pickTarget({ enemies: aliveMobs, announcements: ctx.announcements, targetId: p.targetMobId }, s.aim)!];
 
   s.targetMobId = isAoe ? null : targets[0].id;
 

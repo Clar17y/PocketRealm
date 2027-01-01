@@ -1,6 +1,7 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import type {
   ActionDefinition,
+  Aim,
   CombatTemplateSlotData,
   ActiveEffect,
   CombatActor,
@@ -8,6 +9,8 @@ import type {
 } from '@pocketrealm/shared';
 import { COMBAT_ACTION_CONSTANTS } from '@pocketrealm/shared';
 import { evaluateCondition } from './conditionEvaluator';
+import type { EnemyView } from './enemyView';
+import type { ForcedActionReason } from './templateCombatTypes';
 
 // --- Result Types ---
 
@@ -17,9 +20,15 @@ export interface ResolvedAction {
   intendedActionId?: string;
   intendedAction?: ActionDefinition;
   exhaustedReason?: ExhaustedActionReason;
-  forcedActionReason?: 'pinned';
-  /** The other branch's action (else when condition matched, then when it didn't) */
+  forcedActionReason?: ForcedActionReason;
+  /** Whom the action hits, if it is an attack on one enemy */
+  aim?: Aim;
+  /**
+   * What to do if the action turns out to be impossible, such as a potion when there is none left: the other branch of
+   * the step (else when condition matched, then when it didn't), or what the template does without the reaction
+   */
   alternateAction?: ActionDefinition;
+  alternateAim?: Aim;
 }
 
 export interface RoundInteraction {
@@ -36,6 +45,15 @@ export interface RoundInteraction {
 // --- Helpers ---
 
 export const DEFEND_FALLBACK: ActionDefinition = BASE_ACTION_DEFINITIONS['defend'];
+
+const LOST_MOVE: ActionDefinition = {
+  id: 'staggered',
+  name: 'Staggered',
+  description: 'Loses this move.',
+  actionType: 'defend',
+  category: 'defensive',
+  cost: { stamina: 0, mana: 0 },
+};
 
 function canAfford(
   action: ActionDefinition,
@@ -66,24 +84,27 @@ function getExhaustedReason(
   return 'invalid_action';
 }
 
-function isPinned(activeEffects: ActiveEffect[], actorKey: CombatActor): boolean {
-  return activeEffects.some(
+/** Why a fighter can't choose its move this round, if that is so. */
+export function getForcedActionReason(activeEffects: ActiveEffect[], actorKey: CombatActor): ForcedActionReason | undefined {
+  const hasEffect = (reason: ForcedActionReason) => activeEffects.some(
     (effect) => effect.target === actorKey
-      && effect.stat === 'pinned'
+      && effect.stat === reason
       && effect.remainingRounds > 0,
   );
+  if (hasEffect('staggered')) return 'staggered';
+  return hasEffect('pinned') ? 'pinned' : undefined;
 }
 
 // --- Public API ---
 
 /**
- * Pick the action for a given round from the template slots, evaluating
- * conditions and checking resource costs. Falls back to Defend
- * (wasExhausted = true) when the combatant cannot afford the chosen
- * action or the action ID is unrecognised.
+ * Pick the action for a given round from the template: the first reaction
+ * that applies and is affordable, or else the step of this round. A step
+ * falls back to Defend (wasExhausted = true) when the combatant cannot
+ * afford its action or the action ID is unrecognised.
  */
 export function resolveAction(
-  slots: CombatTemplateSlotData[],
+  slots: readonly Omit<CombatTemplateSlotData, 'id'>[],
   roundNumber: number,
   currentHp: number,
   maxHp: number,
@@ -94,24 +115,27 @@ export function resolveAction(
   activeEffects: ActiveEffect[],
   actorKey: CombatActor,
   actionDefinitions: Record<string, ActionDefinition> = BASE_ACTION_DEFINITIONS,
+  view?: EnemyView,
 ): ResolvedAction {
-  const index = (roundNumber - 1) % slots.length;
-  const slot = slots[index];
-
-  const conditionMet = evaluateCondition(
-    slot.condition, currentHp, maxHp, currentStamina, maxStamina, currentMana, maxMana, activeEffects, actorKey,
+  const isConditionMet = ({ condition, aim }: Omit<CombatTemplateSlotData, 'id'>) => evaluateCondition(
+    condition, currentHp, maxHp, currentStamina, maxStamina, currentMana, maxMana, activeEffects, actorKey, view, aim,
   );
+
+  const steps = slots.filter(({ isReaction }) => !isReaction);
+  const slot = steps[(roundNumber - 1) % steps.length];
+  const conditionMet = isConditionMet(slot);
 
   const actionId = conditionMet && slot.thenActionId ? slot.thenActionId : slot.actionId;
   const definition = actionDefinitions[actionId];
 
-  if (isPinned(activeEffects, actorKey)) {
+  const forcedActionReason = getForcedActionReason(activeEffects, actorKey);
+  if (forcedActionReason) {
     return {
-      action: DEFEND_FALLBACK,
+      action: forcedActionReason === 'pinned' ? DEFEND_FALLBACK : LOST_MOVE,
       wasExhausted: false,
       intendedActionId: actionId,
       intendedAction: definition,
-      forcedActionReason: 'pinned',
+      forcedActionReason,
     };
   }
 
@@ -122,23 +146,42 @@ export function resolveAction(
   const altDef = altId ? actionDefinitions[altId] : undefined;
   const alternateAction = altDef && canAfford(altDef, currentStamina, currentMana) ? altDef : undefined;
 
-  if (!definition || !canAfford(definition, currentStamina, currentMana)) {
-    return {
+  const step: ResolvedAction = !definition || !canAfford(definition, currentStamina, currentMana)
+    ? {
       action: DEFEND_FALLBACK,
       wasExhausted: true,
       intendedActionId: actionId,
       intendedAction: definition,
       exhaustedReason: getExhaustedReason(definition, currentStamina, currentMana),
+    }
+    : {
+      action: definition,
+      wasExhausted: false,
+      intendedActionId: actionId,
+      intendedAction: definition,
+      aim: slot.aim,
+      alternateAction,
+      alternateAim: slot.aim,
     };
-  }
 
-  return {
-    action: definition,
-    wasExhausted: false,
-    intendedActionId: actionId,
-    intendedAction: definition,
-    alternateAction,
-  };
+  // From the last reaction to the first, so that each of them knows what happens without it
+  return slots.filter(({ isReaction }) => isReaction).reduceRight((otherwise, reaction) => {
+    const action = actionDefinitions[reaction.actionId];
+    if (!action || !canAfford(action, currentStamina, currentMana) || !isConditionMet(reaction)) return otherwise;
+    // If there is no potion to drink, another one is no way out
+    const wayOut = otherwise.action.potionType
+      ? { action: otherwise.alternateAction, aim: otherwise.alternateAim }
+      : otherwise;
+    return {
+      action,
+      wasExhausted: false,
+      intendedActionId: reaction.actionId,
+      intendedAction: action,
+      aim: reaction.aim,
+      alternateAction: wayOut.action,
+      alternateAim: wayOut.aim,
+    };
+  }, step);
 }
 
 /**

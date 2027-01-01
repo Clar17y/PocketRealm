@@ -47,40 +47,61 @@ export function applyEncounterRoleModifiers<TMob extends EncounterRoleTemplate>(
   };
 }
 
+/** The moves that a monster repeats. It announces its strong attacks one round ahead. */
 export function resolveEncounterRoleActionTemplate(input: {
   role: EncounterMobRole;
   damageType: DamageType;
   familyName: string | null;
   mobName: string;
 }): BossTemplateAction[] {
-  const basicAttack = input.damageType === 'magic' ? 'boss_magic_attack' : 'boss_physical_attack';
-  const basicAction: BossTemplateAction = { actionId: basicAttack, targetMode: 'single_target' };
-  const theme = inferFamilyTheme(input.familyName, input.mobName, input.damageType);
+  const isMagic = input.damageType === 'magic';
 
   if (input.role === 'trash') {
-    return [basicAction];
+    const lightAction = singleTargetAction(isMagic ? 'trash_magic_attack' : 'trash_attack');
+    return [
+      lightAction,
+      lightAction,
+      announced(singleTargetAction(isMagic ? 'trash_magic_burst' : 'trash_heavy_blow')),
+    ];
   }
+
+  const basicAction = singleTargetAction(isMagic ? 'boss_magic_attack' : 'boss_physical_attack');
+  const theme = inferFamilyTheme(input.familyName, input.mobName, input.damageType);
 
   if (input.role === 'elite') {
     return [
       resolveSetupAction(theme, input.damageType),
       basicAction,
-      resolveEliteSpike(theme, input.damageType),
+      announced(resolveEliteSpike(theme, input.damageType)),
       basicAction,
     ];
   }
 
-  const finisher: BossTemplateAction = input.damageType === 'magic'
-    ? { actionId: 'mini_boss_arcane_spike', targetMode: 'single_target', isTelegraphed: true, label: 'ARCANE SPIKE' }
-    : { actionId: 'mini_boss_execution_strike', targetMode: 'single_target', isTelegraphed: true, label: 'EXECUTION STRIKE' };
+  const finisher: BossTemplateAction = isMagic
+    ? { ...singleTargetAction('mini_boss_arcane_spike'), label: 'ARCANE SPIKE' }
+    : { ...singleTargetAction('mini_boss_execution_strike'), label: 'EXECUTION STRIKE' };
 
   return [
     basicAction,
-    resolveMiniBossSpecial(theme, input.damageType),
+    announced(resolveMiniBossSpecial(theme, input.damageType)),
     resolveMiniBossSetupAction(theme, input.damageType),
     basicAction,
-    finisher,
+    announced(finisher),
   ];
+}
+
+/**
+ * Lets a monster start anywhere in its moves, so that nobody can count out when its strong attack comes. Only the
+ * finisher of a mini-boss, its last move, never opens a fight.
+ */
+export function startAtRandomMove(
+  actions: readonly BossTemplateAction[],
+  role: EncounterMobRole,
+  random: () => number = Math.random,
+): BossTemplateAction[] {
+  const starts = role === 'mini_boss' ? actions.length - 1 : actions.length;
+  const start = Math.floor(random() * starts);
+  return [...actions.slice(start), ...actions.slice(0, start)];
 }
 
 function scale(value: number, multiplier: number, minimum: number): number {
@@ -104,6 +125,10 @@ function inferFamilyTheme(
 
 function singleTargetAction(actionId: string): BossTemplateAction {
   return { actionId, targetMode: 'single_target' };
+}
+
+function announced(action: BossTemplateAction): BossTemplateAction {
+  return { ...action, isTelegraphed: true };
 }
 
 function resolveSetupAction(theme: FamilyTheme, damageType: DamageType): BossTemplateAction {

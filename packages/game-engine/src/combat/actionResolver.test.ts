@@ -1,6 +1,6 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { describe, expect, it } from 'vitest';
-import type { ActionDefinition, CombatTemplateSlotData } from '@pocketrealm/shared';
+import type { ActionDefinition, ActiveEffect, Aim, CombatTemplateSlotData } from '@pocketrealm/shared';
 import { COMBAT_ACTION_CONSTANTS } from '@pocketrealm/shared';
 import {
   resolveAction,
@@ -257,6 +257,71 @@ describe('resolveAction', () => {
     const result = resolveAction(slots, 1, 30, 100, 10, 100, 100, 100, [], 'combatantA');
     expect(result.action.id).toBe('use_hp_potion');
     expect(result.alternateAction).toBeUndefined();
+  });
+});
+
+describe('resolveAction with reactions', () => {
+  const lowHp = { type: 'resource_below', resource: 'hp', threshold: 50 } as const;
+  const lowMana = { type: 'resource_below', resource: 'mana', threshold: 50 } as const;
+  const reaction = (actionId: string, condition: CombatTemplateSlotData['condition'], aim?: Aim): CombatTemplateSlotData => ({
+    id: `reaction-${actionId}`, sortOrder: 0, actionId, condition, aim, isReaction: true,
+  });
+  const resolve = (slots: CombatTemplateSlotData[], { round = 1, hp = 100, stamina = 100, mana = 100, effects = [] as ActiveEffect[] } = {}) => (
+    resolveAction(slots, round, hp, 100, stamina, 100, mana, 100, effects, 'combatantA')
+  );
+
+  it('does not count them as steps', () => {
+    const slots = [reaction('defend', lowHp), ...slotsOf('light_attack', 'heavy_attack')];
+    expect([1, 2, 3].map(round => resolve(slots, { round }).action.id)).toEqual(['light_attack', 'heavy_attack', 'light_attack']);
+    expect(resolve(slots, { round: 2, hp: 40 }).action.id).toBe('defend');
+  });
+
+  it('takes the first one that applies and can be paid', () => {
+    const slots = [reaction('counter', lowHp), reaction('defend', lowHp), ...slotsOf('normal_attack')];
+    expect(resolve(slots, { hp: 40 }).action.id).toBe('counter');
+    expect(resolve(slots, { hp: 40, stamina: 0 })).toMatchObject({ action: { id: 'defend' }, wasExhausted: false });
+    expect(resolve([reaction('no_such_action', lowHp), ...slotsOf('normal_attack')], { hp: 40 }).action.id).toBe('normal_attack');
+  });
+
+  it('never acts without a condition', () => {
+    expect(resolve([reaction('defend', undefined), ...slotsOf('normal_attack')]).action.id).toBe('normal_attack');
+  });
+
+  it('carries the aim of the reaction or of the step', () => {
+    const slots = [reaction('light_attack', lowHp, 'strongest'), { ...slotsOf('normal_attack')[0], aim: 'announcing' as const }];
+    expect(resolve(slots).aim).toBe('announcing');
+    expect(resolve(slots, { hp: 40 }).aim).toBe('strongest');
+  });
+
+  it('can do nothing while pinned', () => {
+    const pinned: ActiveEffect = { name: 'Pinned', target: 'combatantA', stat: 'pinned', modifier: 0, remainingRounds: 1 };
+    expect(resolve([reaction('counter', lowHp), ...slotsOf('normal_attack')], { hp: 40, effects: [pinned] }))
+      .toMatchObject({ action: { id: 'defend' }, forcedActionReason: 'pinned' });
+  });
+
+  describe('if the reaction is a potion, its alternate', () => {
+    const alternateOf = (slots: CombatTemplateSlotData[], state = { hp: 40 }) => {
+      const { action, alternateAction } = resolve(slots, state);
+      return [action.id, alternateAction?.id];
+    };
+
+    it('is the next reaction that applies', () => {
+      const slots = [reaction('use_hp_potion', lowHp), reaction('counter', lowHp), ...slotsOf('normal_attack')];
+      expect(alternateOf(slots)).toEqual(['use_hp_potion', 'counter']);
+    });
+
+    it('is the step when no other reaction applies', () => {
+      const slots = [reaction('use_hp_potion', lowHp), reaction('counter', lowMana), ...slotsOf('normal_attack')];
+      expect(alternateOf(slots)).toEqual(['use_hp_potion', 'normal_attack']);
+    });
+
+    it('is never another potion', () => {
+      const potionStep: CombatTemplateSlotData = {
+        id: 'step', sortOrder: 0, actionId: 'light_attack', condition: lowHp, thenActionId: 'use_mana_potion',
+      };
+      expect(alternateOf([reaction('use_hp_potion', lowHp), potionStep])).toEqual(['use_hp_potion', 'light_attack']);
+      expect(alternateOf([reaction('use_hp_potion', lowHp), ...slotsOf('use_mana_potion')])).toEqual(['use_hp_potion', undefined]);
+    });
   });
 });
 
