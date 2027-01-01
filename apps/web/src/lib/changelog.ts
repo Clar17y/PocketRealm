@@ -11,7 +11,7 @@ export const changelog: ChangelogEntry[] = [
     date: '2027-01-01',
     title: 'Raids for One Player',
     summary:
-      'The four raids no longer need a guild. From level 15 on, the new Raids tab lets you hire up to four companions for gold and fight the rooms with them, one round at a time or a whole room at once. You choose whom the party attacks and who gets the heals, and you fight with your own combat template. A lost room can be tried again, until the third loss ends the raid. Raids pay the same tokens as guild expeditions, for the same three equipment sets. Each of the four opens once a week.',
+      'The four raids no longer need a guild. From level 15 on, the new Raids tab lets you hire up to four companions for gold and fight the rooms with them, one round at a time or a whole room at once. You choose whom the party attacks and who gets the heals, and you fight with your own combat template. A lost room can be tried again, until the third loss ends the raid. Raids pay the same tokens as guild expeditions, for the same three equipment sets. Each of the four opens once a week. The raid bestiary now counts your kills and shows the current strength of every monster.',
   },
   {
     version: '0.82',
