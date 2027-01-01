@@ -3,6 +3,7 @@ import { MAIL_CONSTANTS, type FriendMailEntry } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockAccounts } from '../utils/rowLocks';
 import { sanitizeUserText } from '../utils/sanitize';
+import { blocksBetween } from './blockService';
 
 async function getPlayerSummary(playerId: string): Promise<{
   id: string;
@@ -96,12 +97,7 @@ export async function sendMail(
 
     // Check blocks in both directions
     const block = await tx.playerBlock.findFirst({
-      where: {
-        OR: [
-          { blockerId: sender.accountId, blockedId: recipient.accountId },
-          { blockerId: recipient.accountId, blockedId: sender.accountId },
-        ],
-      },
+      where: blocksBetween(sender.accountId, recipient.accountId),
       select: { id: true },
     });
     if (block) {

@@ -8,6 +8,7 @@ import {
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockAccounts } from '../utils/rowLocks';
+import { blocksBetween } from './blockService';
 
 const EQUIPMENT_SLOTS = [
   'head', 'neck', 'chest', 'gloves', 'belt',
@@ -75,12 +76,7 @@ export async function sendFriendRequest(
 
     // Check blocks in both directions
     const blocks = await tx.playerBlock.findMany({
-      where: {
-        OR: [
-          { blockerId: sender.accountId, blockedId: target.accountId },
-          { blockerId: target.accountId, blockedId: sender.accountId },
-        ],
-      },
+      where: blocksBetween(sender.accountId, target.accountId),
       select: { blockerId: true },
     });
     if (blocks.some((block) => block.blockerId === sender.accountId)) {

@@ -430,7 +430,8 @@ export function registerSiteRoutes(router: Router): void {
       try {
         result = await startManualEncounterRoom(playerId, siteId, username);
       } catch (err) {
-        // If another request was faster (409), it may have begun this fight and needs the lockout
+        // Only a fight that could not be saved frees the player. After a 409 the faster request may have begun this
+        // fight, and it needs the lockout.
         if (isManualCombatSessionPersistenceError(err)) {
           await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } }).catch(() => {});
         }

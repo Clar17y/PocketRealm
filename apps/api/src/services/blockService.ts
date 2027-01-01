@@ -1,7 +1,17 @@
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import type { BlockedPlayer } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { lockAccounts } from '../utils/rowLocks';
+
+/** The blocks of two accounts in both directions. */
+export function blocksBetween(accountId: string, otherAccountId: string): Prisma.PlayerBlockWhereInput {
+  return {
+    OR: [
+      { blockerId: accountId, blockedId: otherAccountId },
+      { blockerId: otherAccountId, blockedId: accountId },
+    ],
+  };
+}
 
 async function getAccountIdForPlayer(playerId: string): Promise<string | null> {
   const player = await prisma.player.findUnique({
