@@ -6,6 +6,7 @@ import { degradeEquippedDurability } from '../../services/durabilityService';
 import { grantSkillXp } from '../../services/xpService';
 import type { LootDropWithName } from '../../services/lootService';
 import { paginationSchema } from '../../utils/routeHelpers.js';
+import { lockEncounterSite } from '../../utils/rowLocks';
 
 const attackSkillSchema = z.enum(['melee', 'ranged', 'magic']);
 
@@ -164,50 +165,41 @@ export function applyEncounterSiteDecayInMemory(mobs: EncounterMobSlot[], discov
   return { mobs: next, changed: decayed > 0 };
 }
 
-export async function applyEncounterSiteDecayAndPersist(
-  site: {
-    id: string;
-    playerId: string;
-    discoveredAt: Date;
-    mobs: unknown;
-  },
-  now: Date
-): Promise<{
+interface DecayingSite {
+  id: string;
+  playerId: string;
+  discoveredAt: Date;
+  mobs: unknown;
+}
+
+/**
+ * Saves the decay, or deletes a site in which nobody is left. It starts from the site as it is now, because a fight can
+ * have ended since the caller read it. An older state would bring its defeated mobs back to life.
+ */
+async function saveEncounterSiteDecay({ id, playerId, discoveredAt }: DecayingSite, now: Date): Promise<EncounterMobSlot[]> {
+  return prisma.$transaction(async (tx) => {
+    await lockEncounterSite(tx, id);
+    const site = await tx.encounterSite.findFirst({ where: { id, playerId }, select: { mobs: true } });
+    const { mobs, changed } = applyEncounterSiteDecayInMemory(parseEncounterSiteMobs(site?.mobs), discoveredAt, now);
+    if (countEncounterSiteState(mobs).alive === 0) {
+      await tx.encounterSite.deleteMany({ where: { id, playerId } });
+    } else if (changed) {
+      await tx.encounterSite.update({ where: { id }, data: { mobs: serializeEncounterSiteMobs(mobs) } });
+    }
+    return mobs;
+  });
+}
+
+export async function applyEncounterSiteDecayAndPersist(site: DecayingSite, now: Date): Promise<{
   mobs: EncounterMobSlot[];
   state: { total: number; alive: number; defeated: number; decayed: number };
   nextMob: EncounterMobSlot | null;
 } | null> {
-  const parsed = parseEncounterSiteMobs(site.mobs);
-  if (parsed.length === 0) {
-    await prisma.encounterSite.deleteMany({ where: { id: site.id, playerId: site.playerId } });
-    return null;
-  }
-
-  const decayed = applyEncounterSiteDecayInMemory(parsed, site.discoveredAt, now);
-  if (decayed.changed) {
-    const postDecay = countEncounterSiteState(decayed.mobs);
-    if (postDecay.alive <= 0) {
-      await prisma.encounterSite.deleteMany({ where: { id: site.id, playerId: site.playerId } });
-      return null;
-    }
-
-    await prisma.encounterSite.update({
-      where: { id: site.id },
-      data: { mobs: serializeEncounterSiteMobs(decayed.mobs) },
-    });
-  }
-
-  const state = countEncounterSiteState(decayed.mobs);
-  if (state.alive <= 0) {
-    await prisma.encounterSite.deleteMany({ where: { id: site.id, playerId: site.playerId } });
-    return null;
-  }
-
-  return {
-    mobs: decayed.mobs,
-    state,
-    nextMob: getNextEncounterMob(decayed.mobs),
-  };
+  const decayed = applyEncounterSiteDecayInMemory(parseEncounterSiteMobs(site.mobs), site.discoveredAt, now);
+  const isUpToDate = !decayed.changed && countEncounterSiteState(decayed.mobs).alive > 0;
+  const mobs = isUpToDate ? decayed.mobs : await saveEncounterSiteDecay(site, now);
+  const state = countEncounterSiteState(mobs);
+  return state.alive > 0 ? { mobs, state, nextMob: getNextEncounterMob(mobs) } : null;
 }
 
 export interface FightResult {

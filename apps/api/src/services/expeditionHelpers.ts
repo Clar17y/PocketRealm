@@ -1,8 +1,9 @@
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   EXPEDITION_CONSTANTS, getExpeditionSetBonuses, percentOf, type ExpeditionAttemptLog, type ExpeditionData, type ExpeditionMemberData, type ExpeditionStatus, type ExpeditionRoomDefinition, type ExpeditionRoundLog, type ExpeditionTheme, type ExpeditionThemeMob, type GameNumbers } from '@pocketrealm/shared';
 import { calculateMaxHp, mobToCombatantStats } from '@pocketrealm/game-engine';
+import { logger } from '../logger';
 import { parseJsonArray } from '../utils/jsonColumnSchemas';
 import { toMobTemplate } from '../utils/routeHelpers';
 import { validateEnum } from '../utils/validateEnum';
@@ -141,8 +142,8 @@ export function getRoundInterval(rooms: ExpeditionRoomDefinition[], currentRoom:
     ?? EXPEDITION_CONSTANTS.ROUND_INTERVAL_BY_ROOM_TYPE.trash;
 }
 
-export async function getMembers(expeditionId: string) {
-  const members = await prisma.guildExpeditionMember.findMany({
+export async function getMembers(expeditionId: string, client: Prisma.TransactionClient = prisma) {
+  const members = await client.guildExpeditionMember.findMany({
     where: { expeditionId },
   });
   return members.map(m => ({
@@ -169,15 +170,34 @@ export async function getExpeditionFighter(playerId: string, numbers: GameNumber
   return { equipmentStats, progression, setBonuses, maxHp: maxHp + percentOf(maxHp, setBonuses.maxHpPercent) };
 }
 
+/** The last step of an expedition that is over. */
 export async function cleanupExpeditionBots(expeditionId: string): Promise<void> {
-  const botMembers = await prisma.guildExpeditionMember.findMany({
-    where: { expeditionId, player: { isBot: true } },
-    select: { playerId: true },
+  await tryStep('bots', { expeditionId }, async () => {
+    const botMembers = await prisma.guildExpeditionMember.findMany({
+      where: { expeditionId, player: { isBot: true } },
+      select: { playerId: true },
+    });
+    if (botMembers.length === 0) return;
+    await prisma.player.deleteMany({
+      where: { id: { in: botMembers.map((m) => m.playerId) } },
+    });
   });
-  if (botMembers.length === 0) return;
-  await prisma.player.deleteMany({
-    where: { id: { in: botMembers.map((m) => m.playerId) } },
-  });
+}
+
+/**
+ * Runs one step and only logs its error, so that the other steps run as well. That is for everything after an expedition
+ * has moved on, because nobody can repeat it then.
+ */
+export async function tryStep(
+  step: string,
+  owner: { expeditionId: string } | { playerId: string },
+  run: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    logger.error({ err, step, ...owner }, 'Expedition step failed');
+  }
 }
 
 /**

@@ -15,6 +15,7 @@ import { initThreatTable } from '@pocketrealm/game-engine';
 
 const databaseMocks = vi.hoisted(() => {
   const tx = {
+    $queryRaw: vi.fn(),
     encounterSite: {
       findFirst: vi.fn(),
       update: vi.fn(),
@@ -387,6 +388,35 @@ function mockAutoEncounterSite(
     encounterWeight: 1,
     spellPattern: [],
   }]);
+}
+
+/** The same room ends on another server, while the fight here waits for the player. */
+function finishRoomElsewhere(roomMobs: EncounterMobSlot[]) {
+  const site = {
+    mobFamilyId: 'family-1',
+    zoneId: 'zone-1',
+    discoveredAt: new Date(),
+    totalRooms: 2,
+    roomStrategy: [],
+  };
+  databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({ ...site, currentRoom: 1, mobs: roomMobs });
+  databaseMocks.tx.$queryRaw.mockImplementation(async () => {
+    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
+      ...site,
+      currentRoom: 2,
+      mobs: [...roomMobs.map(mob => ({ ...mob, status: 'defeated' })), makeEncounterSlot(9, { room: 2 })],
+    });
+    return [];
+  });
+}
+
+async function expectNothingPaid(fight: Promise<unknown>) {
+  await expect(fight).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
+  expect(serviceMocks.spendPlayerTurnsTx).not.toHaveBeenCalled();
+  expect(serviceMocks.grantEncounterSiteChestRewardsTx).not.toHaveBeenCalled();
+  expect(serviceMocks.setAllResources).not.toHaveBeenCalled();
+  expect(combatOrchestrationMocks.splitAndGrantXp).not.toHaveBeenCalled();
+  expect(progressMocks.trackProgress).not.toHaveBeenCalled();
 }
 
 function makeManualEncounterState(overrides: {
@@ -1049,6 +1079,14 @@ describe('autoResolveEncounterRoom', () => {
     expect(result.questProgress).toEqual([]);
   });
 
+  it('costs and pays nothing when the room ends on another server first', async () => {
+    const roomMobs = [makeEncounterSlot(1)];
+    mockAutoEncounterSite('test-player', 'site-1', roomMobs);
+    finishRoomElsewhere(roomMobs);
+
+    await expectNothingPaid(autoResolveEncounterRoom('test-player', 'site-1', 'Tester'));
+  });
+
   it('does not track quest progress when auto-resolve ends in player defeat', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';
@@ -1123,8 +1161,8 @@ describe('startManualEncounterRoom', () => {
 
     await startManualEncounterRoom('test-player', 'site-1', 'Tester');
 
-    expect(redisMock.set).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ turnCostCharged: 140 });
+    expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number));
+    expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ fightId: expect.stringMatching(/^[\da-f-]{36}$/), turnCostCharged: 140 });
     expectNumbersBeforeDecay();
   });
 
@@ -1144,6 +1182,41 @@ describe('startManualEncounterRoom', () => {
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toBe('Combat session storage is unavailable. Try again shortly.');
     expect(isManualCombatSessionPersistenceError(thrown)).toBe(true);
+  });
+
+  describe('with a fight that is still open', () => {
+    const openFight = { ...makeManualEncounterState({ totalRooms: 2 }), roundNumber: 4 };
+    const start = () => startManualEncounterRoom('test-player', 'site-1', 'Tester');
+
+    beforeEach(() => {
+      redisMock.get.mockResolvedValue(JSON.stringify(openFight));
+    });
+
+    it('resumes it in the same room', async () => {
+      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1)]);
+
+      expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
+      expect(redisMock.del).not.toHaveBeenCalled();
+      expect(redisMock.set).not.toHaveBeenCalled();
+    });
+
+    it('resumes it at a site that is gone, whose last round then refuses it', async () => {
+      databaseMocks.prisma.encounterSite.findFirst.mockResolvedValue(null);
+
+      expect(await start()).toMatchObject({ currentRoom: 1, roundNumber: 4 });
+    });
+
+    it('begins the next room if its own was cleared elsewhere', async () => {
+      mockAutoEncounterSite('test-player', 'site-1', [makeEncounterSlot(1, { status: 'defeated' }), makeEncounterSlot(2, { room: 2 })]);
+      databaseMocks.prisma.encounterSite.findFirst.mockResolvedValue({
+        ...await databaseMocks.prisma.encounterSite.findFirst(),
+        currentRoom: 2,
+      });
+
+      expect(await start()).toMatchObject({ currentRoom: 2, roundNumber: 0 });
+      expect(redisMock.del).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1');
+      expect(JSON.parse(redisMock.set.mock.calls[0]![1])).toMatchObject({ currentRoom: 2, roundNumber: 0 });
+    });
   });
 });
 
@@ -1166,13 +1239,14 @@ describe('resolveManualEncounterRound', () => {
     expect(databaseMocks.prisma.player.update).not.toHaveBeenCalled();
   });
 
-  it('charges the price that the room had at its start', async () => {
+  /** One round against a monster with 5 health. It falls at the end of the round if it burns. */
+  function playRound({ burns }: { burns: boolean }) {
     const state = makeManualEncounterState({
       mobs: [
         makeMob({
           id: makeEncounterMobId(1),
           hp: 5,
-          activeEffects: [{
+          activeEffects: burns ? [{
             name: 'Arcane Burn',
             stat: 'attack',
             modifier: 0,
@@ -1180,12 +1254,12 @@ describe('resolveManualEncounterRound', () => {
             damagePerRound: 10,
             dotDamageType: 'magic',
             sourceScalingStat: 'magic',
-          }],
+          }] : [],
         }),
       ],
     });
     // Another price than the 70 turns of now
-    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, turnCostCharged: 130 }));
+    redisMock.get.mockResolvedValue(JSON.stringify({ ...state, fightId: 'fight-1', turnCostCharged: 130 }));
     combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
       playerTemplate: state.participant.template,
       actionDefinitions: state.participant.actionDefinitions,
@@ -1201,13 +1275,45 @@ describe('resolveManualEncounterRound', () => {
       totalRooms: 1,
       roomStrategy: [],
     });
+    return resolveManualEncounterRound(state.playerId, state.siteId, {});
+  }
 
-    await resolveManualEncounterRound(state.playerId, state.siteId, {});
+  it.each([
+    ['', () => Promise.resolve(1)],
+    [' after another request has deleted it', () => Promise.resolve(0)],
+    [' without Redis', () => Promise.reject(new Error('ERR monthly request limit exceeded'))],
+  ])('charges the price that the room had at its start and logs the fight under its own id%s', async (_name, del) => {
+    redisMock.del.mockImplementation(del);
 
-    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, state.playerId, 130);
+    await playRound({ burns: true });
+
+    expect(serviceMocks.spendPlayerTurnsTx).toHaveBeenCalledWith(databaseMocks.tx, 'test-player', 130);
     expect(databaseMocks.tx.activityLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ turnsSpent: 130 }),
+      data: expect.objectContaining({ id: 'fight-1', turnsSpent: 130 }),
     });
+  });
+
+  it('refuses the end of a fight that another request has saved already', async () => {
+    databaseMocks.tx.activityLog.create.mockRejectedValue({ code: 'P2002' });
+
+    await expect(playRound({ burns: true })).rejects.toMatchObject({ statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' });
+    expect(serviceMocks.setAllResources).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['of the log', databaseMocks.tx.activityLog.create, new Error('no connection')],
+    ['of the chest, although it looks the same', serviceMocks.grantEncounterSiteChestRewardsTx, { code: 'P2002' }],
+  ])('keeps every other error at the end of a fight: %s', async (_name, step, error) => {
+    step.mockRejectedValue(error);
+
+    await expect(playRound({ burns: true })).rejects.toBe(error);
+  });
+
+  it('does not bring back a fight that another request has ended', async () => {
+    redisMock.set.mockResolvedValue(null);
+
+    await expect(playRound({ burns: false })).rejects.toMatchObject({ statusCode: 400, code: 'NO_COMBAT_SESSION' });
+    expect(redisMock.set).toHaveBeenCalledExactlyOnceWith('encounter-combat:test-player:site-1', expect.any(String), 'EX', expect.any(Number), 'XX');
   });
 
   it('tracks quest progress for the mob killed when clearing a manual room', async () => {
@@ -1285,7 +1391,7 @@ describe('resolveManualEncounterRound', () => {
     ]);
   });
 
-  it('does not track quest progress for a stale manual room finalization with no newly defeated DB mobs', async () => {
+  it('costs and pays nothing when the room ends on another server first', async () => {
     const playerId = 'test-player';
     const siteId = 'site-1';
     const mobId = makeEncounterMobId(1);
@@ -1325,32 +1431,15 @@ describe('resolveManualEncounterRound', () => {
         }),
       ],
     });
-    const siteMobs = [
-      makeEncounterSlot(1, { prefix: 'savage', status: 'defeated' }),
-      makeEncounterSlot(2, { room: 2 }),
-    ];
 
     redisMock.get.mockResolvedValue(JSON.stringify(state));
     combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
       playerTemplate: template,
       actionDefinitions,
     });
-    databaseMocks.tx.encounterSite.findFirst.mockResolvedValue({
-      id: siteId,
-      playerId,
-      mobFamilyId: 'family-1',
-      size: 'small',
-      discoveredAt: new Date(),
-      mobs: siteMobs,
-      currentRoom: 2,
-      totalRooms: 2,
-      roomStrategy: [{ room: 1, mode: 'manual', bonusEligible: false }],
-    });
+    finishRoomElsewhere(roomMobSlots);
 
-    const result = await resolveManualEncounterRound(playerId, siteId, {});
-
-    expect(progressMocks.trackProgress).not.toHaveBeenCalled();
-    expect(result.questProgress).toEqual([]);
+    await expectNothingPaid(resolveManualEncounterRound(playerId, siteId, {}));
   });
 
   it('does not track quest progress while a manual room is still ongoing', async () => {

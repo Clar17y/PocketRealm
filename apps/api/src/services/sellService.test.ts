@@ -21,6 +21,18 @@ function makeItem(overrides: Record<string, unknown> = {}) {
   };
 }
 
+it.each([
+  ['sellItem', () => sellItem('p1', 'item-1')],
+  ['sellBulk', () => sellBulk('p1', ['item-1'])],
+])('%s holds the player before it looks at the item', async (_name, sell) => {
+  mockPrisma.item.findUnique.mockResolvedValue(makeItem());
+  mockPrisma.player.update.mockResolvedValue({ gold: 10 });
+
+  await sell();
+
+  expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.item.findUnique);
+});
+
 describe('sellItem', () => {
   it('throws 404 when item not found', async () => {
     mockPrisma.item.findUnique.mockResolvedValue(null);
@@ -85,7 +97,7 @@ describe('sellItem', () => {
     expect(result.goldEarned).toBe(30); // 10 base * 1 rarity * 3 qty
     expect(mockPrisma.item.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { quantity: 7 },
+      data: { quantity: { decrement: 3 } },
     });
   });
 

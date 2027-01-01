@@ -1,4 +1,4 @@
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   FRIEND_CONSTANTS,
   type FriendListEntry,
@@ -7,7 +7,8 @@ import {
   type FriendEquipmentSlot,
 } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { isBlocked } from './blockService';
+import { lockAccounts } from '../utils/rowLocks';
+import { blocksBetween } from './blockService';
 
 const EQUIPMENT_SLOTS = [
   'head', 'neck', 'chest', 'gloves', 'belt',
@@ -31,13 +32,23 @@ async function getPlayerSummary(playerId: string): Promise<{
   });
 }
 
-async function countAcceptedFriends(accountId: string): Promise<number> {
-  return prisma.friendship.count({
+async function countAcceptedFriends(tx: Prisma.TransactionClient, accountId: string): Promise<number> {
+  return tx.friendship.count({
     where: {
       status: 'accepted',
       OR: [{ senderId: accountId }, { receiverId: accountId }],
     },
   });
+}
+
+/** Both sides need a free place. The accounts must be held, so that nobody else takes it meanwhile. */
+async function assertFriendCapacity(tx: Prisma.TransactionClient, accountId: string, otherAccountId: string): Promise<void> {
+  if (await countAcceptedFriends(tx, accountId) >= FRIEND_CONSTANTS.MAX_FRIENDS) {
+    throw new AppError(400, 'You have reached the maximum number of friends', 'MAX_FRIENDS');
+  }
+  if (await countAcceptedFriends(tx, otherAccountId) >= FRIEND_CONSTANTS.MAX_FRIENDS) {
+    throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
+  }
 }
 
 export async function sendFriendRequest(
@@ -59,56 +70,56 @@ export async function sendFriendRequest(
     throw new AppError(400, 'Cannot send friend request to yourself', 'SELF_REQUEST');
   }
 
-  // Check blocks in both directions
-  if (await isBlocked(senderId, targetId)) {
-    throw new AppError(400, 'Cannot send friend request to a blocked player', 'BLOCKED');
-  }
-  if (await isBlocked(targetId, senderId)) {
-    throw new AppError(400, 'Cannot send friend request to this player', 'BLOCKED');
-  }
+  return prisma.$transaction(async (tx) => {
+    // If both ask each other in the same moment, the second one sees the first request
+    await lockAccounts(tx, sender.accountId, target.accountId);
 
-  // Check for existing friendship or pending request (either direction)
-  const existing = await prisma.friendship.findFirst({
-    where: {
-      OR: [
-        { senderId: sender.accountId, receiverId: target.accountId },
-        { senderId: target.accountId, receiverId: sender.accountId },
-      ],
-    },
-    select: { id: true, status: true },
-  });
-  if (existing) {
-    if (existing.status === 'accepted') {
-      throw new AppError(400, 'Already friends', 'ALREADY_FRIENDS');
+    // Check blocks in both directions
+    const blocks = await tx.playerBlock.findMany({
+      where: blocksBetween(sender.accountId, target.accountId),
+      select: { blockerId: true },
+    });
+    if (blocks.some((block) => block.blockerId === sender.accountId)) {
+      throw new AppError(400, 'Cannot send friend request to a blocked player', 'BLOCKED');
     }
-    throw new AppError(400, 'Friend request already pending', 'ALREADY_PENDING');
-  }
+    if (blocks.length > 0) {
+      throw new AppError(400, 'Cannot send friend request to this player', 'BLOCKED');
+    }
 
-  // Check pending outgoing cap
-  const pendingCount = await prisma.friendship.count({
-    where: { senderId: sender.accountId, status: 'pending' },
+    // Check for existing friendship or pending request (either direction)
+    const existing = await tx.friendship.findFirst({
+      where: {
+        OR: [
+          { senderId: sender.accountId, receiverId: target.accountId },
+          { senderId: target.accountId, receiverId: sender.accountId },
+        ],
+      },
+      select: { id: true, status: true },
+    });
+    if (existing) {
+      if (existing.status === 'accepted') {
+        throw new AppError(400, 'Already friends', 'ALREADY_FRIENDS');
+      }
+      throw new AppError(400, 'Friend request already pending', 'ALREADY_PENDING');
+    }
+
+    // Check pending outgoing cap
+    const pendingCount = await tx.friendship.count({
+      where: { senderId: sender.accountId, status: 'pending' },
+    });
+    if (pendingCount >= FRIEND_CONSTANTS.MAX_PENDING_REQUESTS) {
+      throw new AppError(400, 'Too many pending friend requests', 'MAX_PENDING');
+    }
+
+    await assertFriendCapacity(tx, sender.accountId, target.accountId);
+
+    const friendship = await tx.friendship.create({
+      data: { senderId: sender.accountId, receiverId: target.accountId, status: 'pending' },
+      select: { id: true },
+    });
+
+    return { friendshipId: friendship.id };
   });
-  if (pendingCount >= FRIEND_CONSTANTS.MAX_PENDING_REQUESTS) {
-    throw new AppError(400, 'Too many pending friend requests', 'MAX_PENDING');
-  }
-
-  // Check friend cap for both players
-  const senderFriends = await countAcceptedFriends(sender.accountId);
-  if (senderFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-    throw new AppError(400, 'You have reached the maximum number of friends', 'MAX_FRIENDS');
-  }
-
-  const targetFriends = await countAcceptedFriends(target.accountId);
-  if (targetFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-    throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
-  }
-
-  const friendship = await prisma.friendship.create({
-    data: { senderId: sender.accountId, receiverId: target.accountId, status: 'pending' },
-    select: { id: true },
-  });
-
-  return { friendshipId: friendship.id };
 }
 
 export async function acceptFriendRequest(
@@ -120,29 +131,40 @@ export async function acceptFriendRequest(
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
+  const notFound = new AppError(404, 'Friend request not found', 'NOT_FOUND');
   const friendship = await prisma.friendship.findFirst({
     where: { id: friendshipId, receiverId: player.accountId, status: 'pending' },
     select: { id: true, senderId: true },
   });
-  if (!friendship) {
-    throw new AppError(404, 'Friend request not found', 'NOT_FOUND');
-  }
+  if (!friendship) throw notFound;
 
-  // Recheck friend caps
-  const receiverFriends = await countAcceptedFriends(player.accountId);
-  if (receiverFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-    throw new AppError(400, 'You have reached the maximum number of friends', 'MAX_FRIENDS');
-  }
+  await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, player.accountId, friendship.senderId);
 
-  const senderFriends = await countAcceptedFriends(friendship.senderId);
-  if (senderFriends >= FRIEND_CONSTANTS.MAX_FRIENDS) {
-    throw new AppError(400, 'This player has reached the maximum number of friends', 'TARGET_MAX_FRIENDS');
-  }
+    await assertFriendCapacity(tx, player.accountId, friendship.senderId);
 
-  await prisma.friendship.update({
-    where: { id: friendshipId },
-    data: { status: 'accepted', acceptedAt: new Date() },
+    // The sender can take it back at the same moment
+    const { count } = await tx.friendship.updateMany({
+      where: { id: friendshipId, status: 'pending' },
+      data: { status: 'accepted', acceptedAt: new Date() },
+    });
+    if (count === 0) throw notFound;
   });
+}
+
+/** Removes a friendship, whichever side asks. Returns whether there was one with this status. */
+async function removeFriendship(accountId: string, friendshipId: string, status: 'pending' | 'accepted'): Promise<boolean> {
+  const { count } = await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, accountId);
+    return tx.friendship.deleteMany({
+      where: {
+        id: friendshipId,
+        status,
+        OR: [{ senderId: accountId }, { receiverId: accountId }],
+      },
+    });
+  });
+  return count > 0;
 }
 
 export async function declineFriendRequest(
@@ -155,19 +177,9 @@ export async function declineFriendRequest(
   }
 
   // Allow either sender (cancel) or receiver (decline) to remove a pending request
-  const friendship = await prisma.friendship.findFirst({
-    where: {
-      id: friendshipId,
-      status: 'pending',
-      OR: [{ senderId: player.accountId }, { receiverId: player.accountId }],
-    },
-    select: { id: true },
-  });
-  if (!friendship) {
+  if (!await removeFriendship(player.accountId, friendshipId, 'pending')) {
     throw new AppError(404, 'Friend request not found', 'NOT_FOUND');
   }
-
-  await prisma.friendship.delete({ where: { id: friendshipId } });
 }
 
 export async function unfriend(
@@ -179,19 +191,9 @@ export async function unfriend(
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const friendship = await prisma.friendship.findFirst({
-    where: {
-      id: friendshipId,
-      status: 'accepted',
-      OR: [{ senderId: player.accountId }, { receiverId: player.accountId }],
-    },
-    select: { id: true },
-  });
-  if (!friendship) {
+  if (!await removeFriendship(player.accountId, friendshipId, 'accepted')) {
     throw new AppError(404, 'Friendship not found', 'NOT_FOUND');
   }
-
-  await prisma.friendship.delete({ where: { id: friendshipId } });
 }
 
 export async function getFriends(

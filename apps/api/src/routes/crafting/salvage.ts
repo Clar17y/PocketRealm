@@ -14,6 +14,7 @@ import {
   parseMaterials,
   calculateSalvageMaterials,
   getRecipeDiscountedCost,
+  takeUnwornItems,
   salvageSchema,
   salvageBatchSchema,
 } from '../../services/crafting/helpers';
@@ -74,14 +75,7 @@ salvageRouter.post('/', asyncHandler(async (req, res) => {
     const { turnSpend, taxResult, returned, addedItemIds, updatedItemIds } = await prisma.$transaction(async (tx) => {
       const { turnSpend: spent, taxResult: tax } = await spendWithTaxTx(tx, playerId, salvageTurnCost);
 
-      const consumed = await tx.item.deleteMany({
-        where: {
-          id: item.id,
-          ownerId: playerId,
-          quantity: 1,
-        },
-      });
-      if (consumed.count !== 1) {
+      if (!await takeUnwornItems(tx, playerId, [item.id])) {
         throw new AppError(409, 'Item is no longer available to salvage', 'SALVAGE_ITEM_UNAVAILABLE');
       }
 
@@ -296,13 +290,7 @@ salvageRouter.post('/batch', asyncHandler(async (req, res) => {
     const { turnSpend, taxResult, returned, addedItemIds, updatedItemIds } = await prisma.$transaction(async (tx) => {
       const { turnSpend: spent, taxResult: tax } = await spendWithTaxTx(tx, playerId, totalTurnCost);
 
-      const deleted = await tx.item.deleteMany({
-        where: {
-          id: { in: plans.map((p) => p.item.id) },
-          ownerId: playerId,
-        },
-      });
-      if (deleted.count !== plans.length) {
+      if (!await takeUnwornItems(tx, playerId, plans.map((p) => p.item.id))) {
         throw new AppError(409, 'Some items are no longer available', 'SALVAGE_ITEMS_UNAVAILABLE');
       }
 

@@ -4,6 +4,7 @@ import type { CombatTemplate, CombatTemplateSlot } from '@pocketrealm/database';
 import type { CombatTemplateSlotData, CombatTemplateData, SlotCondition } from '@pocketrealm/shared';
 import { PREMIUM_CONSTANTS, SKILL_POINT_CONSTANTS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 
 interface CreateSlotInput {
@@ -54,40 +55,49 @@ function toTemplateData(record: CombatTemplate & { slots: CombatTemplateSlot[] }
   };
 }
 
+/** A template of this player. Hold the player first, so that it is still there when it changes. */
+async function getOwnTemplate(tx: Prisma.TransactionClient, playerId: string, templateId: string): Promise<CombatTemplate> {
+  const template = await tx.combatTemplate.findFirst({
+    where: { id: templateId, playerId },
+  });
+  if (!template) throw new AppError(404, 'Template not found', 'NOT_FOUND');
+  return template;
+}
+
 export async function createTemplate(
   playerId: string,
   name: string,
   slots: CreateSlotInput[],
   unlockedActions: string[] = [],
 ): Promise<CombatTemplateData> {
-  const [count, hasActivePremiumEntitlement] = await Promise.all([
-    prisma.combatTemplate.count({ where: { playerId } }),
-    getHasActivePremiumEntitlement(prisma, playerId),
-  ]);
-  const templateLimit = hasActivePremiumEntitlement
-    ? PREMIUM_CONSTANTS.TEMPLATE_LIMIT_CHAMPION
-    : PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE;
+  return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+    const count = await tx.combatTemplate.count({ where: { playerId } });
+    const templateLimit = await getHasActivePremiumEntitlement(tx, playerId)
+      ? PREMIUM_CONSTANTS.TEMPLATE_LIMIT_CHAMPION
+      : PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE;
 
-  if (count >= templateLimit) {
-    throw new AppError(400, `Maximum ${templateLimit} templates allowed`, 'TEMPLATE_LIMIT');
-  }
+    if (count >= templateLimit) {
+      throw new AppError(400, `Maximum ${templateLimit} templates allowed`, 'TEMPLATE_LIMIT');
+    }
 
-  validateTemplateSlots(slots, unlockedActions);
+    validateTemplateSlots(slots, unlockedActions);
 
-  const isFirst = count === 0;
-  const record = await prisma.combatTemplate.create({
-    data: {
-      playerId,
-      name,
-      isActive: isFirst,
-      slots: {
-        create: slots.map(toSlotCreateData),
+    const isFirst = count === 0;
+    const record = await tx.combatTemplate.create({
+      data: {
+        playerId,
+        name,
+        isActive: isFirst,
+        slots: {
+          create: slots.map(toSlotCreateData),
+        },
       },
-    },
-    include: { slots: { orderBy: { sortOrder: 'asc' } } },
-  });
+      include: { slots: { orderBy: { sortOrder: 'asc' } } },
+    });
 
-  return toTemplateData(record);
+    return toTemplateData(record);
+  });
 }
 
 export async function getTemplates(playerId: string): Promise<CombatTemplateData[]> {
@@ -113,12 +123,9 @@ export async function getActiveTemplate(playerId: string): Promise<CombatTemplat
 }
 
 export async function setActiveTemplate(playerId: string, templateId: string): Promise<void> {
-  const template = await prisma.combatTemplate.findFirst({
-    where: { id: templateId, playerId },
-  });
-  if (!template) throw new AppError(404, 'Template not found', 'NOT_FOUND');
-
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await lockPlayers(tx, playerId);
+    await getOwnTemplate(tx, playerId, templateId);
     await tx.combatTemplate.updateMany({
       where: { playerId },
       data: { isActive: false },
@@ -137,16 +144,14 @@ export async function updateTemplate(
   slots?: CreateSlotInput[],
   unlockedActions: string[] = [],
 ): Promise<CombatTemplateData> {
-  const template = await prisma.combatTemplate.findFirst({
-    where: { id: templateId, playerId },
-  });
-  if (!template) throw new AppError(404, 'Template not found', 'NOT_FOUND');
+  return prisma.$transaction(async (tx) => {
+    // Two that replace the slots at the same moment would both add theirs
+    await lockPlayers(tx, playerId);
+    await getOwnTemplate(tx, playerId, templateId);
 
-  if (slots) {
-    validateTemplateSlots(slots, unlockedActions);
-  }
-
-  await prisma.$transaction(async (tx) => {
+    if (slots) {
+      validateTemplateSlots(slots, unlockedActions);
+    }
     if (name !== undefined) {
       await tx.combatTemplate.update({
         where: { id: templateId },
@@ -159,25 +164,25 @@ export async function updateTemplate(
         data: slots.map((s, i) => ({ templateId, ...toSlotCreateData(s, i) })),
       });
     }
-  });
 
-  const updated = await prisma.combatTemplate.findUniqueOrThrow({
-    where: { id: templateId },
-    include: { slots: { orderBy: { sortOrder: 'asc' } } },
+    const updated = await tx.combatTemplate.findUniqueOrThrow({
+      where: { id: templateId },
+      include: { slots: { orderBy: { sortOrder: 'asc' } } },
+    });
+    return toTemplateData(updated);
   });
-  return toTemplateData(updated);
 }
 
 export async function deleteTemplate(playerId: string, templateId: string): Promise<void> {
-  const template = await prisma.combatTemplate.findFirst({
-    where: { id: templateId, playerId },
-  });
-  if (!template) throw new AppError(404, 'Template not found', 'NOT_FOUND');
-  if (template.isActive) {
-    throw new AppError(400, 'Cannot delete the active template', 'ACTIVE_TEMPLATE');
-  }
+  await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+    const template = await getOwnTemplate(tx, playerId, templateId);
+    if (template.isActive) {
+      throw new AppError(400, 'Cannot delete the active template', 'ACTIVE_TEMPLATE');
+    }
 
-  await prisma.combatTemplate.delete({ where: { id: templateId } });
+    await tx.combatTemplate.delete({ where: { id: templateId } });
+  });
 }
 
 export function validateTemplateSlots(

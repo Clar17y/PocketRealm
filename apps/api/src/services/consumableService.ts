@@ -3,6 +3,7 @@ import type { ConsumableEffect, ConsumableEffectType } from '@pocketrealm/shared
 import { AppError } from '../middleware/errorHandler';
 import { getHpState } from './hpService';
 import { consumableEffectSchema } from '../utils/jsonColumnSchemas';
+import { lockPlayers } from '../utils/rowLocks';
 
 const COMBAT_ONLY_EFFECT_TYPES: ReadonlySet<ConsumableEffectType> = new Set([
   'restore_stamina', 'restore_mana', 'cleanse_magic_dot', 'buff_attack', 'buff_defence',
@@ -66,22 +67,16 @@ export async function useConsumable(
   const actualHealed = newHp - hpState.currentHp;
 
   const result = await prisma.$transaction(async (tx) => {
-    // Fetch fresh player row for optimistic lock
-    const player = await tx.player.findUnique({
-      where: { id: playerId },
-      select: { currentHp: true, lastHpRegenAt: true, isRecovering: true },
-    });
+    // A round of an expedition can drink from the same stack at this moment
+    await lockPlayers(tx, playerId);
+    const stack = await tx.item.findUnique({ where: { id: item.id }, select: { quantity: true } });
+    if (!stack) throw new AppError(404, 'Item not found', 'NOT_FOUND');
 
-    if (!player) {
-      throw new AppError(404, 'Player not found', 'NOT_FOUND');
-    }
-
-    // Apply HP update with optimistic locking
+    // Apply HP update with optimistic locking. Every change of the HP also sets lastHpRegenAt
     const updated = await tx.player.updateMany({
       where: {
         id: playerId,
-        currentHp: player.currentHp,
-        lastHpRegenAt: player.lastHpRegenAt,
+        lastHpRegenAt: new Date(hpState.lastHpRegenAt),
         isRecovering: false,
       },
       data: {
@@ -96,10 +91,10 @@ export async function useConsumable(
 
     // Decrement item quantity or delete
     let remainingQuantity: number | null = null;
-    if (item.quantity > 1) {
+    if (stack.quantity > 1) {
       const updatedItem = await tx.item.update({
         where: { id: item.id },
-        data: { quantity: item.quantity - 1 },
+        data: { quantity: { decrement: 1 } },
       });
       remainingQuantity = updatedItem.quantity;
     } else {

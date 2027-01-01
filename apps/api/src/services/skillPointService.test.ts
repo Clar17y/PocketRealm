@@ -33,7 +33,7 @@ function mockAllocation(allocations: Record<string, number> | null) {
   if (allocations === null) {
     // No record exists; trigger create path
     mockPrisma.skillPointAllocation.findUnique.mockResolvedValue(null);
-    mockPrisma.skillPointAllocation.create.mockResolvedValue({ allocations: {} });
+    mockPrisma.skillPointAllocation.upsert.mockResolvedValue({ allocations: {} });
   } else {
     mockPrisma.skillPointAllocation.findUnique.mockResolvedValue({ allocations });
   }
@@ -90,9 +90,13 @@ describe('getSkillPoints', () => {
 
     const result = await getSkillPoints(PLAYER_ID);
 
-    expect(mockPrisma.skillPointAllocation.create).toHaveBeenCalledWith({
-      data: { playerId: PLAYER_ID, allocations: {} },
+    expect(mockPrisma.skillPointAllocation.upsert).toHaveBeenCalledWith({
+      where: { playerId: PLAYER_ID },
+      update: {},
+      create: { playerId: PLAYER_ID, allocations: {} },
     });
+    // Somebody who attacks the player at the same moment, on any server, waits for the new record
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.skillPointAllocation.upsert);
     expect(result.allocations).toEqual({});
   });
 });
@@ -122,6 +126,8 @@ describe('allocatePoints', () => {
     // (11-1)*1 leveling + STARTING_SKILL_POINTS = 15 earned; 15 - 5 spent = 10 available
     expect(result.availablePoints).toBe(10 + CHARACTER_CONSTANTS.STARTING_SKILL_POINTS - 5);
     expect(result.unlockedActions).toEqual(['power_strike']);
+    // Otherwise two requests of the same moment can both spend the last points
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.skillPointAllocation.findUnique);
   });
 
   it('rejects duplicate allocation', async () => {
@@ -183,10 +189,7 @@ describe('respecPoints', () => {
   it('resets all allocations and spends turns', async () => {
     const now = new Date('2026-01-01T00:00:00Z');
 
-    // First getSkillPoints (validation): has allocations
-    mockPrisma.playerSkill.findMany
-      .mockResolvedValueOnce([{ level: 11 }]) // 10 points earned
-      .mockResolvedValueOnce([{ level: 11 }]); // second getSkillPoints call
+    mockSkillLevels([11]); // 10 points earned
     mockPrisma.skillPointAllocation.findUnique
       .mockResolvedValueOnce({ allocations: { melee_power_strike: 5 } })
       // After respec, return empty allocations
@@ -205,6 +208,9 @@ describe('respecPoints', () => {
       where: { playerId: PLAYER_ID },
       data: { allocations: {} },
     });
+    // Otherwise a second respec at the same moment could cost turns for nothing, and a point that is spent then could
+    // bring the old allocations back
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.skillPointAllocation.findUnique);
     expect(result.totalPointsSpent).toBe(0);
     // (11-1)*1 leveling points + STARTING_SKILL_POINTS = 15 available after respec
     expect(result.availablePoints).toBe(10 + CHARACTER_CONSTANTS.STARTING_SKILL_POINTS);
@@ -215,6 +221,7 @@ describe('respecPoints', () => {
     mockAllocation({});
 
     await expect(respecPoints(PLAYER_ID)).rejects.toThrow('No points to respec');
+    expect(spendPlayerTurnsTx).not.toHaveBeenCalled();
   });
 });
 

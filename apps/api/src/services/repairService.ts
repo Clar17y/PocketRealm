@@ -1,6 +1,7 @@
 import type { Prisma } from '@pocketrealm/database';
 import { DURABILITY_CONSTANTS, repairTurnCost, type ItemRarity } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { spendPlayerTurnsTx } from './turnBankService';
 
 export { repairTurnCost };
@@ -86,6 +87,7 @@ export async function repairAllEquipped(
   playerId: string,
   randomFn: () => number = Math.random,
 ): Promise<RepairEquippedResult> {
+  await lockPlayers(tx, playerId);
   const equipped = await tx.playerEquipment.findMany({
     where: { playerId, itemId: { not: null } },
     include: { item: { include: { template: true } } },

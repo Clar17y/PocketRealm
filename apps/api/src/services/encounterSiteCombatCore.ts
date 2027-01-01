@@ -1,5 +1,5 @@
 import { BASE_ACTION_DEFINITIONS, ALWAYS_AVAILABLE_ACTION_IDS } from '@pocketrealm/shared/constants/combatActionDefinitions';
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import {
   ENCOUNTER_SITE_CONSTANTS,
   makeEncounterMobId,
@@ -33,6 +33,7 @@ import { AppError } from '../middleware/errorHandler';
 import { preparePlayerForCombat, applyGuildCombatModifiers } from './combatOrchestrationService';
 import type { AttackSkill } from './combatStatsService';
 import { handleCombatDefeat } from '../utils/routeHelpers';
+import { lockEncounterSite, lockPlayers } from '../utils/rowLocks';
 import { getInventoryState } from './inventoryService';
 import { templateHasPotionActions, buildPotionPool } from './potionService';
 import { getEquipmentStats } from './equipmentService';
@@ -404,6 +405,14 @@ export function countDefeatedPromotedEncounterRoles(
 // Shared private helpers
 // ---------------------------------------------------------------------------
 
+const SITE_UNAVAILABLE = 'ENCOUNTER_SITE_UNAVAILABLE';
+export const siteUnavailable = () => new AppError(409, 'Encounter site is no longer available', SITE_UNAVAILABLE);
+
+/** Whether a fight was refused because its room has ended in another request. */
+export function isSiteUnavailable(error: unknown): boolean {
+  return error instanceof AppError && error.code === SITE_UNAVAILABLE;
+}
+
 /**
  * Advance to the first room with alive mobs after decay.
  * If the current room is already populated, returns it immediately.
@@ -414,17 +423,19 @@ export async function advanceToFirstAliveRoom(
   decayedMobs: EncounterMobSlot[],
   totalRooms: number,
 ): Promise<{ currentRoom: number; roomMobs: EncounterMobSlot[] } | null> {
-  let currentRoom = site.currentRoom;
-  let roomMobs = getAllAliveMobsInRoom(decayedMobs, currentRoom);
-  if (roomMobs.length > 0) return { currentRoom, roomMobs };
+  const roomMobs = getAllAliveMobsInRoom(decayedMobs, site.currentRoom);
+  if (roomMobs.length > 0) return { currentRoom: site.currentRoom, roomMobs };
 
-  for (let r = currentRoom + 1; r <= totalRooms; r++) {
+  for (let r = site.currentRoom + 1; r <= totalRooms; r++) {
     const candidate = getAllAliveMobsInRoom(decayedMobs, r);
     if (candidate.length > 0) {
-      currentRoom = r;
-      roomMobs = candidate;
-      await prisma.encounterSite.update({ where: { id: site.id }, data: { currentRoom: r } });
-      return { currentRoom, roomMobs };
+      // A fight that has ended since the site was read has moved it on. This must not lead back into a room that is done.
+      const { count } = await prisma.encounterSite.updateMany({
+        where: { id: site.id, currentRoom: site.currentRoom },
+        data: { currentRoom: r },
+      });
+      if (count === 0) throw siteUnavailable();
+      return { currentRoom: r, roomMobs: candidate };
     }
   }
   // All remaining rooms have decayed — callers should auto-clear
@@ -432,27 +443,44 @@ export async function advanceToFirstAliveRoom(
 }
 
 /**
- * Handle the case where all remaining rooms have decayed: grant chest
- * rewards, delete the encounter site, and clear the player lockout.
+ * The site at the moment when the end of this room is saved. The player and the site are held from here on, because the
+ * same room can end on another server at the same time. Then only the first end counts, and the second one is refused at
+ * no cost.
+ */
+export async function lockFoughtRoom(tx: Prisma.TransactionClient, playerId: string, siteId: string, room: number) {
+  await lockPlayers(tx, playerId);
+  await lockEncounterSite(tx, siteId);
+  const site = await tx.encounterSite.findFirst({
+    where: { id: siteId, playerId },
+    select: {
+      mobFamilyId: true, zoneId: true, discoveredAt: true, mobs: true,
+      currentRoom: true, totalRooms: true, roomStrategy: true,
+    },
+  });
+  if (site?.currentRoom !== room) throw siteUnavailable();
+  return site;
+}
+
+/**
+ * Handle the case where all remaining rooms have decayed: delete the encounter
+ * site, grant chest rewards, and clear the player lockout.
  */
 export async function handleDecayedSiteClearance(
   playerId: string,
   siteId: string,
-  site: { mobFamilyId: string; zoneId: string; totalRooms: number | null; roomStrategy: unknown; mobs: unknown },
+  room: number,
 ): Promise<{ completionRewards: EncounterSiteChestRewards; pendingLootSessionId: string | null }> {
   const { availableSlots } = await getInventoryState(playerId);
-  const totalRoomsCount = site.totalRooms ?? 1;
-  const existingStrategy = (Array.isArray(site.roomStrategy) ? site.roomStrategy : []) as unknown as RoomStrategyEntry[];
-  const autoResolvedCount = existingStrategy.filter((e: RoomStrategyEntry) => e.mode === 'auto').length;
-  const defeatedPromotedRoleCounts = countDefeatedPromotedEncounterRoles(parseEncounterSiteMobs(site.mobs));
   const completionRewards = await prisma.$transaction(async (tx) => {
+    const site = await lockFoughtRoom(tx, playerId, siteId, room);
+    const existingStrategy = (Array.isArray(site.roomStrategy) ? site.roomStrategy : []) as unknown as RoomStrategyEntry[];
     const rewards = await grantEncounterSiteChestRewardsTx(tx, {
       playerId,
       mobFamilyId: site.mobFamilyId,
-      totalRooms: totalRoomsCount,
-      autoResolvedBonusRooms: autoResolvedCount,
+      totalRooms: site.totalRooms ?? 1,
+      autoResolvedBonusRooms: existingStrategy.filter((e: RoomStrategyEntry) => e.mode === 'auto').length,
       zoneId: site.zoneId,
-      defeatedPromotedRoleCounts,
+      defeatedPromotedRoleCounts: countDefeatedPromotedEncounterRoles(parseEncounterSiteMobs(site.mobs)),
       availableSlots,
     });
     await tx.encounterSite.deleteMany({ where: { id: siteId, playerId } });

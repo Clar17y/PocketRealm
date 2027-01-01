@@ -239,6 +239,8 @@ describe('setActiveTemplate', () => {
 
     await setActiveTemplate(PLAYER_ID, TEMPLATE_ID);
 
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([[PLAYER_ID]]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.combatTemplate.updateMany);
     expect(mockPrisma.combatTemplate.updateMany).toHaveBeenCalledWith({
       where: { playerId: PLAYER_ID },
       data: { isActive: false },
@@ -285,6 +287,7 @@ describe('updateTemplate', () => {
       { actionId: 'normal_attack' },
     ]);
 
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.combatTemplateSlot.deleteMany);
     expect(mockPrisma.combatTemplateSlot.deleteMany).toHaveBeenCalledWith({
       where: { templateId: TEMPLATE_ID },
     });
@@ -341,6 +344,41 @@ describe('deleteTemplate', () => {
     await expect(deleteTemplate(PLAYER_ID, TEMPLATE_ID)).rejects.toThrow(
       'Cannot delete the active template',
     );
+  });
+});
+
+describe('what another request changes while one waits for the player', () => {
+  const slots = [{ actionId: 'light_attack' }];
+  const isHeld = () => mockPrisma.$queryRaw.mock.calls.length > 0;
+
+  it('takes the last place for a template only once', async () => {
+    const limit = PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE;
+    mockPrisma.player.findUnique.mockResolvedValue({ isPremium: false });
+    mockPrisma.combatTemplate.count.mockImplementation(async () => (isHeld() ? limit : limit - 1));
+
+    await expect(createTemplate(PLAYER_ID, 'Second', slots)).rejects.toMatchObject({ code: 'TEMPLATE_LIMIT' });
+    expect(mockPrisma.combatTemplate.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['activate', () => setActiveTemplate(PLAYER_ID, TEMPLATE_ID)],
+    ['update', () => updateTemplate(PLAYER_ID, TEMPLATE_ID, 'New name', slots)],
+    ['delete', () => deleteTemplate(PLAYER_ID, TEMPLATE_ID)],
+  ])('has no template left to %s', async (_name, change) => {
+    mockPrisma.combatTemplate.findFirst.mockImplementation(async () => (isHeld() ? null : makeRecord()));
+
+    await expect(change()).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+    expect(mockPrisma.combatTemplate.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.combatTemplate.update).not.toHaveBeenCalled();
+    expect(mockPrisma.combatTemplate.delete).not.toHaveBeenCalled();
+    expect(mockPrisma.combatTemplateSlot.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps a template that has become the active one', async () => {
+    mockPrisma.combatTemplate.findFirst.mockImplementation(async () => makeRecord({ isActive: isHeld() }));
+
+    await expect(deleteTemplate(PLAYER_ID, TEMPLATE_ID)).rejects.toMatchObject({ code: 'ACTIVE_TEMPLATE' });
+    expect(mockPrisma.combatTemplate.delete).not.toHaveBeenCalled();
   });
 });
 

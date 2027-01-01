@@ -2,7 +2,7 @@ import { resolveAchievementTitleDisplay } from '@pocketrealm/shared/utils/titleD
 import { prisma } from '@pocketrealm/database';
 import {
   PVP_CONSTANTS } from '@pocketrealm/shared';
-import { safeUpsert } from '../../utils/safeUpsert';
+import { createForPlayer } from '../../utils/rowLocks';
 import { getPlayerRole } from './playerRole';
 
 export function computeBracketBounds(rating: number): { lower: number; upper: number } {
@@ -16,8 +16,8 @@ export function computeBracketBounds(rating: number): { lower: number; upper: nu
 }
 
 export async function getOrCreateRating(playerId: string) {
-  return safeUpsert(
-    () => prisma.pvpRating.upsert({
+  return await prisma.pvpRating.findUnique({ where: { playerId } })
+    ?? createForPlayer(playerId, (tx) => tx.pvpRating.upsert({
       where: { playerId },
       update: {},
       create: {
@@ -25,9 +25,7 @@ export async function getOrCreateRating(playerId: string) {
         rating: PVP_CONSTANTS.STARTING_RATING,
         bestRating: PVP_CONSTANTS.STARTING_RATING,
       },
-    }),
-    () => prisma.pvpRating.findUniqueOrThrow({ where: { playerId } }),
-  );
+    }));
 }
 
 export async function getLadder(playerId: string) {

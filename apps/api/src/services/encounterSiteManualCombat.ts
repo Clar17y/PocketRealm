@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Prisma, prisma } from '@pocketrealm/database';
 import { redis } from '../redis';
 import {
@@ -22,6 +23,7 @@ import { AppError } from '../middleware/errorHandler';
 import { fetchFreshTemplateData, splitAndGrantXp } from './combatOrchestrationService';
 import type { AttackSkill } from './combatStatsService';
 import { assertCanAct, assertInZone } from '../utils/routeHelpers';
+import { isUniqueViolation } from '../utils/safeUpsert';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
@@ -41,6 +43,8 @@ import {
   toInitialMobSnapshot,
   advanceToFirstAliveRoom,
   handleDecayedSiteClearance,
+  lockFoughtRoom,
+  siteUnavailable,
   loadRoomMobsAsRaidState,
   handleEncounterDefeat,
   computeDefeatedMobXp,
@@ -66,6 +70,8 @@ import { trackEncounterSiteKillProgress } from './encounterSiteProgressService';
 // ---------------------------------------------------------------------------
 
 interface ManualCombatState {
+  /** Becomes the id of its activity log, so a fight can't be saved twice. Older fights in Redis have none. */
+  fightId?: string;
   playerId: string;
   siteId: string;
   currentRoom: number;
@@ -122,6 +128,8 @@ export function isManualCombatSessionPersistenceError(err: unknown): boolean {
     && (err as Partial<ManualCombatSessionStorageError>)[COMBAT_SESSION_OPERATION] === 'write';
 }
 
+const noCombatSession = () => new AppError(400, 'No active manual combat session. Call start-room first.', 'NO_COMBAT_SESSION');
+
 async function getCombatSession(playerId: string, siteId: string): Promise<ManualCombatState | null> {
   let data: string | null;
   try {
@@ -147,11 +155,17 @@ async function setCombatSession(playerId: string, siteId: string, state: ManualC
     throw new AppError(500, 'Manual combat session could not be serialized.', 'COMBAT_SESSION_SERIALIZATION_FAILED');
   }
 
+  const key = combatSessionKey(playerId, siteId);
+  let saved: 'OK' | null;
   try {
-    await redis.set(combatSessionKey(playerId, siteId), data, 'EX', COMBAT_SESSION_TTL_SECONDS);
+    // A round only saves a fight that is still there. Another request can have ended it meanwhile.
+    saved = state.roundNumber > 0
+      ? await redis.set(key, data, 'EX', COMBAT_SESSION_TTL_SECONDS, 'XX')
+      : await redis.set(key, data, 'EX', COMBAT_SESSION_TTL_SECONDS);
   } catch {
     throw combatSessionUnavailableError('write');
   }
+  if (saved === null) throw noCombatSession();
 }
 
 function ensureManualXpContributions(state: ManualCombatState): EncounterSiteXpContributions {
@@ -228,9 +242,18 @@ export async function startManualEncounterRoom(
   siteId: string,
   username: string,
 ): Promise<StartManualRoomResult> {
-  // If an active session exists for this player+site, resume it instead of creating a new one
   const existingState = await getCombatSession(playerId, siteId);
-  if (existingState) {
+  const site = await prisma.encounterSite.findFirst({
+    where: { id: siteId, playerId },
+    include: {
+      zone: { select: { name: true } },
+      mobFamily: { select: { name: true } },
+    },
+  });
+
+  // If an active session exists for this player+site, resume it instead of creating a new one.
+  // If another server has cleared its room meanwhile, the next one begins.
+  if (existingState && (!site || site.currentRoom === existingState.currentRoom)) {
     return {
       currentRoom: existingState.currentRoom,
       totalRooms: existingState.totalRooms,
@@ -252,15 +275,8 @@ export async function startManualEncounterRoom(
       roundLogs: existingState.roundLogs ?? [],
     };
   }
-
-  const site = await prisma.encounterSite.findFirst({
-    where: { id: siteId, playerId },
-    include: {
-      zone: { select: { name: true } },
-      mobFamily: { select: { name: true } },
-    },
-  });
   if (!site) throw new AppError(404, 'Encounter site not found', 'NOT_FOUND');
+  if (existingState) await deleteCombatSession(playerId, siteId);
 
   const hpState = await assertCanAct(playerId);
   if (hpState.currentHp <= 0) {
@@ -287,7 +303,7 @@ export async function startManualEncounterRoom(
 
   // All remaining rooms decayed — auto-clear site with chest reward
   if (!advanceResult) {
-    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site);
+    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site.currentRoom);
     return {
       currentRoom: site.currentRoom ?? 1,
       totalRooms: site.totalRooms ?? 1,
@@ -329,6 +345,7 @@ export async function startManualEncounterRoom(
   const turnCostCharged = roomMobs.length * turnCostPerMob;
 
   await setCombatSession(playerId, siteId, {
+    fightId: randomUUID(),
     playerId,
     siteId,
     currentRoom,
@@ -411,7 +428,7 @@ export async function resolveManualEncounterRound(
   if (!state) {
     // Session expired or server restarted — clear stale lockout
     await prisma.player.update({ where: { id: playerId }, data: { activeEncounterSiteId: null } }).catch(() => {});
-    throw new AppError(400, 'No active manual combat session. Call start-room first.', 'NO_COMBAT_SESSION');
+    throw noCombatSession();
   }
 
   // Refresh template from DB so mid-combat template switches take effect
@@ -519,18 +536,7 @@ export async function resolveManualEncounterRound(
   const { availableSlots: chestAvailableSlots } = await getInventoryState(playerId);
 
   const txResult = await prisma.$transaction(async (tx) => {
-    const freshSite = await tx.encounterSite.findFirst({
-      where: { id: siteId, playerId },
-      select: {
-        id: true, playerId: true, mobFamilyId: true, size: true,
-        zoneId: true,
-        discoveredAt: true, mobs: true, currentRoom: true, totalRooms: true,
-        roomStrategy: true,
-      },
-    });
-    if (!freshSite) {
-      throw new AppError(409, 'Encounter site is no longer available', 'ENCOUNTER_SITE_UNAVAILABLE');
-    }
+    const freshSite = await lockFoughtRoom(tx, playerId, siteId, state.currentRoom);
 
     const freshDecayed = applyEncounterSiteDecayInMemory(
       parseEncounterSiteMobs(freshSite.mobs),
@@ -561,7 +567,7 @@ export async function resolveManualEncounterRound(
 
     const overallCounts = countEncounterSiteState(mobs);
     let siteCleared = false;
-    let newCurrentRoom = freshSite.currentRoom ?? state.currentRoom;
+    let newCurrentRoom = state.currentRoom;
     let completionRewards: Awaited<ReturnType<typeof grantEncounterSiteChestRewardsTx>> | null = null;
 
     if (roomResolvedWithNewKills) {
@@ -610,32 +616,33 @@ export async function resolveManualEncounterRound(
     const allRounds = state.roundLogs;
 
     // Log room combat to activity history
-    await tx.activityLog.create({
-      data: {
-        playerId,
-        activityType: 'combat',
-        turnsSpent: state.turnCostCharged,
-        result: {
-          source: 'encounter_site_room',
-          siteId: state.siteId,
-          siteName: state.siteName ?? 'Unknown Site',
-          mobFamilyName: state.mobFamilyName ?? 'Unknown',
-          mobFamilyId: state.mobFamilyId,
-          zoneId: state.zoneId ?? '',
-          zoneName: state.zoneName ?? 'Unknown Zone',
-          room: state.currentRoom,
-          totalRooms: state.totalRooms,
-          outcome: roomCleared ? 'cleared' : 'defeated',
-          mode: 'manual',
-          roundsResolved: state.roundNumber,
-          rounds: allRounds,
-          initialMobs: state.initialMobs ?? [],
-          siteCleared,
-          chestReward: completionRewards,
-          rewards: { xp: xpAwarded },
-        } as unknown as Prisma.InputJsonObject,
-      },
-    });
+    const roomLog = {
+      source: 'encounter_site_room',
+      siteId: state.siteId,
+      siteName: state.siteName ?? 'Unknown Site',
+      mobFamilyName: state.mobFamilyName ?? 'Unknown',
+      mobFamilyId: state.mobFamilyId,
+      zoneId: state.zoneId ?? '',
+      zoneName: state.zoneName ?? 'Unknown Zone',
+      room: state.currentRoom,
+      totalRooms: state.totalRooms,
+      outcome: roomCleared ? 'cleared' : 'defeated',
+      mode: 'manual',
+      roundsResolved: state.roundNumber,
+      rounds: allRounds,
+      initialMobs: state.initialMobs ?? [],
+      siteCleared,
+      chestReward: completionRewards,
+      rewards: { xp: xpAwarded },
+    } as unknown as Prisma.InputJsonObject;
+    try {
+      await tx.activityLog.create({
+        data: { id: state.fightId, playerId, activityType: 'combat', turnsSpent: state.turnCostCharged, result: roomLog },
+      });
+    } catch (err) {
+      // The log is there already, so another request has saved this fight
+      throw isUniqueViolation(err) ? siteUnavailable() : err;
+    }
 
     return {
       turnSpend: spent,

@@ -96,27 +96,30 @@ describe('blockService', () => {
         },
       });
       expect(mockPrisma.friendship.updateMany).not.toHaveBeenCalled();
+      // A friend request of the same moment waits
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(
+        expect.arrayContaining([expect.stringContaining('account_id = ANY(')]),
+        [PLAYER_ACCOUNT_ID, TARGET_ACCOUNT_ID],
+      );
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerBlock.upsert);
     });
   });
 
   describe('unblockPlayer', () => {
     it('deletes block record when found', async () => {
-      mockPrisma.playerBlock.findFirst.mockResolvedValue({ id: 'block-1' });
-      mockPrisma.playerBlock.delete.mockResolvedValue({});
+      mockPrisma.playerBlock.deleteMany.mockResolvedValue({ count: 1 });
 
       await unblockPlayer(PLAYER_ID, 'block-1');
 
-      expect(mockPrisma.playerBlock.findFirst).toHaveBeenCalledWith({
+      expect(mockPrisma.playerBlock.deleteMany).toHaveBeenCalledExactlyOnceWith({
         where: { id: 'block-1', blockerId: PLAYER_ACCOUNT_ID },
-        select: { id: true },
       });
-      expect(mockPrisma.playerBlock.delete).toHaveBeenCalledWith({
-        where: { id: 'block-1' },
-      });
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), [PLAYER_ACCOUNT_ID]);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerBlock.deleteMany);
     });
 
     it('throws NOT_FOUND when block does not exist', async () => {
-      mockPrisma.playerBlock.findFirst.mockResolvedValue(null);
+      mockPrisma.playerBlock.deleteMany.mockResolvedValue({ count: 0 });
 
       await expect(unblockPlayer(PLAYER_ID, 'block-999')).rejects.toThrow(AppError);
       await expect(unblockPlayer(PLAYER_ID, 'block-999')).rejects.toMatchObject({

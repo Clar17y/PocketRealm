@@ -28,6 +28,7 @@ import {
   toInitialMobSnapshot,
   advanceToFirstAliveRoom,
   handleDecayedSiteClearance,
+  lockFoughtRoom,
   loadRoomMobsAsRaidState,
   handleEncounterDefeat,
   computeDefeatedMobXp,
@@ -48,6 +49,7 @@ export { parseEncounterMobSlot, makeEncounterMobId };
 
 // Re-exports from encounterSiteCombatCore so existing importers don't break
 export {
+  isSiteUnavailable,
   resolveEncounterRoomCombat,
   computeDefeatedMobXp,
   accumulateEncounterSiteXpContribution,
@@ -149,7 +151,7 @@ export async function autoResolveEncounterRoom(
 
   // All remaining rooms decayed — auto-clear site with chest reward
   if (!advanceResult) {
-    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site);
+    const { completionRewards, pendingLootSessionId } = await handleDecayedSiteClearance(playerId, siteId, site.currentRoom);
     return {
       outcome: 'site_cleared' as const,
       roundsResolved: 0,
@@ -217,19 +219,7 @@ export async function autoResolveEncounterRoom(
 
   // Persist in a DB transaction
   const txResult = await prisma.$transaction(async (tx) => {
-    // Re-fetch site and validate it still exists
-    const freshSite = await tx.encounterSite.findFirst({
-      where: { id: siteId, playerId },
-      select: {
-        id: true, playerId: true, mobFamilyId: true, size: true,
-        zoneId: true,
-        discoveredAt: true, mobs: true, currentRoom: true, totalRooms: true,
-        roomStrategy: true,
-      },
-    });
-    if (!freshSite) {
-      throw new AppError(409, 'Encounter site is no longer available', 'ENCOUNTER_SITE_UNAVAILABLE');
-    }
+    const freshSite = await lockFoughtRoom(tx, playerId, siteId, currentRoom);
 
     // Apply decay in-memory to get fresh mob state
     const freshDecayed = applyEncounterSiteDecayInMemory(
@@ -263,7 +253,7 @@ export async function autoResolveEncounterRoom(
     // Room/site clearing logic
     const overallCounts = countEncounterSiteState(mobs);
     let siteCleared = false;
-    let newCurrentRoom = freshSite.currentRoom ?? currentRoom;
+    let newCurrentRoom = currentRoom;
     let completionRewards: Awaited<ReturnType<typeof grantEncounterSiteChestRewardsTx>> | null = null;
 
     if (roomResolvedWithNewKills) {

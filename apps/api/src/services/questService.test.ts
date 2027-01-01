@@ -255,6 +255,8 @@ describe('claimQuestReward', () => {
     expect(result.tokensAwarded).toBe(5);
     expect(result.newBalance).toBe(47);
     expect(db.$transaction).toHaveBeenCalled();
+    // Otherwise two requests of the same moment both find the quest unclaimed
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.playerQuest.findFirst);
   });
 
   it('throws if quest not found', async () => {
@@ -568,7 +570,7 @@ describe('rerollQuest', () => {
     });
 
     // Transaction: delete old, create new, update state
-    db.playerQuest.delete.mockResolvedValue({});
+    db.playerQuest.deleteMany.mockResolvedValue({ count: 1 });
     db.playerQuest.create.mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
       id: 'q-new',
       ...data,
@@ -584,7 +586,7 @@ describe('rerollQuest', () => {
 
     expect(result.id).toBe('q-new');
     expect(result.questKey).not.toBe('kill_mobs');
-    expect(db.playerQuest.delete).toHaveBeenCalledWith({ where: { id: 'q-old' } });
+    expect(db.playerQuest.deleteMany).toHaveBeenCalledWith({ where: { id: 'q-old', status: 'active' } });
     expect(db.playerQuestState.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { playerId: PLAYER_ID },
@@ -673,6 +675,34 @@ describe('rerollQuest', () => {
     ]);
 
     await expect(rerollQuest(PLAYER_ID, 'q1', NOW)).rejects.toThrow(/no alternative/i);
+  });
+
+  describe('while another action of the player ends', () => {
+    beforeEach(() => {
+      db.playerQuest.findFirst.mockResolvedValue({ id: 'q1', cadence: 'daily', status: 'active', expiresAt: TOMORROW });
+      db.player.findUnique.mockResolvedValue({ characterLevel: 5 });
+      db.playerQuest.findMany.mockResolvedValue([{ questKey: 'kill_mobs' }]);
+      db.playerZoneDiscovery.count.mockResolvedValue(5);
+      db.playerBestiaryPrefix.findFirst.mockResolvedValue({ playerId: PLAYER_ID });
+    });
+
+    it('counts a reroll that has just been used', async () => {
+      db.playerQuestState.findUnique.mockImplementation(async () => ({
+        playerId: PLAYER_ID,
+        rerollsUsed: db.$queryRaw.mock.calls.length > 0 ? 1 : 0,
+      }));
+
+      await expect(rerollQuest(PLAYER_ID, 'q1', NOW)).rejects.toMatchObject({ code: 'NO_REROLLS' });
+      expect(db.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([[PLAYER_ID]]);
+    });
+
+    it('keeps a quest that has just been completed', async () => {
+      db.playerQuestState.findUnique.mockResolvedValue({ playerId: PLAYER_ID, rerollsUsed: 0 });
+      db.playerQuest.deleteMany.mockResolvedValue({ count: 0 });
+
+      await expect(rerollQuest(PLAYER_ID, 'q1', NOW)).rejects.toMatchObject({ code: 'QUEST_NOT_ACTIVE' });
+      expect(db.playerQuest.create).not.toHaveBeenCalled();
+    });
   });
 });
 

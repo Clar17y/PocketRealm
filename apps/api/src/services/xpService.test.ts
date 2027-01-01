@@ -107,6 +107,15 @@ describe('grantSkillXp', () => {
 
   // ── Basic happy path ───────────────────────────────────────────────
   describe('basic XP grant', () => {
+    it('holds the player before it uses an XP scroll', async () => {
+      setupBasicMocks();
+
+      await grantSkillXp('p1', 'melee', 100, now);
+
+      expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockedConsumeBuffIfActive);
+    });
+
     it('handles zero rawXpGain gracefully', async () => {
       setupBasicMocks();
       const result = await grantSkillXp('p1', 'melee', 0, now);

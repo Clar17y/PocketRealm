@@ -216,7 +216,7 @@ describe('potionService', () => {
 
       expect(mockPrisma.item.update).toHaveBeenCalledWith({
         where: { id: 'item-1' },
-        data: { quantity: 4 },
+        data: { quantity: { decrement: 1 } },
       });
     });
 
@@ -253,7 +253,7 @@ describe('potionService', () => {
       });
       expect(mockPrisma.item.update).toHaveBeenCalledWith({
         where: { id: 'item-2' },
-        data: { quantity: 2 },
+        data: { quantity: { decrement: 1 } },
       });
       expect(result).toEqual({
         fullyConsumedIds: ['item-1'],
@@ -277,7 +277,7 @@ describe('potionService', () => {
       expect(mockPrisma.item.findMany).toHaveBeenCalledTimes(1);
       expect(mockPrisma.item.update).toHaveBeenCalledWith({
         where: { id: 'item-1' },
-        data: { quantity: 7 },
+        data: { quantity: { decrement: 3 } },
       });
     });
 
@@ -307,6 +307,19 @@ describe('potionService', () => {
       expect(fakeTx.item.findMany).toHaveBeenCalled();
       expect(fakeTx.item.update).toHaveBeenCalled();
       expect(mockPrisma.item.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('holds the player in a transaction of its own before it looks at the stacks', async () => {
+      mockPrisma.item.findMany.mockResolvedValue([{ id: 'item-1', quantity: 3 }]);
+
+      await deductConsumedPotions('player-1', [
+        { templateId: 'tmpl-1', name: 'Potion', round: 1, healAmount: 50 },
+      ]);
+
+      expect(mockPrisma.$transaction).toHaveBeenCalledOnce();
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['player-1']);
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.item.findMany);
     });
   });
 });

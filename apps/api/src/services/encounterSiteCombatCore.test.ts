@@ -3,7 +3,14 @@ import { makeEncounterMobId, type EncounterMobSlot, type ExpeditionRoundLog } fr
 
 const databaseMocks = vi.hoisted(() => ({
   prisma: {
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
     encounterSite: {
+      deleteMany: vi.fn(),
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    player: {
       update: vi.fn(),
     },
     mobFamily: {
@@ -21,11 +28,22 @@ const worldEventMocks = vi.hoisted(() => ({
   computeZoneModifiers: vi.fn(),
 }));
 
+const rewardMocks = vi.hoisted(() => ({
+  getInventoryState: vi.fn(),
+  grantEncounterSiteChestRewardsTx: vi.fn(),
+}));
+
 vi.mock('@pocketrealm/database', () => ({ prisma: databaseMocks.prisma, Prisma: {} }));
 vi.mock('./worldEventService', () => worldEventMocks);
+vi.mock('./inventoryService', () => ({ getInventoryState: rewardMocks.getInventoryState }));
+vi.mock('./chestService', () => ({ grantEncounterSiteChestRewardsTx: rewardMocks.grantEncounterSiteChestRewardsTx }));
 
+import { AppError } from '../middleware/errorHandler';
 import {
+  advanceToFirstAliveRoom,
   countEncounterSiteHits,
+  handleDecayedSiteClearance,
+  isSiteUnavailable,
   loadRoomMobsAsRaidState,
 } from './encounterSiteCombatCore';
 
@@ -109,6 +127,82 @@ function makeRoundLog(overrides: Partial<ExpeditionRoundLog['phases']> = {}): Ex
     telegraphs: [],
   };
 }
+
+const siteUnavailable = { statusCode: 409, code: 'ENCOUNTER_SITE_UNAVAILABLE' };
+
+describe('advanceToFirstAliveRoom', () => {
+  const { prisma } = databaseMocks;
+  const nextRoom = [{ ...makeEncounterSlot(3, 'trash'), room: 3 }];
+  const mobs = [{ ...makeEncounterSlot(1, 'trash'), status: 'decayed' as const }, ...nextRoom];
+
+  it('moves a site on whose room has decayed', async () => {
+    prisma.encounterSite.updateMany.mockResolvedValue({ count: 1 });
+
+    expect(await advanceToFirstAliveRoom({ id: 'site-1', currentRoom: 1 }, mobs, 3)).toEqual({ currentRoom: 3, roomMobs: nextRoom });
+    expect(prisma.encounterSite.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'site-1', currentRoom: 1 },
+      data: { currentRoom: 3 },
+    });
+  });
+
+  it('refuses a site that a fight has moved on meanwhile', async () => {
+    prisma.encounterSite.updateMany.mockResolvedValue({ count: 0 });
+
+    const refusal = await advanceToFirstAliveRoom({ id: 'site-1', currentRoom: 1 }, mobs, 3).catch((error: unknown) => error);
+    expect(refusal).toMatchObject(siteUnavailable);
+    expect(isSiteUnavailable(refusal)).toBe(true);
+    expect(isSiteUnavailable(new AppError(409, 'Not enough turns', 'TURN_STATE_CHANGED'))).toBe(false);
+  });
+});
+
+describe('handleDecayedSiteClearance', () => {
+  const { prisma } = databaseMocks;
+  const rewards = { overflow: [] };
+  const site = {
+    mobFamilyId: 'spiders',
+    zoneId: 'zone-1',
+    currentRoom: 2,
+    totalRooms: 2,
+    roomStrategy: [{ room: 1, mode: 'auto', bonusEligible: true }],
+    mobs: { mobs: [{ ...makeEncounterSlot(0, 'elite'), status: 'defeated' }] },
+  };
+
+  beforeEach(() => {
+    prisma.$transaction.mockImplementation(async (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma));
+    rewardMocks.getInventoryState.mockResolvedValue({ availableSlots: 5 });
+    rewardMocks.grantEncounterSiteChestRewardsTx.mockResolvedValue(rewards);
+  });
+
+  it('holds the player and then the site before it opens the chest', async () => {
+    prisma.encounterSite.findFirst.mockImplementation(async () => (prisma.$queryRaw.mock.calls.length === 2 ? site : null));
+
+    expect(await handleDecayedSiteClearance('p1', 'site-1', 2)).toEqual({ completionRewards: rewards, pendingLootSessionId: null });
+    expect(prisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1'], 'site-1']);
+    expect(rewardMocks.grantEncounterSiteChestRewardsTx).toHaveBeenCalledExactlyOnceWith(prisma, {
+      playerId: 'p1',
+      mobFamilyId: 'spiders',
+      zoneId: 'zone-1',
+      totalRooms: 2,
+      autoResolvedBonusRooms: 1,
+      defeatedPromotedRoleCounts: { elite: 1 },
+      availableSlots: 5,
+    });
+    expect(prisma.encounterSite.deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { id: 'site-1', playerId: 'p1' } });
+    expect(prisma.player.update).toHaveBeenCalledExactlyOnceWith({ where: { id: 'p1' }, data: { activeEncounterSiteId: null } });
+  });
+
+  it.each([
+    ['is already gone', null],
+    ['a fight has moved on', { ...site, currentRoom: 3 }],
+  ])('gives no chest for a site that %s', async (_name, found) => {
+    prisma.encounterSite.findFirst.mockResolvedValue(found);
+
+    await expect(handleDecayedSiteClearance('p1', 'site-1', 2)).rejects.toMatchObject(siteUnavailable);
+    expect(rewardMocks.grantEncounterSiteChestRewardsTx).not.toHaveBeenCalled();
+    expect(prisma.encounterSite.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.player.update).not.toHaveBeenCalled();
+  });
+});
 
 describe('countEncounterSiteHits', () => {
   it('returns zero for empty rounds', () => {

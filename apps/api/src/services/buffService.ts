@@ -1,5 +1,6 @@
 import { prisma, Prisma } from '@pocketrealm/database';
 import type { PlayerBuffData } from '@pocketrealm/shared';
+import { lockPlayers } from '../utils/rowLocks';
 
 export interface CombatBuffs {
   damageBoost: number;
@@ -57,7 +58,7 @@ export async function consumeBuff(tx: Prisma.TransactionClient, playerId: string
 /**
  * Check for an active buff and consume one use if it exists.
  * Returns the bonus value (0 if no buff).
- * Must be called within a Prisma transaction.
+ * Must be called within a Prisma transaction that holds the player.
  */
 export async function consumeBuffIfActive(tx: Prisma.TransactionClient, playerId: string, buffType: string): Promise<number> {
   const buff = await tx.playerBuff.findUnique({
@@ -118,6 +119,7 @@ export async function consumeBuffChargesPerMob(
   playerId: string,
   uses: CombatBuffRemainingUses,
 ): Promise<void> {
+  await lockPlayers(tx, playerId);
   if (uses.damage > 0) { await consumeBuffIfActive(tx, playerId, 'combat_damage'); uses.damage--; }
   if (uses.defence > 0) { await consumeBuffIfActive(tx, playerId, 'combat_defence'); uses.defence--; }
   if (uses.durability > 0) { await consumeBuffIfActive(tx, playerId, 'durability_shield'); uses.durability--; }
@@ -143,6 +145,7 @@ export async function consumeCombatBuffs(
   playerId: string,
   buffs: CombatBuffs,
 ): Promise<void> {
+  await lockPlayers(tx, playerId);
   if (buffs.damageBoost > 0) await consumeBuffIfActive(tx, playerId, 'combat_damage');
   if (buffs.defenceBoost > 0) await consumeBuffIfActive(tx, playerId, 'combat_defence');
   if (buffs.durabilityShield > 0) await consumeBuffIfActive(tx, playerId, 'durability_shield');
@@ -151,6 +154,7 @@ export async function consumeCombatBuffs(
 /** Consume a buff in its own transaction when the caller has no transaction context. */
 export async function consumeBuffStandalone(playerId: string, buffType: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
     await consumeBuffIfActive(tx, playerId, buffType);
   });
 }

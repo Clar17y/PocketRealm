@@ -98,6 +98,8 @@ describe('startProject', () => {
 
     await expect(startProject(PLAYER_ID, GUILD_ID, 'guild_forge'))
       .rejects.toThrow('already has an active project');
+    // Only then it sees a project that another officer has just started
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.guildProject.findFirst);
   });
 
   it('throws if prerequisites not met', async () => {
@@ -170,6 +172,22 @@ describe('getGuildProjects', () => {
     expect(result[0].projectKey).toBe('guild_forge');
     expect(result[0].turnsContributed).toBe(50_000);
     expect(result[0].contributions[0].username).toBe('Alice');
+  });
+});
+
+describe('a contribution', () => {
+  it.each([
+    ['turns', () => contributeTurns(PLAYER_ID, GUILD_ID, 'proj-1', 5_000)],
+    ['materials', () => contributeMaterials(PLAYER_ID, GUILD_ID, 'proj-1', 'tmpl-iron-ore', 1)],
+  ])('of %s holds the player, the guild and the project before it reads what is left', async (_what, contribute) => {
+    db.guildMember.findUnique.mockResolvedValue(makeMember('member'));
+    db.guildProject.findFirst.mockResolvedValue(null);
+
+    await expect(contribute()).rejects.toThrow('Project not found or not active');
+
+    const tables = db.$queryRaw.mock.calls.map(([sql]: [string[]]) => /FROM "(\w+)"/.exec(sql.join(''))?.[1]);
+    expect(tables).toEqual(['players', 'guilds', 'guild_projects']);
+    expect(db.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(db.guildProject.findFirst.mock.invocationCallOrder[0]);
   });
 });
 
@@ -700,7 +718,7 @@ describe('contributeMaterials', () => {
 
     expect(db.item.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
-      data: { quantity: 90 },
+      data: { quantity: { decrement: 10 } },
     });
     expect(db.guildProject.update).toHaveBeenCalledWith({
       where: { id: 'proj-1' },

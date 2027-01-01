@@ -427,6 +427,7 @@ describe('achievementService', () => {
       const result = await claimReward('p1', 'combat_kills_1000');
       expect(result.success).toBe(true);
       expect(result.rewards).toBeDefined();
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerAchievement.updateMany);
     });
 
     it('throws if achievement not unlocked', async () => {

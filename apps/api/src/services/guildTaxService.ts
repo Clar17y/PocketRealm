@@ -2,6 +2,7 @@ import { Prisma, prisma } from '@pocketrealm/database';
 import { PREMIUM_CONSTANTS, TURN_CONSTANTS, type TaxInfo } from '@pocketrealm/shared';
 import { calculateCurrentTurns, calculateTimeToCapMs, calculateTurnProgress } from '@pocketrealm/game-engine';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { calculateTreasuryCap } from './guildService';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
 import { spendPlayerTurnsTx, type SpendTurnsResult } from './turnBankService';
@@ -57,6 +58,7 @@ export function taxInfoFromResult(result: TaxResult): TaxInfo | null {
  * Inflate a fixed turn cost by the guild tax rate, spend the inflated amount,
  * and route the tax to the guild treasury — all in one atomic step.
  * Use for fixed-cost routes (crafting, forge, salvage, travel).
+ * The player is held afterwards, also when it is free.
  */
 export async function spendWithTaxTx(
   tx: Prisma.TransactionClient,
@@ -64,6 +66,7 @@ export async function spendWithTaxTx(
   baseCost: number,
 ): Promise<{ turnSpend: SpendTurnsResult; taxResult: TaxResult }> {
   if (baseCost <= 0) {
+    await lockPlayers(tx, playerId);
     const now = new Date();
     const [bank, hasActivePremiumEntitlement] = await Promise.all([
       tx.turnBank.findUnique({ where: { playerId } }),
@@ -136,12 +139,13 @@ export async function applyGuildTaxTx(
     const actualTax = Math.min(taxAmount, cap - membership.guild.treasuryTurns);
 
     if (actualTax > 0) {
-      await tx.guild.update({
+      // Not `update`, because the guild can remove this member or disband at the same moment
+      await tx.guild.updateMany({
         where: { id: membership.guild.id },
         data: { treasuryTurns: { increment: actualTax } },
       });
-      await tx.guildMember.update({
-        where: { guildId_playerId: { guildId: membership.guild.id, playerId } },
+      await tx.guildMember.updateMany({
+        where: { guildId: membership.guild.id, playerId },
         data: {
           totalTurnsContributed: { increment: actualTax },
           weeklyTurnsContributed: { increment: actualTax },
@@ -172,4 +176,22 @@ export async function applyGuildTax(
   return prisma.$transaction(async (tx) => {
     return applyGuildTaxTx(tx, playerId, turnAmount);
   });
+}
+
+/**
+ * Takes turns from the treasury, or throws `refusal` if there are too few.
+ * The database compares, because two officers can spend at the same moment.
+ * It also holds the guild until the transaction ends, so checks after this call see what the other one did.
+ */
+export async function spendGuildTurnsTx(
+  tx: Prisma.TransactionClient,
+  guildId: string,
+  amount: number,
+  refusal: AppError,
+): Promise<void> {
+  const { count } = await tx.guild.updateMany({
+    where: { id: guildId, treasuryTurns: { gte: amount } },
+    data: { treasuryTurns: { decrement: amount } },
+  });
+  if (count === 0) throw refusal;
 }

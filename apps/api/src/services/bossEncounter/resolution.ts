@@ -580,7 +580,8 @@ export async function checkAndResolveDueBossRounds(io: SocketServer | null): Pro
     select: { id: true },
   });
 
+  // Looks again whether the round is due, because the timer or another request can have resolved it meanwhile
   for (const encounter of dueEncounters) {
-    await resolveBossRound(encounter.id, io);
+    await resolveDueBossEncounter(encounter.id, io);
   }
 }

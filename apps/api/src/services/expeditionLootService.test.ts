@@ -117,6 +117,16 @@ describe('distributeRoomLoot', () => {
     expect(rollAndGrantLoot).toHaveBeenCalledTimes(3);
   });
 
+  it('goes on with the next mob when the loot of one fails', async () => {
+    vi.mocked(enrichLootWithNames).mockRejectedValueOnce(new Error('Connection lost'));
+    vi.mocked(enrichLootWithNames).mockResolvedValueOnce([{ itemTemplateId: 'tmpl-1', quantity: 2, itemName: 'Iron Ore' }]);
+
+    const result = await distributeRoomLoot([{ playerId: 'p1', roomDamage: 100, roomHealing: 0 }], 'trash', 1, ['mob-1', 'mob-2']);
+
+    expect(rollAndGrantLoot).toHaveBeenCalledTimes(2);
+    expect(result['p1']!.loot).toEqual([{ itemTemplateId: 'tmpl-1', quantity: 2, itemName: 'Iron Ore' }]);
+  });
+
   it('enriches loot drops with item names', async () => {
     const mockDrops = [
       { itemTemplateId: 'tmpl-1', quantity: 2, rarity: 'common' },
@@ -179,6 +189,21 @@ describe('awardRoomTokens', () => {
       where: { id: { in: ['p1', 'p2', 'p3'] } },
       data: { expeditionTokens: { increment: expect.any(Number) } },
     });
+    // All members are held first, in the usual order
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1', 'p2', 'p3']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.updateMany);
+  });
+
+  it('adds up what the members earned while it holds the expedition', async () => {
+    await awardRoomTokens([{ playerId: 'p1' }], 'trash', 1, 'exp-1');
+
+    expect(mockPrisma.guildExpeditionMember.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { expeditionId: 'exp-1', playerId: { in: ['p1'] } },
+      data: { tokensEarned: { increment: 5 } },
+    });
+    // A round in the next room changes the same members. Both lock the expedition first and then the players
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual(['exp-1', ['p1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guildExpeditionMember.updateMany);
   });
 
   it('scales tokens by tier multiplier', async () => {

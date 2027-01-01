@@ -60,6 +60,7 @@ What scales today:
 What must remain single-owner today:
 - Boss encounter and guild expedition round timers. The registry is in-process and rehydrates `nextRoundAt` rows on boot.
 - Any deployment shape that runs more than one API process without a timer lease risks duplicate round resolution. Use one Render instance/worker for the API until that lease exists. The [other backends](#other-backends-render) may run beside it, one process of each.
+- The queue in which the actions of one account wait for each other. It is in-process too, see [Simultaneous Requests](./design-decisions.md#simultaneous-requests).
 
 ## Environment Variables
 

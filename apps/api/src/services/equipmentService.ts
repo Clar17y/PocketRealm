@@ -207,12 +207,14 @@ export async function equipItem(
 
   const required = getRequiredAttribute(item.template, numbers);
   await prisma.$transaction(async (tx) => {
-    if (required) {
-      // The lock keeps an Attribute Reset Scroll from taking the points back before the piece is on.
-      const [player] = await tx.$queryRaw<{ attributes: unknown }[]>`SELECT attributes FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
-      if (normalizePlayerAttributes(player?.attributes)[required.attribute] < required.points) {
-        throw new AppError(400, `Insufficient ${required.attribute} to equip item (requires ${required.points})`, 'INSUFFICIENT_ATTRIBUTE');
-      }
+    // The lock also keeps an Attribute Reset Scroll from taking the points back before the piece is on.
+    const [player] = await tx.$queryRaw<{ attributes: unknown }[]>`SELECT attributes FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
+    if (required && normalizePlayerAttributes(player?.attributes)[required.attribute] < required.points) {
+      throw new AppError(400, `Insufficient ${required.attribute} to equip item (requires ${required.points})`, 'INSUFFICIENT_ATTRIBUTE');
+    }
+    // It can have been sold or salvaged since it was read above
+    if (await tx.item.count({ where: { id: itemId, ownerId: playerId } }) === 0) {
+      throw new AppError(404, 'Item not found', 'NOT_FOUND');
     }
 
     // Ensure the item isn't equipped in another slot (same player)

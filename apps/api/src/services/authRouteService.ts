@@ -7,6 +7,7 @@ import { verifyRefreshToken } from '../middleware/auth';
 import { ensureEquipmentSlots } from '../services/equipmentService';
 import { ensureStarterDiscoveries, ensureStarterEncounterAndNodes } from '../services/zoneDiscoveryService';
 import { validatePassword } from '../utils/passwordValidation';
+import { isUniqueViolation } from '../utils/safeUpsert';
 import {
   createEmailVerificationToken,
   hashToken,
@@ -106,9 +107,8 @@ export async function registerAccount(input: AnonymousRouteServiceRequest): Prom
     findPlayerByRealmUsername(body.username, null),
   ]);
 
-  if (existingAccount || existingPlayer) {
-    throw new AppError(409, 'Username or email already taken', 'USER_EXISTS');
-  }
+  const userExists = new AppError(409, 'Username or email already taken', 'USER_EXISTS');
+  if (existingAccount || existingPlayer) throw userExists;
 
   // Hash password
   const passwordHash = await bcrypt.hash(body.password, AUTH_CONSTANTS.BCRYPT_ROUNDS);
@@ -207,6 +207,9 @@ export async function registerAccount(input: AnonymousRouteServiceRequest): Prom
       account,
       player,
     };
+  }).catch((err: unknown) => {
+    // Somebody else can take the name or the address after the check above
+    throw isUniqueViolation(err) ? userExists : err;
   });
 
   const { accessToken, refreshToken } = await issueAccountSession(

@@ -1,8 +1,9 @@
 import { prisma } from '@pocketrealm/database';
 import { MAIL_CONSTANTS, type FriendMailEntry } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
-import { isBlocked } from './blockService';
+import { lockAccounts } from '../utils/rowLocks';
 import { sanitizeUserText } from '../utils/sanitize';
+import { blocksBetween } from './blockService';
 
 async function getPlayerSummary(playerId: string): Promise<{
   id: string;
@@ -73,30 +74,36 @@ export async function sendMail(
     throw new AppError(400, 'Cannot send mail to yourself', 'SELF_MAIL');
   }
 
-  // Check friendship (either direction)
-  const friendship = await prisma.friendship.findFirst({
-    where: {
-      status: 'accepted',
-      OR: [
-        { senderId: sender.accountId, receiverId: recipient.accountId },
-        { senderId: recipient.accountId, receiverId: sender.accountId },
-      ],
-    },
-    select: { id: true },
-  });
-  if (!friendship) {
-    throw new AppError(400, 'You must be friends to send mail', 'NOT_FRIENDS');
-  }
-
-  // Check blocks in both directions
-  if (await isBlocked(senderId, recipientId) || await isBlocked(recipientId, senderId)) {
-    throw new AppError(400, 'Cannot send mail to this player', 'BLOCKED');
-  }
-
   const truncatedSubject = sanitizeUserText(subject).slice(0, MAIL_CONSTANTS.MAX_SUBJECT_LENGTH);
   const truncatedBody = sanitizeUserText(body).slice(0, MAIL_CONSTANTS.MAX_BODY_LENGTH);
 
   const mail = await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, sender.accountId, recipient.accountId);
+
+    // Check friendship (either direction)
+    const friendship = await tx.friendship.findFirst({
+      where: {
+        status: 'accepted',
+        OR: [
+          { senderId: sender.accountId, receiverId: recipient.accountId },
+          { senderId: recipient.accountId, receiverId: sender.accountId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!friendship) {
+      throw new AppError(400, 'You must be friends to send mail', 'NOT_FRIENDS');
+    }
+
+    // Check blocks in both directions
+    const block = await tx.playerBlock.findFirst({
+      where: blocksBetween(sender.accountId, recipient.accountId),
+      select: { id: true },
+    });
+    if (block) {
+      throw new AppError(400, 'Cannot send mail to this player', 'BLOCKED');
+    }
+
     // Atomic gold deduction — only decrements if balance is sufficient
     const { count } = await tx.player.updateMany({
       where: { id: senderId, gold: { gte: MAIL_CONSTANTS.GOLD_COST } },
@@ -271,9 +278,9 @@ export async function readMail(
     throw new AppError(404, 'Mail not found', 'NOT_FOUND');
   }
 
-  // Mark as read if recipient is reading and not yet read
+  // Mark as read if recipient is reading and not yet read, and if it is still there
   if (mail.recipientId === player.accountId && !mail.isRead) {
-    await prisma.friendMail.update({
+    await prisma.friendMail.updateMany({
       where: { id: mailId },
       data: { isRead: true },
     });
@@ -292,46 +299,27 @@ export async function deleteMail(
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const mail = await prisma.friendMail.findFirst({
-    where: {
-      id: mailId,
-      OR: [{ senderId: player.accountId }, { recipientId: player.accountId }],
-    },
-    select: {
-      id: true,
-      senderId: true,
-      recipientId: true,
-      isDeletedBySender: true,
-      isDeletedByRecipient: true,
-    },
-  });
+  await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, player.accountId);
 
-  if (!mail) {
-    throw new AppError(404, 'Mail not found', 'NOT_FOUND');
-  }
-
-  const isSender = mail.senderId === player.accountId;
-  const isRecipient = mail.recipientId === player.accountId;
-  const otherSideDeleted = isSender ? mail.isDeletedByRecipient : mail.isDeletedBySender;
-
-  // If other side already deleted (or same player is both — shouldn't happen), hard-delete
-  if (otherSideDeleted) {
-    await prisma.friendMail.delete({ where: { id: mailId } });
-    return;
-  }
-
-  // Soft-delete for this side
-  if (isSender && !isRecipient) {
-    await prisma.friendMail.update({
-      where: { id: mailId },
+    // Soft-delete for this side
+    const sent = await tx.friendMail.updateMany({
+      where: { id: mailId, senderId: player.accountId },
       data: { isDeletedBySender: true },
     });
-  } else if (isRecipient) {
-    await prisma.friendMail.update({
-      where: { id: mailId },
+    const received = await tx.friendMail.updateMany({
+      where: { id: mailId, recipientId: player.accountId },
       data: { isDeletedByRecipient: true },
     });
-  }
+    if (sent.count + received.count === 0) {
+      throw new AppError(404, 'Mail not found', 'NOT_FOUND');
+    }
+
+    // Hard-delete once both sides have deleted it. They can do so at the same moment.
+    await tx.friendMail.deleteMany({
+      where: { id: mailId, isDeletedBySender: true, isDeletedByRecipient: true },
+    });
+  });
 }
 
 export async function getUnreadCount(playerId: string): Promise<number> {

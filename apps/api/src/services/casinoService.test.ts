@@ -376,6 +376,9 @@ describe('resolveRound (via getCurrentRound)', () => {
         data: { gold: { increment: 200 } },
       })
     );
+    // All winners are held before the first one is paid
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.update);
   });
 
   it('aggregates payouts for same player with multiple winning bets', async () => {
@@ -744,6 +747,16 @@ describe('placeBet', () => {
       })
     );
   });
+
+  it('reads gold and bets only after it holds the player', async () => {
+    setupActiveBettingRound();
+    mockPrisma.player.findUnique.mockResolvedValue({ gold: 500, username: 'X' });
+
+    await placeBet('p1', 'red', 'red', 100);
+
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.player.findUnique);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.rouletteBet.count);
+  });
 });
 
 // ── getRouletteHistory ──────────────────────────────────────────
@@ -956,6 +969,38 @@ describe('getOrCreateRound (via placeBet)', () => {
       expect.any(String),
       'EX',
       CASINO_CONSTANTS.ROUND_DURATION_SECONDS + 10,
+      'NX',
     );
+  });
+
+  it('joins the round that somebody else has started in the same moment', async () => {
+    const store = new Map<string, string>();
+    mockRedis.get.mockImplementation(async (key: string) => store.get(key) ?? null);
+    mockRedis.set.mockImplementation(async (key: string, value: string, ...options: unknown[]) => {
+      if (options.includes('NX') && store.has(key)) return null;
+      store.set(key, value);
+      return 'OK';
+    });
+    mockPrisma.rouletteRound.create
+      .mockResolvedValueOnce({ id: 'round-1' })
+      .mockResolvedValueOnce({ id: 'round-2' });
+
+    const rounds = await Promise.all([getCurrentRound(), getCurrentRound()]);
+
+    expect(rounds.map((round) => round.roundId)).toEqual(['round-1', 'round-1']);
+    expect(mockPrisma.rouletteRound.delete).toHaveBeenCalledExactlyOnceWith({ where: { id: 'round-2' } });
+  });
+
+  it('closes the betting when it resolves a round that is over', async () => {
+    const startedAt = Date.now() - CASINO_CONSTANTS.ROUND_DURATION_SECONDS * 1000;
+    mockRedis.get.mockImplementation(async (key: string) => (
+      key === 'roulette:current_round' ? JSON.stringify({ roundId: 'over', startedAt }) : null
+    ));
+    mockRedis.set.mockResolvedValue('OK');
+    mockPrisma.rouletteBet.findMany.mockResolvedValue([]);
+
+    await expect(placeBet('p1', 'red', 'red', 100)).rejects.toThrow('Betting window closed');
+    expect(mockPrisma.rouletteRound.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'over' } }));
+    expect(mockPrisma.rouletteRound.create).not.toHaveBeenCalled();
   });
 });

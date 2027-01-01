@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PREMIUM_CONSTANTS, TURN_CONSTANTS } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
+import { prisma } from '@pocketrealm/database';
 import {
   getTurnState,
   spendPlayerTurns,
+  spendPlayerTurnsTx,
   refundPlayerTurns,
+  refundPlayerTurnsTx,
 } from './turnBankService';
 const now = new Date('2025-06-01T12:00:00Z');
 
@@ -162,6 +165,26 @@ describe('spendPlayerTurns', () => {
       'Turn bank state changed'
     );
     expect(mockPrisma.turnBank.updateMany).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('in the transaction of an action', () => {
+  it.each([
+    ['spends', spendPlayerTurnsTx, 400],
+    ['refunds', refundPlayerTurnsTx, 600],
+  ])('holds the player before it %s turns', async (_what, change, currentTurns) => {
+    mockPrisma.player.findUnique.mockResolvedValue({ isPremium: false });
+    mockPrisma.turnBank.findUnique.mockResolvedValue({
+      currentTurns: 500,
+      regenProgress: 0,
+      lastRegenAt: now,
+    });
+    mockPrisma.turnBank.updateMany.mockResolvedValue({ count: 1 });
+
+    expect(await change(prisma, 'p1', 100, now)).toMatchObject({ currentTurns });
+
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.turnBank.findUnique);
   });
 });
 

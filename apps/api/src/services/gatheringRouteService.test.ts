@@ -7,6 +7,7 @@ vi.mock('./turnBankService', () => ({
   spendPlayerTurnsTx: vi.fn(async (_tx: unknown, _playerId: string, spent: number) => ({ spent })),
 }));
 vi.mock('./inventoryService', () => ({
+  addStackableItem: vi.fn(),
   addStackableItemTx: vi.fn().mockResolvedValue({ itemId: 'ore-stack', created: true }),
   assertNotOverEncumbered: vi.fn(),
   getInventoryState: vi.fn().mockResolvedValue({ availableSlots: 5 }),
@@ -51,6 +52,7 @@ vi.mock('../utils/routeHelpers', () => ({
 import { mockPrisma } from '../__test__/setup';
 import { getGameNumbers } from './gameNumbersService';
 import { mineResourceNode } from './gatheringRouteService';
+import { addStackableItem, addStackableItemTx } from './inventoryService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { computeZoneModifiers } from './worldEventService';
 
@@ -107,5 +109,20 @@ describe('mineResourceNode', () => {
 
     expect(body).toMatchObject({ turns: { spent }, results: { actions }, yieldBreakdown: { turnCostPerAction } });
     expect(spendPlayerTurnsTx).toHaveBeenCalledWith(expect.anything(), PLAYER.playerId, spent);
+  });
+
+  it('puts a gem into the backpack as loot, which holds the player', async () => {
+    vi.mocked(computeZoneModifiers).mockReturnValue({ resourceYieldMultiplier: 1 } as ReturnType<typeof computeZoneModifiers>);
+    vi.mocked(addStackableItem).mockResolvedValue({ itemId: 'gem-stack', quantity: 1, created: true });
+    mockPrisma.itemTemplate.findFirst.mockResolvedValue({ id: 'gem' });
+    mockPrisma.playerEquipment.findMany.mockResolvedValue([]);
+    const roll = vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const { body } = await mine(40);
+    roll.mockRestore();
+
+    expect(body).toMatchObject({ gemCrit: { itemId: 'gem-stack', gemsFound: 1 } });
+    expect(addStackableItem).toHaveBeenCalledExactlyOnceWith(PLAYER.playerId, 'gem', 1);
+    expect(addStackableItemTx).toHaveBeenCalledExactlyOnceWith(expect.anything(), PLAYER.playerId, 'ore', expect.any(Number));
   });
 });

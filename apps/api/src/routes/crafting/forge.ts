@@ -27,6 +27,7 @@ import {
   assertZoneAllowsCrafting,
   getRecipeDiscountedCost,
   getValidatedSacrificialItem,
+  takeUnwornItems,
   forgeUpgradeSchema,
   forgeRerollSchema,
 } from '../../services/crafting/helpers';
@@ -79,14 +80,7 @@ forgeRouter.post('/upgrade', asyncHandler(async (req, res) => {
 
     const { turnSpend, taxResult } = await prisma.$transaction(async (tx) => {
       const { turnSpend: spent, taxResult: tax } = await spendWithTaxTx(tx, playerId, upgradeCost);
-      const consumed = await tx.item.deleteMany({
-        where: {
-          id: sacrificial.id,
-          ownerId: playerId,
-          quantity: 1,
-        },
-      });
-      if (consumed.count !== 1) {
+      if (!await takeUnwornItems(tx, playerId, [sacrificial.id])) {
         throw new AppError(409, 'Sacrificial item is no longer available', 'FORGE_SACRIFICE_UNAVAILABLE');
       }
       return { turnSpend: spent, taxResult: tax };
@@ -346,14 +340,7 @@ forgeRouter.post('/reroll', asyncHandler(async (req, res) => {
 
     const { turnSpend, taxResult } = await prisma.$transaction(async (tx) => {
       const { turnSpend: spent, taxResult: tax } = await spendWithTaxTx(tx, playerId, rerollCost);
-      const consumed = await tx.item.deleteMany({
-        where: {
-          id: sacrificial.id,
-          ownerId: playerId,
-          quantity: 1,
-        },
-      });
-      if (consumed.count !== 1) {
+      if (!await takeUnwornItems(tx, playerId, [sacrificial.id])) {
         throw new AppError(409, 'Sacrificial item is no longer available', 'FORGE_SACRIFICE_UNAVAILABLE');
       }
       return { turnSpend: spent, taxResult: tax };

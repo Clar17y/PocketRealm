@@ -45,6 +45,7 @@ describe('getWeekStart', () => {
 describe('generateWeeklyContracts', () => {
   it('generates 3 contracts with at least 2 categories', async () => {
     db.guild.findUnique.mockResolvedValue({ level: 5 });
+    db.guildContract.findMany.mockResolvedValue([]);
     let createCount = 0;
     db.guildContract.create.mockImplementation(() => {
       createCount++;
@@ -65,6 +66,8 @@ describe('generateWeeklyContracts', () => {
 
     const result = await generateWeeklyContracts(GUILD_ID, NOW);
     expect(result).toHaveLength(GUILD_CONTRACT_CONSTANTS.CONTRACTS_PER_WEEK);
+    // Otherwise two members who open the page at the same moment both find no contracts
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.guildContract.findMany);
   });
 
   it('returns empty array if guild not found', async () => {
@@ -123,6 +126,19 @@ describe('getActiveContracts', () => {
     expect(result).toHaveLength(3);
     expect(db.guildContract.updateMany).toHaveBeenCalled();
   });
+
+  it('takes the contracts that another member has just generated', async () => {
+    db.guildContract.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([storedContract(0, 100)]);
+    db.guildContract.updateMany.mockResolvedValue({ count: 0 });
+    db.guild.findUnique.mockResolvedValue({ level: 5 });
+
+    const result = await getActiveContracts(GUILD_ID, NOW);
+
+    expect(result.map((contract) => contract.id)).toEqual(['c1']);
+    expect(db.guildContract.create).not.toHaveBeenCalled();
+  });
 });
 
 /** A contract that changes as in the database. */
@@ -137,6 +153,8 @@ function storedContract(currentValue: number, targetValue: number) {
     rewardGuildXp: 300,
     rewardTreasuryTurns: 1000,
     rewardRenown: 100,
+    weekStartedAt: NOW,
+    expiresAt: new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000),
   };
   db.guildContract.findFirst.mockImplementation(async () => (contract.status === 'active' ? { ...contract } : null));
   db.guildContract.update.mockImplementation(async ({ data }: { data: { currentValue: { increment: number } } }) => {
@@ -174,6 +192,8 @@ describe('incrementContractProgress', () => {
         where: { id: 'c1', status: 'active' },
       }),
     );
+    // Like an officer who replaces the contract, it holds the guild first
+    expect(db.$queryRaw).toHaveBeenCalledBefore(db.guildContract.updateMany);
     expect(contract).toMatchObject({ currentValue: 105, status: 'completed' });
     expect(addGuildXp).toHaveBeenCalledWith(GUILD_ID, 300);
   });

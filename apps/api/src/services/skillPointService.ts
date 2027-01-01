@@ -6,6 +6,7 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { skillPointAllocationsSchema } from '../utils/jsonColumnSchemas';
+import { createForPlayer, lockPlayers } from '../utils/rowLocks';
 
 /**
  * Pure helper: total skill points = points from leveling + starting bonus.
@@ -25,15 +26,20 @@ async function getTotalPointsEarned(playerId: string): Promise<number> {
   return computeTotalSkillPoints(skills);
 }
 
+/** Pure helper: a missing or broken value counts as no points spent. */
+function parseAllocations(value: unknown): Record<string, number> {
+  return skillPointAllocationsSchema.catch({}).parse(value ?? {});
+}
+
 /** Get the player's allocation record, creating one if it doesn't exist. */
 async function getOrCreateAllocation(playerId: string): Promise<{ allocations: Record<string, number> }> {
-  const record = await prisma.skillPointAllocation.findUnique({ where: { playerId } });
-  if (record) return { allocations: skillPointAllocationsSchema.catch({}).parse(record.allocations ?? {}) };
-
-  const created = await prisma.skillPointAllocation.create({
-    data: { playerId, allocations: {} },
-  });
-  return { allocations: skillPointAllocationsSchema.catch({}).parse(created.allocations ?? {}) };
+  const record = await prisma.skillPointAllocation.findUnique({ where: { playerId } })
+    ?? await createForPlayer(playerId, (tx) => tx.skillPointAllocation.upsert({
+      where: { playerId },
+      update: {},
+      create: { playerId, allocations: {} },
+    }));
+  return { allocations: parseAllocations(record.allocations) };
 }
 
 /** Pure helper: derive unlocked action ids from allocated talent nodes. */
@@ -69,9 +75,9 @@ export async function allocatePoints(playerId: string, nodeId: string): Promise<
   if (!node) throw new AppError(404, `Talent node '${nodeId}' not found`, 'NODE_NOT_FOUND');
 
   await prisma.$transaction(async (tx) => {
-    // Lock the allocation row so concurrent requests block until this transaction commits,
-    // preventing double-spend under READ COMMITTED isolation.
-    await tx.$queryRaw`SELECT id FROM "skill_point_allocations" WHERE "player_id" = ${playerId} FOR UPDATE`;
+    // Concurrent requests wait until this transaction commits, preventing double-spend under READ COMMITTED
+    // isolation. The player is held and not the allocation row, because that row can still be missing.
+    await lockPlayers(tx, playerId);
 
     // Read state inside transaction for consistent snapshot
     const skills = await tx.playerSkill.findMany({
@@ -80,10 +86,9 @@ export async function allocatePoints(playerId: string, nodeId: string): Promise<
     });
     const totalPointsEarned = computeTotalSkillPoints(skills);
 
-    const record = await tx.skillPointAllocation.findUnique({ where: { playerId } });
-    const allocations: Record<string, number> = record
-      ? skillPointAllocationsSchema.catch({}).parse(record.allocations ?? {})
-      : skillPointAllocationsSchema.catch({}).parse((await tx.skillPointAllocation.create({ data: { playerId, allocations: {} } })).allocations ?? {});
+    const record = await tx.skillPointAllocation.findUnique({ where: { playerId } })
+      ?? await tx.skillPointAllocation.create({ data: { playerId, allocations: {} } });
+    const allocations = parseAllocations(record.allocations);
 
     const totalPointsSpent = Object.values(allocations).reduce((sum: number, v: number) => sum + v, 0);
     const availablePoints = totalPointsEarned - totalPointsSpent;
@@ -136,12 +141,14 @@ export async function respecPoints(
   playerId: string,
   now: Date = new Date(),
 ): Promise<SkillPointAllocationData> {
-  const state = await getSkillPoints(playerId);
-  if (state.totalPointsSpent === 0) {
-    throw new AppError(400, 'No points to respec', 'NOTHING_TO_RESPEC');
-  }
-
   await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
+    const record = await tx.skillPointAllocation.findUnique({ where: { playerId } });
+    if (Object.keys(parseAllocations(record?.allocations)).length === 0) {
+      throw new AppError(400, 'No points to respec', 'NOTHING_TO_RESPEC');
+    }
+
     await spendPlayerTurnsTx(tx, playerId, SKILL_POINT_CONSTANTS.RESPEC_TURN_COST, now);
     await tx.skillPointAllocation.update({
       where: { playerId },

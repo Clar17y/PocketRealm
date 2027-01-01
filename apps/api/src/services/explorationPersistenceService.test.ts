@@ -108,6 +108,7 @@ describe('persistExplorationResults', () => {
     expect(mockPrisma.playerResourceNode.create).not.toHaveBeenCalled();
     expect(mockPrisma.encounterSite.create).not.toHaveBeenCalled();
     expect(mockPrisma.activityLog.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.playerResourceNode.createMany);
 
     const resourceRows = mockPrisma.playerResourceNode.createMany.mock.calls[0][0].data;
     const siteRows = mockPrisma.encounterSite.createMany.mock.calls[0][0].data;

@@ -25,6 +25,15 @@ function makeMember(role: string, guild: Record<string, unknown> = {}) {
   };
 }
 
+/** A whole row of the database, with its BigInt. */
+function makeGuildRow(specialization: string) {
+  return {
+    id: GUILD_ID, name: 'Oak', tag: 'OAK', description: null, leaderId: PLAYER_ID, level: 20, xp: 1_200n,
+    recruitmentMode: 'open', minLevelRequirement: 1, taxRate: 5, specialization, renown: 0, seasonalRenown: 0,
+    treasuryTurns: 2_000_000, createdAt: new Date('2026-12-31T00:00:00Z'), _count: { members: 3 },
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -34,13 +43,32 @@ describe('selectSpecialization', () => {
     db.guildMember.findUnique.mockResolvedValue(
       makeMember('leader', { level: 12, specialization: null }),
     );
-    db.guild.update.mockResolvedValue({
-      id: GUILD_ID, specialization: 'warfare',
-    });
+    db.guild.updateMany.mockResolvedValue({ count: 1 });
+    db.guild.findUniqueOrThrow.mockResolvedValue(makeGuildRow('warfare'));
     db.guildLog.create.mockResolvedValue({});
 
     const result = await selectSpecialization(PLAYER_ID, GUILD_ID, 'warfare');
-    expect(result.specialization).toBe('warfare');
+    // The route sends it as JSON
+    expect(JSON.parse(JSON.stringify(result))).toMatchObject({ specialization: 'warfare', xp: '1200', memberCount: 3 });
+    expect(db.guild.findUniqueOrThrow).toHaveBeenCalledExactlyOnceWith({
+      where: { id: GUILD_ID },
+      include: { _count: { select: { members: true } } },
+    });
+    expect(db.guild.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: GUILD_ID, specialization: null },
+      data: { specialization: 'warfare' },
+    });
+  });
+
+  it('throws if the leader has just chosen another one', async () => {
+    db.guildMember.findUnique.mockResolvedValue(
+      makeMember('leader', { level: 12, specialization: null }),
+    );
+    db.guild.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(selectSpecialization(PLAYER_ID, GUILD_ID, 'warfare'))
+      .rejects.toThrow('already has a specialization');
+    expect(db.guildLog.create).not.toHaveBeenCalled();
   });
 
   it('throws if player is not leader', async () => {
@@ -86,22 +114,50 @@ describe('respecSpecialization', () => {
       makeMember('leader', { level: 20, specialization: 'warfare', treasuryTurns: 2_500_000 }),
     );
     db.$transaction.mockImplementation(async (fn: any) => fn(db));
-    db.guild.update.mockResolvedValue({
-      id: GUILD_ID, specialization: 'discovery',
-    });
+    db.guild.updateMany.mockResolvedValue({ count: 1 });
+    db.guild.findUniqueOrThrow.mockResolvedValue({ specialization: 'warfare' });
+    db.guild.update.mockResolvedValue(makeGuildRow('discovery'));
     db.guildLog.create.mockResolvedValue({});
 
     const result = await respecSpecialization(PLAYER_ID, GUILD_ID, 'discovery');
-    expect(result.specialization).toBe('discovery');
+    // The route sends it as JSON
+    expect(JSON.parse(JSON.stringify(result))).toMatchObject({ specialization: 'discovery', xp: '1200', memberCount: 3 });
+    expect(db.guild.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: GUILD_ID },
+      data: { specialization: 'discovery' },
+      include: { _count: { select: { members: true } } },
+    });
+    expect(db.guild.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: GUILD_ID, treasuryTurns: { gte: GUILD_CONSTANTS.SPECIALIZATION_RESPEC_COST } },
+      data: { treasuryTurns: { decrement: GUILD_CONSTANTS.SPECIALIZATION_RESPEC_COST } },
+    });
+  });
+
+  it('pays only once when the same change arrives twice', async () => {
+    db.guildMember.findUnique.mockResolvedValue(
+      makeMember('leader', { level: 20, specialization: 'warfare', treasuryTurns: 2_500_000 }),
+    );
+    db.guild.updateMany.mockResolvedValue({ count: 1 });
+    // Seen only after this request holds the guild
+    db.guild.findUniqueOrThrow.mockResolvedValue({ specialization: 'discovery' });
+
+    await expect(respecSpecialization(PLAYER_ID, GUILD_ID, 'discovery'))
+      .rejects.toThrow('same specialization');
+    // The turns come back with the transaction
+    expect(db.$transaction).toHaveBeenCalledBefore(db.guild.updateMany);
+    expect(db.guild.updateMany).toHaveBeenCalledBefore(db.guild.findUniqueOrThrow);
+    expect(db.guild.update).not.toHaveBeenCalled();
   });
 
   it('throws if treasury is insufficient for respec', async () => {
     db.guildMember.findUnique.mockResolvedValue(
       makeMember('leader', { level: 20, specialization: 'warfare', treasuryTurns: 100_000 }),
     );
+    db.guild.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(respecSpecialization(PLAYER_ID, GUILD_ID, 'discovery'))
       .rejects.toThrow('Insufficient treasury');
+    expect(db.guild.update).not.toHaveBeenCalled();
   });
 
   it('throws if trying to respec to same path', async () => {

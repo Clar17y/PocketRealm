@@ -127,6 +127,8 @@ function setupChallengeMocks(overrides?: {
   targetLevel?: number;
   attackerRating?: number;
   defenderRating?: number;
+  /** After another fight of the defender that ended while this one was fought. */
+  latestDefenderRating?: number;
   isBot?: boolean;
 }) {
   const aRole = overrides?.attackerRole ?? 'player';
@@ -151,7 +153,7 @@ function setupChallengeMocks(overrides?: {
       isBot,
       account: { role: tRole },
     });
-  mockPrisma.pvpRating.upsert
+  mockPrisma.pvpRating.findUnique
     .mockResolvedValueOnce({ playerId: 'p1', rating: aRating, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, bestRating: aRating })
     .mockResolvedValueOnce({ playerId: 'p2', rating: dRating, wins: 0, losses: 0, draws: 0, winStreak: 0, bestWinStreak: 0, bestRating: dRating });
   mockPrisma.pvpCooldown.findUnique.mockResolvedValue(null);
@@ -160,14 +162,14 @@ function setupChallengeMocks(overrides?: {
   mockPrisma.playerEquipment.findMany.mockResolvedValue([]);
   mockPrisma.playerSkill.findUnique.mockResolvedValue({ level: 10 });
   mockPrisma.playerSkill.findMany.mockResolvedValue([{ level: 10 }]);
-  mockPrisma.pvpRating.findUnique
+  mockPrisma.pvpRating.findUniqueOrThrow
     .mockResolvedValueOnce({ rating: aRating })
-    .mockResolvedValueOnce({ rating: dRating });
+    .mockResolvedValueOnce({ rating: overrides?.latestDefenderRating ?? dRating });
   mockPrisma.pvpRating.update.mockResolvedValue({});
-  mockPrisma.pvpMatch.create.mockResolvedValue({ id: 'match-1' });
+  mockPrisma.pvpMatch.create.mockImplementation(async ({ data }: { data: object }) => ({ id: 'match-1', ...data }));
   mockPrisma.pvpCooldown.upsert.mockResolvedValue({});
   mockPrisma.combatTemplate.findFirst.mockResolvedValue(null);
-  mockPrisma.skillPointAllocation.findUnique.mockResolvedValue(null);
+  mockPrisma.skillPointAllocation.findUnique.mockResolvedValue({ allocations: {} });
 }
 
 describe('pvpService', () => {
@@ -197,6 +199,13 @@ describe('pvpService', () => {
         update: {},
         create: { playerId: 'p1', rating: PVP_CONSTANTS.STARTING_RATING, bestRating: PVP_CONSTANTS.STARTING_RATING },
       });
+    });
+
+    it('writes nothing if the player has a rating', async () => {
+      mockPrisma.pvpRating.findUnique.mockResolvedValueOnce({ playerId: 'p1', rating: 1200 });
+
+      await expect(getOrCreateRating('p1')).resolves.toMatchObject({ rating: 1200 });
+      expect(mockPrisma.pvpRating.upsert).not.toHaveBeenCalled();
     });
   });
 
@@ -741,6 +750,37 @@ describe('pvpService', () => {
       expect(vi.mocked(calculateEloChange).mock.calls).toEqual([[1010, 1020, 40, 1]]);
     });
 
+    it('starts from the rating that another fight has just left behind', async () => {
+      setupChallengeMocks({ defenderRating: 1000, latestDefenderRating: 984 });
+
+      const result = await challenge('p1', 'Attacker', 'p2');
+
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.pvpRating.findUniqueOrThrow);
+      expect(vi.mocked(calculateEloChange).mock.calls).toEqual([[1000, 984, 40, 1]]);
+      expect(result.defenderRating).toBe(984);
+      expect(mockPrisma.pvpRating.update).toHaveBeenCalledWith({
+        where: { playerId: 'p2' },
+        data: expect.objectContaining({ rating: 968 }),
+      });
+    });
+
+    it('refuses a target that another fight has just moved outside the bracket', async () => {
+      setupChallengeMocks({ defenderRating: 1000, latestDefenderRating: 2000 });
+
+      await expect(challenge('p1', 'Attacker', 'p2')).rejects.toMatchObject({ statusCode: 409, code: 'OUT_OF_BRACKET' });
+      expect(mockPrisma.pvpRating.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a second challenge of the same opponent that comes at the same moment', async () => {
+      setupChallengeMocks();
+      mockPrisma.pvpCooldown.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ expiresAt: new Date(Date.now() + 3_600_000) });
+
+      await expect(challenge('p1', 'Attacker', 'p2')).rejects.toThrow('Opponent is on cooldown');
+      expect(spendPlayerTurnsTx).not.toHaveBeenCalled();
+    });
+
     it('handles draw outcome correctly', async () => {
       vi.mocked(runTemplateCombat).mockReturnValueOnce({
         outcome: 'draw',
@@ -915,7 +955,7 @@ describe('pvpService', () => {
       mockPrisma.pvpMatch.findFirst.mockResolvedValue(null);
       mockPrisma.playerEquipment.findMany.mockResolvedValue([]);
       mockPrisma.playerSkill.findMany.mockResolvedValue([]);
-      mockPrisma.pvpRating.findUnique
+      mockPrisma.pvpRating.findUniqueOrThrow
         .mockResolvedValueOnce({ rating: 1000 })
         .mockResolvedValueOnce({ rating: 1000 });
       mockPrisma.pvpRating.update.mockResolvedValue({});

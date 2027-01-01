@@ -9,6 +9,7 @@ import {
   PVP_CONSTANTS,
 } from '@pocketrealm/shared';
 import { AppError } from '../../middleware/errorHandler';
+import { lockPlayers } from '../../utils/rowLocks';
 import { normalizePlayerAttributes } from '../attributesService';
 import { getGameNumbers } from '../gameNumbersService';
 import { getHpState } from '../hpService';
@@ -22,6 +23,19 @@ import { computeBracketBounds, getOrCreateRating } from './ratings';
 import { getPlayerRole } from './playerRole';
 
 const REVENGE_WINDOW_DAYS = 7;
+
+async function assertNoCooldown(
+  client: Prisma.TransactionClient,
+  attackerId: string,
+  defenderId: string,
+): Promise<void> {
+  const cooldown = await client.pvpCooldown.findUnique({
+    where: { attackerId_defenderId: { attackerId, defenderId } },
+  });
+  if (cooldown && cooldown.expiresAt > new Date()) {
+    throw new AppError(400, 'Opponent is on cooldown', 'ON_COOLDOWN');
+  }
+}
 
 export async function challenge(
   attackerId: string,
@@ -64,14 +78,7 @@ export async function challenge(
   }
 
   const attackerRole = getPlayerRole(attacker);
-  if (attackerRole !== 'admin') {
-    const cooldown = await prisma.pvpCooldown.findUnique({
-      where: { attackerId_defenderId: { attackerId, defenderId: targetId } },
-    });
-    if (cooldown && cooldown.expiresAt > new Date()) {
-      throw new AppError(400, 'Opponent is on cooldown', 'ON_COOLDOWN');
-    }
-  }
+  if (attackerRole !== 'admin') await assertNoCooldown(prisma, attackerId, targetId);
 
   const target = await prisma.player.findUnique({
     where: { id: targetId },
@@ -90,10 +97,10 @@ export async function challenge(
     throw new AppError(400, 'Target below minimum level', 'TARGET_INSUFFICIENT_LEVEL');
   }
 
-  const attackerRating = await getOrCreateRating(attackerId);
-  const defenderRating = await getOrCreateRating(targetId);
-  const { lower: lowerBound, upper: upperBound } = computeBracketBounds(attackerRating.rating);
-  if (defenderRating.rating < lowerBound || defenderRating.rating > upperBound) {
+  const { rating: ratingBefore } = await getOrCreateRating(attackerId);
+  const { rating: targetRatingBefore } = await getOrCreateRating(targetId);
+  const { lower: lowerBound, upper: upperBound } = computeBracketBounds(ratingBefore);
+  if (targetRatingBefore < lowerBound || targetRatingBefore > upperBound) {
     throw new AppError(400, 'Target is outside your rating bracket', 'OUT_OF_BRACKET');
   }
 
@@ -126,33 +133,25 @@ export async function challenge(
   const winnerId = isDraw ? null : attackerWon ? attackerId : targetId;
 
   const score = isDraw ? 0.5 : attackerWon ? 1 : 0;
-  const elo = calculateEloChange(
-    attackerRating.rating,
-    defenderRating.rating,
-    numbers['PVP_CONSTANTS.K_FACTOR'],
-    score,
-  );
-  let attackerRatingChange = elo.deltaA;
-  let defenderRatingChange = elo.deltaB;
-
-  const targetRole = getPlayerRole(target);
-  if (attackerRole === 'admin' || targetRole === 'admin') {
-    attackerRatingChange = 0;
-    defenderRatingChange = 0;
-  }
+  const isRated = attackerRole !== 'admin' && getPlayerRole(target) !== 'admin';
 
   const now = new Date();
   const match = await prisma.$transaction(async (tx) => {
+    // Another fight of the target can change its rating at the same moment
+    await lockPlayers(tx, attackerId, targetId);
+    if (attackerRole !== 'admin') await assertNoCooldown(tx, attackerId, targetId);
     await spendPlayerTurnsTx(tx, attackerId, turnCost, now);
 
-    const freshAttackerRating = await tx.pvpRating.findUnique({ where: { playerId: attackerId } });
-    const freshDefenderRating = await tx.pvpRating.findUnique({ where: { playerId: targetId } });
-    if (freshAttackerRating && freshDefenderRating) {
-      const { lower: freshLower, upper: freshUpper } = computeBracketBounds(freshAttackerRating.rating);
-      if (freshDefenderRating.rating < freshLower || freshDefenderRating.rating > freshUpper) {
-        throw new AppError(409, 'Target moved outside your rating bracket', 'OUT_OF_BRACKET');
-      }
+    const attackerRating = await tx.pvpRating.findUniqueOrThrow({ where: { playerId: attackerId } });
+    const defenderRating = await tx.pvpRating.findUniqueOrThrow({ where: { playerId: targetId } });
+    const { lower, upper } = computeBracketBounds(attackerRating.rating);
+    if (defenderRating.rating < lower || defenderRating.rating > upper) {
+      throw new AppError(409, 'Target moved outside your rating bracket', 'OUT_OF_BRACKET');
     }
+
+    const { deltaA: attackerRatingChange, deltaB: defenderRatingChange } = isRated
+      ? calculateEloChange(attackerRating.rating, defenderRating.rating, numbers['PVP_CONSTANTS.K_FACTOR'], score)
+      : { deltaA: 0, deltaB: 0 };
 
     // Update attacker rating. On draws, `winStreak: undefined` is a Prisma no-op,
     // which deliberately preserves the current streak across draws.
@@ -265,10 +264,10 @@ export async function challenge(
     isDraw,
     isRevenge,
     turnsSpent: turnCost,
-    attackerRating: attackerRating.rating,
-    defenderRating: defenderRating.rating,
-    attackerRatingChange,
-    defenderRatingChange,
+    attackerRating: match.attackerRating,
+    defenderRating: match.defenderRating,
+    attackerRatingChange: match.attackerRatingChange,
+    defenderRatingChange: match.defenderRatingChange,
     attackerStyle: attackStyle,
     defenderStyle,
     combat: { ...combatResult, log: mapTemplateCombatLog(combatResult.log) },

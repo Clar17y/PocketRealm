@@ -1,5 +1,7 @@
 import { prisma } from '@pocketrealm/database';
 import { EXPEDITION_CONSTANTS, type ExpeditionRoomType } from '@pocketrealm/shared';
+import { lockExpedition, lockPlayers } from '../utils/rowLocks';
+import { tryStep } from './expeditionHelpers';
 import { rollAndGrantLoot, enrichLootWithNames } from './lootService';
 
 // ---------------------------------------------------------------------------
@@ -63,21 +65,23 @@ export async function distributeRoomLoot(
     // Roll loot from each mob's drop table
     const allLoot: ExpeditionLootDrop[] = [];
     for (const mobTemplateId of mobTemplateIds) {
-      const drops = await rollAndGrantLoot(
-        contributor.playerId,
-        mobTemplateId,
-        mobLevel,
-        dropMultiplier,
-      );
-      const enriched = await enrichLootWithNames(drops);
-      for (const drop of enriched) {
-        allLoot.push({
-          itemTemplateId: drop.itemTemplateId,
-          quantity: drop.quantity,
-          rarity: drop.rarity,
-          itemName: drop.itemName ?? undefined,
-        });
-      }
+      await tryStep('loot', { playerId: contributor.playerId }, async () => {
+        const drops = await rollAndGrantLoot(
+          contributor.playerId,
+          mobTemplateId,
+          mobLevel,
+          dropMultiplier,
+        );
+        const enriched = await enrichLootWithNames(drops);
+        for (const drop of enriched) {
+          allLoot.push({
+            itemTemplateId: drop.itemTemplateId,
+            quantity: drop.quantity,
+            rarity: drop.rarity,
+            itemName: drop.itemName ?? undefined,
+          });
+        }
+      });
     }
 
     result[contributor.playerId] = { loot: allLoot };
@@ -90,11 +94,29 @@ export async function distributeRoomLoot(
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function trackTokensEarned(expeditionId: string | undefined, playerIds: string[], amount: number): Promise<void> {
-  if (!expeditionId || amount <= 0) return;
-  await prisma.guildExpeditionMember.updateMany({
-    where: { expeditionId, playerId: { in: playerIds } },
-    data: { tokensEarned: { increment: amount } },
+/** What each member gets for clearing a room of this type. */
+export function getRoomTokens(roomType: ExpeditionRoomType, tier: number): number {
+  return EXPEDITION_CONSTANTS.TOKENS_PER_ROOM[roomType] * (EXPEDITION_CONSTANTS.TOKEN_TIER_MULTIPLIER[tier - 1] ?? 1);
+}
+
+/** With an expedition, the tokens also count as earned in it. */
+export async function addTokens(playerIds: string[], amount: number, expeditionId?: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    // The next room is open by now, and a round there changes the same members
+    if (expeditionId) await lockExpedition(tx, expeditionId);
+
+    // In an order of its own the update could deadlock with a fight between two of these players
+    await lockPlayers(tx, ...playerIds);
+    await tx.player.updateMany({
+      where: { id: { in: playerIds } },
+      data: { expeditionTokens: { increment: amount } },
+    });
+    if (!expeditionId) return;
+
+    await tx.guildExpeditionMember.updateMany({
+      where: { expeditionId, playerId: { in: playerIds } },
+      data: { tokensEarned: { increment: amount } },
+    });
   });
 }
 
@@ -112,17 +134,8 @@ export async function awardRoomTokens(
   tier: number,
   expeditionId?: string,
 ): Promise<number> {
-  const baseTokens = EXPEDITION_CONSTANTS.TOKENS_PER_ROOM[roomType];
-  const tierMultiplier = EXPEDITION_CONSTANTS.TOKEN_TIER_MULTIPLIER[tier - 1] ?? 1;
-  const tokens = baseTokens * tierMultiplier;
-
-  const playerIds = members.map((m) => m.playerId);
-  await prisma.player.updateMany({
-    where: { id: { in: playerIds } },
-    data: { expeditionTokens: { increment: tokens } },
-  });
-  await trackTokensEarned(expeditionId, playerIds, tokens);
-
+  const tokens = getRoomTokens(roomType, tier);
+  await addTokens(members.map((m) => m.playerId), tokens, expeditionId);
   return tokens;
 }
 
@@ -141,12 +154,7 @@ export async function awardCompletionBonus(
   expeditionId?: string,
 ): Promise<number> {
   // Sum the token value of every room
-  let totalRoomTokens = 0;
-  for (const rt of roomTypes) {
-    const baseTokens = EXPEDITION_CONSTANTS.TOKENS_PER_ROOM[rt];
-    const tierMultiplier = EXPEDITION_CONSTANTS.TOKEN_TIER_MULTIPLIER[tier - 1] ?? 1;
-    totalRoomTokens += baseTokens * tierMultiplier;
-  }
+  const totalRoomTokens = roomTypes.reduce((sum, roomType) => sum + getRoomTokens(roomType, tier), 0);
 
   const bonusTokens = Math.floor(
     totalRoomTokens * EXPEDITION_CONSTANTS.COMPLETION_BONUS_MULTIPLIER,
@@ -154,12 +162,6 @@ export async function awardCompletionBonus(
 
   if (bonusTokens <= 0) return 0;
 
-  const playerIds = members.map((m) => m.playerId);
-  await prisma.player.updateMany({
-    where: { id: { in: playerIds } },
-    data: { expeditionTokens: { increment: bonusTokens } },
-  });
-  await trackTokensEarned(expeditionId, playerIds, bonusTokens);
-
+  await addTokens(members.map((m) => m.playerId), bonusTokens, expeditionId);
   return bonusTokens;
 }

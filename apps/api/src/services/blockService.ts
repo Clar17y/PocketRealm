@@ -1,6 +1,17 @@
-import { prisma } from '@pocketrealm/database';
+import { prisma, type Prisma } from '@pocketrealm/database';
 import type { BlockedPlayer } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
+import { lockAccounts } from '../utils/rowLocks';
+
+/** The blocks of two accounts in both directions. */
+export function blocksBetween(accountId: string, otherAccountId: string): Prisma.PlayerBlockWhereInput {
+  return {
+    OR: [
+      { blockerId: accountId, blockedId: otherAccountId },
+      { blockerId: otherAccountId, blockedId: accountId },
+    ],
+  };
+}
 
 async function getAccountIdForPlayer(playerId: string): Promise<string | null> {
   const player = await prisma.player.findUnique({
@@ -56,6 +67,9 @@ export async function blockPlayer(blockerId: string, targetId: string): Promise<
   }
 
   await prisma.$transaction(async (tx) => {
+    // A friend request of the same moment is deleted below or sees the block
+    await lockAccounts(tx, blocker.accountId, target.accountId);
+
     await tx.playerBlock.upsert({
       where: { blockerId_blockedId: { blockerId: blocker.accountId, blockedId: target.accountId } },
       create: { blockerId: blocker.accountId, blockedId: target.accountId },
@@ -82,15 +96,15 @@ export async function unblockPlayer(playerId: string, blockId: string): Promise<
     throw new AppError(404, 'Player not found', 'NOT_FOUND');
   }
 
-  const block = await prisma.playerBlock.findFirst({
-    where: { id: blockId, blockerId: player.accountId },
-    select: { id: true },
+  const { count } = await prisma.$transaction(async (tx) => {
+    await lockAccounts(tx, player.accountId);
+    return tx.playerBlock.deleteMany({
+      where: { id: blockId, blockerId: player.accountId },
+    });
   });
-  if (!block) {
+  if (count === 0) {
     throw new AppError(404, 'Block not found', 'NOT_FOUND');
   }
-
-  await prisma.playerBlock.delete({ where: { id: blockId } });
 }
 
 export async function getBlockList(playerId: string): Promise<BlockedPlayer[]> {

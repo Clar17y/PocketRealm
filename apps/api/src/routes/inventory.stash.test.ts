@@ -28,6 +28,7 @@ import { errorHandler } from '../middleware/errorHandler';
 import { generateAccessToken } from '../middleware/auth';
 import { depositItem } from '../services/stashService';
 import { fetchItemDTOs } from '../services/stateUpdateHelpers';
+import { getOwnedItem } from '../utils/routeHelpers';
 import { inventoryRouter } from './inventory';
 
 const itemId = '11111111-1111-4111-8111-111111111111';
@@ -121,5 +122,39 @@ describe('inventory stash routes', () => {
     });
     expect(depositItem).toHaveBeenCalledWith('player-1', itemId, 3);
     expect(fetchItemDTOs).toHaveBeenCalledWith([itemId]);
+  });
+
+  it('destroys a part of a stack by the difference, because loot can join it at the same moment', async () => {
+    vi.mocked(getOwnedItem).mockResolvedValue(
+      { id: itemId, quantity: 10, template: { stackable: true } } as Awaited<ReturnType<typeof getOwnedItem>>,
+    );
+    mockPrisma.item.update.mockResolvedValue({ id: itemId, quantity: 8 });
+
+    const res = await request(buildApp())
+      .delete(`/api/v1/inventory/${itemId}?quantity=2`)
+      .set('Authorization', `Bearer ${authToken()}`);
+
+    expect(res.body.remainingQuantity).toBe(8);
+    expect(mockPrisma.item.update).toHaveBeenCalledWith({
+      where: { id: itemId },
+      data: { quantity: { decrement: 2 } },
+    });
+  });
+
+  it('destroys what a raid round has left of a stack', async () => {
+    vi.mocked(getOwnedItem).mockImplementation(async () => {
+      // Seen only after this request holds the player
+      const quantity = mockPrisma.$queryRaw.mock.calls.length > 0 ? 2 : 3;
+      return { id: itemId, quantity, template: { stackable: true } } as Awaited<ReturnType<typeof getOwnedItem>>;
+    });
+
+    const res = await request(buildApp())
+      .delete(`/api/v1/inventory/${itemId}?quantity=2`)
+      .set('Authorization', `Bearer ${authToken()}`);
+
+    expect(res.body.destroyed).toBe(true);
+    expect(getOwnedItem).toHaveBeenCalledExactlyOnceWith('player-1', itemId, { requireNotEquipped: true }, mockPrisma);
+    expect(mockPrisma.item.delete).toHaveBeenCalledWith({ where: { id: itemId } });
+    expect(mockPrisma.item.update).not.toHaveBeenCalled();
   });
 });

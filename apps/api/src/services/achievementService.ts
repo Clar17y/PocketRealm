@@ -9,6 +9,7 @@ import { refundPlayerTurnsTx } from './turnBankService';
 import type { AchievementDef, PlayerAchievementProgress } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import { announce } from '../utils/actionEffects';
+import { lockPlayers } from '../utils/rowLocks';
 import { logger } from '../logger';
 import { getIo } from '../socket';
 import { broadcastAchievementActivity } from './chatActivityService';
@@ -187,6 +188,7 @@ export async function claimReward(playerId: string, achievementId: string) {
   const rewards = def.rewards ?? [];
 
   await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
     // Optimistic lock: only claim if not already claimed (prevents double-reward race)
     const updated = await tx.playerAchievement.updateMany({
       where: { playerId, achievementId, rewardClaimed: false },

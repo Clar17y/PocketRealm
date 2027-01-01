@@ -80,15 +80,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
+  db.guild.updateMany.mockResolvedValue({ count: 1 });
 });
 
 describe('activateUpgrade', () => {
   it('activates an upgrade successfully', async () => {
     db.guildMember.findUnique.mockResolvedValue(makeMembership());
     db.guildMember.findMany.mockResolvedValue([{ playerId: PLAYER_ID }]);
-    db.guild.findUnique.mockResolvedValue({ treasuryTurns: 50_000 });
     db.guildUpgrade.findFirst.mockResolvedValue(null);
-    db.guild.update.mockResolvedValue(makeGuild({ treasuryTurns: 40_000 }));
     db.guildUpgrade.create.mockResolvedValue({
       id: 'upgrade-1',
       guildId: GUILD_ID,
@@ -104,6 +103,10 @@ describe('activateUpgrade', () => {
     expect(result.upgradeKey).toBe('xp_boost');
     expect(result.tier).toBe(10);
     expect(result.effectValue).toBe(0.10);
+    expect(db.guild.updateMany).toHaveBeenCalledWith({
+      where: { id: GUILD_ID, treasuryTurns: { gte: expect.any(Number) } },
+      data: { treasuryTurns: { decrement: expect.any(Number) } },
+    });
   });
 
   it('rejects if player is not officer+', async () => {
@@ -128,9 +131,18 @@ describe('activateUpgrade', () => {
       .rejects.toThrow('Insufficient treasury funds');
   });
 
+  it('rejects if another officer has just spent the treasury', async () => {
+    db.guildMember.findUnique.mockResolvedValue(makeMembership());
+    db.guildUpgrade.findFirst.mockResolvedValue(null);
+    db.guild.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(activateUpgrade(PLAYER_ID, GUILD_ID, 'xp_boost', 10))
+      .rejects.toThrow('Insufficient treasury funds');
+    expect(db.guildUpgrade.create).not.toHaveBeenCalled();
+  });
+
   it('rejects if same type already active', async () => {
     db.guildMember.findUnique.mockResolvedValue(makeMembership());
-    db.guild.findUnique.mockResolvedValue({ treasuryTurns: 50_000 });
     db.guildUpgrade.findFirst.mockResolvedValue({
       id: 'existing',
       upgradeType: 'xp_boost',
@@ -139,6 +151,8 @@ describe('activateUpgrade', () => {
 
     await expect(activateUpgrade(PLAYER_ID, GUILD_ID, 'xp_boost', 10))
       .rejects.toThrow('An upgrade of this type is already active');
+    // Only then it sees an upgrade that another officer has just activated
+    expect(db.guild.updateMany).toHaveBeenCalledBefore(db.guildUpgrade.findFirst);
   });
 
   it('rejects unknown upgrade key', async () => {

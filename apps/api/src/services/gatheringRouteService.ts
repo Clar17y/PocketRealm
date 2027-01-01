@@ -4,7 +4,7 @@ import { EXPLORATION_CONSTANTS, GATHERING_CONSTANTS, GATHERING_SKILLS, GEM_CONST
 import { createActivityLog, type ActivityType } from '../services/activityLogService';
 import { AppError } from '../middleware/errorHandler';
 import { spendPlayerTurnsTx } from '../services/turnBankService';
-import { addStackableItemTx, getInventoryState, assertNotOverEncumbered } from '../services/inventoryService';
+import { addStackableItem, addStackableItemTx, getInventoryState, assertNotOverEncumbered } from '../services/inventoryService';
 import { grantSkillXp } from '../services/xpService';
 import { serializeXpGrant, paginationSchema, buildPagination, assertNotRecovering, trackAchievements } from '../utils/routeHelpers.js';
 import { getSkillLevel } from '../services/combatStatsService.js';
@@ -444,9 +444,7 @@ export async function mineResourceNode(input: AuthenticatedRouteServiceRequest):
     );
 
     if (critResult.gemsFound > 0) {
-      const gemStack = await prisma.$transaction(async (tx) => {
-        return addStackableItemTx(tx, playerId, gemTemplateId, critResult.gemsFound);
-      });
+      const gemStack = await addStackableItem(playerId, gemTemplateId, critResult.gemsFound);
       gemExistedBeforeAdd = !gemStack.created;
       const gemTier = levelToGemTier(template.levelRequired);
       gemCrit = {

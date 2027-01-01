@@ -13,6 +13,7 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { getDayStart, getWeekStart, getNextDayStart, getWeekEnd, getLevelBracket, selectWithCategorySpread } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
+import { lockPlayers } from '../utils/rowLocks';
 import { safeUpsert } from '../utils/safeUpsert';
 
 // ---------------------------------------------------------------------------
@@ -339,6 +340,8 @@ export async function claimQuestReward(
   questId: string,
 ): Promise<{ tokensAwarded: number; newBalance: number }> {
   return prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     const quest = await tx.playerQuest.findFirst({
       where: { id: questId, playerId, status: 'completed' },
     });
@@ -487,13 +490,17 @@ export async function rerollQuest(
 
   // All DB writes in one transaction with reroll guard inside
   const newQuest = await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+
     // Check reroll limit inside transaction to prevent TOCTOU race
     const state = await tx.playerQuestState.findUnique({ where: { playerId } });
     if (!state || state.rerollsUsed >= QUEST_CONSTANTS.REROLLS_PER_DAY) {
       throw new AppError(400, 'No rerolls remaining today', 'NO_REROLLS');
     }
 
-    await tx.playerQuest.delete({ where: { id: questId } });
+    // It can be complete by now, and then its reward waits
+    const { count } = await tx.playerQuest.deleteMany({ where: { id: questId, status: 'active' } });
+    if (count === 0) throw new AppError(400, 'Quest not found or not active', 'QUEST_NOT_ACTIVE');
 
     const created = await tx.playerQuest.create({
       data: {

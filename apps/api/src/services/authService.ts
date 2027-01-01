@@ -5,6 +5,7 @@ import { createEmailVerificationToken } from './authTokenService';
 import { sendVerificationEmail } from './emailService';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
+import { isUniqueViolation } from '../utils/safeUpsert';
 
 /** Verify email and grant Champion trial if eligible. Returns whether trial was granted. */
 export async function verifyPlayerEmail(tokenRecord: { id: string; accountId: string }): Promise<boolean> {
@@ -77,8 +78,8 @@ export async function changePlayerEmail(accountId: string, newEmail: string, cur
       }),
       prisma.emailVerificationToken.deleteMany({ where: { accountId } }),
     ]);
-  } catch (err: any) {
-    if (err?.code === 'P2002') {
+  } catch (err: unknown) {
+    if (isUniqueViolation(err)) {
       throw new AppError(409, 'Email already in use', 'EMAIL_TAKEN');
     }
     throw err;

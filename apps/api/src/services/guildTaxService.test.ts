@@ -262,6 +262,15 @@ describe('spendWithTaxTx', () => {
     expect(spendPlayerTurnsTx).not.toHaveBeenCalled();
   });
 
+  it('holds the player also when it is free, because the caller changes their items next', async () => {
+    mockPrisma.turnBank.findUnique.mockResolvedValue({ currentTurns: 5000, regenProgress: 0, lastRegenAt: new Date() });
+
+    await spendWithTaxTx(prisma, 'p1', 0);
+
+    expect(mockPrisma.$queryRaw.mock.calls.map(([, held]: unknown[]) => held)).toEqual([['p1']]);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.turnBank.findUnique);
+  });
+
   it('short-circuits when baseCost is negative', async () => {
     mockPrisma.turnBank.findUnique.mockResolvedValue({
       playerId: 'p1', currentTurns: 3000,
@@ -382,8 +391,8 @@ describe('spendWithTaxTx', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guild: { id: 'g1', taxRate: 10 } }) // getPlayerTaxRateTx
       .mockResolvedValueOnce({ guild: { id: 'g1', taxRate: 10, treasuryTurns: 0, level: 1 } }); // applyGuildTaxTx
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await spendWithTaxTx(prisma, 'p1', 100);
 
@@ -421,8 +430,8 @@ describe('spendWithTaxTx', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guild: { id: 'g2', taxRate: 20 } })
       .mockResolvedValueOnce({ guild: { id: 'g2', taxRate: 20, treasuryTurns: 0, level: 1 } });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     await spendWithTaxTx(prisma, 'p1', 500);
 
@@ -462,8 +471,8 @@ describe('applyGuildTaxTx', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 10, treasuryTurns: 0, level: 1 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await applyGuildTaxTx(prisma, 'p1', 1000);
 
@@ -471,7 +480,7 @@ describe('applyGuildTaxTx', () => {
     expect(result.taxAmount).toBe(100);
     expect(result.postTaxAmount).toBe(900);
     expect(result.guildId).toBe('g1');
-    expect(mockPrisma.guild.update).toHaveBeenCalledWith(
+    expect(mockPrisma.guild.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'g1' },
         data: { treasuryTurns: { increment: 100 } },
@@ -484,15 +493,15 @@ describe('applyGuildTaxTx', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 20, treasuryTurns: 109_990, level: 1 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await applyGuildTaxTx(prisma, 'p1', 1000);
 
     // Tax = 200, but only 10 can fit in treasury
     expect(result.taxAmount).toBe(200);
     expect(result.postTaxAmount).toBe(800);
-    expect(mockPrisma.guild.update).toHaveBeenCalledWith(
+    expect(mockPrisma.guild.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { treasuryTurns: { increment: 10 } },
       }),
@@ -503,8 +512,8 @@ describe('applyGuildTaxTx', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 5, treasuryTurns: 0, level: 1 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await applyGuildTaxTx(prisma, 'p1', 33);
 
@@ -525,8 +534,8 @@ describe('applyGuildTaxTx', () => {
     expect(result.taxAmount).toBe(100);
     expect(result.postTaxAmount).toBe(900);
     expect(result.guildId).toBe('g1');
-    expect(mockPrisma.guild.update).not.toHaveBeenCalled();
-    expect(mockPrisma.guildMember.update).not.toHaveBeenCalled();
+    expect(mockPrisma.guild.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.guildMember.updateMany).not.toHaveBeenCalled();
   });
 
   it('does not update when tax rounds to 0 (very small amount)', async () => {
@@ -541,21 +550,21 @@ describe('applyGuildTaxTx', () => {
     expect(result.postTaxAmount).toBe(5);
     expect(result.guildId).toBe('g1');
     expect(result.taxRatePercent).toBe(1);
-    expect(mockPrisma.guild.update).not.toHaveBeenCalled();
-    expect(mockPrisma.guildMember.update).not.toHaveBeenCalled();
+    expect(mockPrisma.guild.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.guildMember.updateMany).not.toHaveBeenCalled();
   });
 
   it('updates guildMember contribution stats when tax is deposited', async () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 10, treasuryTurns: 0, level: 1 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     await applyGuildTaxTx(prisma, 'player-1', 1000);
 
-    expect(mockPrisma.guildMember.update).toHaveBeenCalledWith({
-      where: { guildId_playerId: { guildId: 'g1', playerId: 'player-1' } },
+    expect(mockPrisma.guildMember.updateMany).toHaveBeenCalledWith({
+      where: { guildId: 'g1', playerId: 'player-1' },
       data: {
         totalTurnsContributed: { increment: 100 },
         weeklyTurnsContributed: { increment: 100 },
@@ -569,14 +578,14 @@ describe('applyGuildTaxTx', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 10, treasuryTurns: 199_990, level: 10 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     await applyGuildTaxTx(prisma, 'p1', 1000);
 
     expect(calculateTreasuryCap).toHaveBeenCalledWith(10);
     // 10% of 1000 = 100, but only 10 fits
-    expect(mockPrisma.guild.update).toHaveBeenCalledWith(
+    expect(mockPrisma.guild.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { treasuryTurns: { increment: 10 } },
       }),
@@ -588,13 +597,13 @@ describe('applyGuildTaxTx', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 15, treasuryTurns: 1000, level: 5 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     await applyGuildTaxTx(prisma, 'p1', 2000);
 
     // floor(2000 * 0.15) = 300, plenty of room
-    expect(mockPrisma.guild.update).toHaveBeenCalledWith(
+    expect(mockPrisma.guild.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { treasuryTurns: { increment: 300 } },
       }),
@@ -605,8 +614,8 @@ describe('applyGuildTaxTx', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 17, treasuryTurns: 0, level: 1 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await applyGuildTaxTx(prisma, 'p1', 1000);
 
@@ -644,8 +653,8 @@ describe('applyGuildTax', () => {
     mockPrisma.guildMember.findUnique.mockResolvedValue({
       guild: { id: 'g1', taxRate: 10, treasuryTurns: 0, level: 1 },
     });
-    mockPrisma.guild.update.mockResolvedValue({});
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guild.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await applyGuildTax('p1', 1000);
 

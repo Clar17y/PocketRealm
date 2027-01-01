@@ -101,7 +101,7 @@ beforeEach(() => {
   mockPrisma.item.findMany.mockResolvedValue([]);
   mockPrisma.item.create.mockResolvedValue({ id: 'new-item-1', templateId: 'tpl-mat', quantity: 1 });
   mockPrisma.item.createManyAndReturn.mockResolvedValue([{ id: 'new-item-1' }]);
-  mockPrisma.item.update.mockResolvedValue({});
+  mockPrisma.item.updateMany.mockResolvedValue({ count: 1 });
 });
 
 afterEach(() => {
@@ -227,8 +227,8 @@ describe('rollAndGrantLootWithCapacity', () => {
       // Existing stack found, so it can merge — no new slot needed
       expect(result.drops).toHaveLength(1);
       expect(result.overflow).toHaveLength(0);
-      expect(mockPrisma.item.update).toHaveBeenCalledWith({
-        where: { id: 'existing-stack' },
+      expect(mockPrisma.item.updateMany).toHaveBeenCalledWith({
+        where: { id: 'existing-stack', inStash: false },
         data: { quantity: { increment: 1 } },
       });
     });
@@ -312,10 +312,27 @@ describe('rollAndGrantLootWithCapacity', () => {
       mockPrisma.item.findMany.mockResolvedValue([{ id: 'stack-1', templateId: 'tpl-mat', quantity: 10 }]);
       mockPrisma.dropTable.findMany.mockResolvedValue([makeDropEntry()]);
       await rollAndGrantLootWithCapacity('p1', 'mob-1', 5, 1, 10);
-      expect(mockPrisma.item.update).toHaveBeenCalledWith({
-        where: { id: 'stack-1' },
+      expect(mockPrisma.item.updateMany).toHaveBeenCalledWith({
+        where: { id: 'stack-1', inStash: false },
         data: { quantity: { increment: 5 } },
       });
+      expect(mockPrisma.item.create).not.toHaveBeenCalled();
+    });
+
+    it('begins a new stack when the old one was sold at the same moment', async () => {
+      vi.mocked(randomIntInclusive).mockReturnValue(5);
+      mockPrisma.item.findMany.mockResolvedValue([{ id: 'stack-1', templateId: 'tpl-mat', quantity: 10 }]);
+      mockPrisma.item.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.item.create.mockResolvedValue({ id: 'new-stack', templateId: 'tpl-mat', quantity: 5 });
+      mockPrisma.dropTable.findMany.mockResolvedValue([makeDropEntry(), makeWeaponDropEntry()]);
+      // The new stack takes the place of the sold one, so all five weapons still fit
+      const result = await rollAndGrantLootWithCapacity('p1', 'mob-1', 5, 1, 5);
+      expect(mockPrisma.item.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ templateId: 'tpl-mat', quantity: 5 }) }),
+      );
+      expect(result.newItemIds).toContain('new-stack');
+      expect(result.updatedItemIds).toEqual([]);
+      expect(result.overflow).toEqual([]);
     });
 
     it('always assigns common rarity to stackable drops', async () => {
@@ -534,7 +551,7 @@ describe('rollAndGrantLootWithCapacity', () => {
       mockPrisma.dropTable.findMany.mockResolvedValue([makeDropEntry()]);
       const result = await rollAndGrantLootWithCapacity('p1', 'mob-1', 5, 1, 10);
       expect(result.drops).toHaveLength(0);
-      expect(mockPrisma.item.update).not.toHaveBeenCalled();
+      expect(mockPrisma.item.updateMany).not.toHaveBeenCalled();
       expect(mockPrisma.item.create).not.toHaveBeenCalled();
       expect(mockPrisma.item.createManyAndReturn).not.toHaveBeenCalled();
     });

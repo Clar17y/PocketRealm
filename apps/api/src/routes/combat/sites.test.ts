@@ -33,6 +33,7 @@ const encounterSiteCombatMocks = vi.hoisted(() => ({
   resolveManualEncounterRound: vi.fn(),
   clearManualCombatSession: vi.fn(),
   isManualCombatSessionPersistenceError: vi.fn(),
+  isSiteUnavailable: vi.fn(),
   parseEncounterMobSlot: vi.fn(),
 }));
 
@@ -550,5 +551,39 @@ describe('POST /combat/sites/:id/start-room', () => {
     expect(encounterSiteCombatMocks.isManualCombatSessionPersistenceError).toHaveBeenCalledWith(error);
     expect(next).toHaveBeenCalledWith(error);
     expect(res.json).not.toHaveBeenCalled();
+  });
+});
+
+describe('a fight whose room has ended in another request', () => {
+  const siteId = '8d0b93ac-3f3b-4de9-8cef-ea7066a12261';
+  const error = new Error('Encounter site is no longer available');
+  const lockouts = () => databaseMocks.prisma.player.update.mock.calls.map(([{ data }]) => data.activeEncounterSiteId);
+
+  async function request(path: string) {
+    const router = Router();
+    registerSiteRoutes(router);
+    const next = vi.fn();
+    await findHandler(router, 'post', path)({ params: { id: siteId }, player: { playerId: 'player-1', username: 'Tester' }, body: {} }, mockRes(), next);
+    expect(next).toHaveBeenCalledExactlyOnceWith(error);
+  }
+
+  it('leaves the lockout to the faster request at the start of a room', async () => {
+    encounterSiteCombatMocks.startManualEncounterRoom.mockRejectedValueOnce(error);
+    encounterSiteCombatMocks.isSiteUnavailable.mockReturnValue(true);
+
+    await request('/sites/:id/start-room');
+    expect(lockouts()).toEqual([siteId]);
+  });
+
+  it.each([
+    [true, [null]],
+    [false, []],
+  ])('frees the player after its last round: %s', async (isUnavailable, expected) => {
+    encounterSiteCombatMocks.resolveManualEncounterRound.mockRejectedValueOnce(error);
+    encounterSiteCombatMocks.isSiteUnavailable.mockReturnValueOnce(isUnavailable);
+
+    await request('/sites/:id/round');
+    expect(encounterSiteCombatMocks.isSiteUnavailable).toHaveBeenCalledExactlyOnceWith(error);
+    expect(lockouts()).toEqual(expected);
   });
 });

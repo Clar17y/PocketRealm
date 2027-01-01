@@ -111,6 +111,9 @@ describe('createGuild', () => {
 
     await expect(createGuild('p1', 'TakenName', 'TG', null))
       .rejects.toThrow('name or tag already taken');
+    // The founder and all names are held first. Otherwise two can take one name in the same moment
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.guild.findFirst);
   });
 
   it('throws if name too short', async () => {
@@ -239,9 +242,9 @@ describe('joinGuild', () => {
     mockPrisma.player.findUnique.mockResolvedValue({ id: 'p1', characterLevel: 15, username: 'X' });
     mockPrisma.guildMember.findUnique.mockResolvedValue(null);
     mockPrisma.guild.findUnique.mockResolvedValue({
-      id: 'g1', recruitmentMode: 'open', minLevelRequirement: 0,
-      level: 1, _count: { members: calculateMaxMembers(1) },
+      id: 'g1', recruitmentMode: 'open', minLevelRequirement: 0, level: 1,
     });
+    mockPrisma.guildMember.count.mockResolvedValue(calculateMaxMembers(1));
 
     await expect(joinGuild('p1', 'g1')).rejects.toThrow('Guild is full');
   });
@@ -295,7 +298,7 @@ describe('leaveGuild', () => {
       guild: { id: 'g1', leaderId: 'leader1' },
       player: { username: 'Leaver' },
     });
-    mockPrisma.guildMember.delete.mockResolvedValue({});
+    mockPrisma.guildMember.deleteMany.mockResolvedValue({ count: 1 });
     mockPrisma.guildLog.create.mockResolvedValue({});
 
     await expect(leaveGuild('p1')).resolves.toBeUndefined();
@@ -322,7 +325,7 @@ describe('kickMember', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'officer1', role: 'officer', guild: { id: 'g1' } }) // requireRole
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'member', player: { username: 'Target' } }); // target lookup
-    mockPrisma.guildMember.delete.mockResolvedValue({});
+    mockPrisma.guildMember.deleteMany.mockResolvedValue({ count: 1 });
     mockPrisma.guildLog.create.mockResolvedValue({});
 
     await expect(kickMember('officer1', 'p2')).resolves.toBeUndefined();
@@ -350,7 +353,7 @@ describe('promoteMember', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'member', player: { username: 'Promoted' } });
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.guildLog.create.mockResolvedValue({});
 
     await expect(promoteMember('leader1', 'p2')).resolves.toBeUndefined();
@@ -374,7 +377,7 @@ describe('demoteMember', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'officer', player: { username: 'Demoted' } });
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.guildLog.create.mockResolvedValue({});
 
     await expect(demoteMember('leader1', 'p2')).resolves.toBeUndefined();
@@ -398,7 +401,7 @@ describe('transferLeadership', () => {
     mockPrisma.guildMember.findUnique
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'leader1', role: 'leader', guild: { id: 'g1' } })
       .mockResolvedValueOnce({ guildId: 'g1', playerId: 'p2', role: 'officer', player: { username: 'NewLeader' } });
-    mockPrisma.guildMember.update.mockResolvedValue({});
+    mockPrisma.guildMember.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.guild.update.mockResolvedValue({});
     mockPrisma.guildLog.create.mockResolvedValue({});
 

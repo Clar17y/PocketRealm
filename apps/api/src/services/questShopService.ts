@@ -14,6 +14,7 @@ import { getGameNumbers } from './gameNumbersService';
 import { assertNotOverEncumbered } from './inventoryService';
 import { getWeekStart, getLevelBracket } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
+import { lockGuild, lockPlayers } from '../utils/rowLocks';
 import { invalidateZoneIdCache } from './zoneService';
 
 import type { GameNumbers, ShopItemData } from '@pocketrealm/shared';
@@ -88,7 +89,9 @@ export async function purchaseItem(playerId: string, shopItemId: string, params?
 
   const numbers = await getGameNumbers();
   const result = await prisma.$transaction(async (tx) => {
-    // Check token balance (TOCTOU safe inside tx)
+    // Tokens, limits and buffs below are checked before they change
+    await lockPlayers(tx, playerId);
+
     const questState = await tx.playerQuestState.findUnique({ where: { playerId } });
     if (!questState || questState.questTokens < item.cost) {
       throw new AppError(400, 'Not enough quest tokens', 'INSUFFICIENT_TOKENS');
@@ -225,10 +228,7 @@ async function applyBuff(tx: Prisma.TransactionClient, playerId: string, item: {
 }
 
 async function applyAttributeReset(tx: Prisma.TransactionClient, playerId: string, numbers: GameNumbers) {
-  // Until the commit nobody can spend points or put gear on that asks for them. A stronger lock could deadlock with a quest reroll,
-  // which holds the player's key (foreign key of the new quest) and waits for the token balance that this purchase has changed.
-  await tx.$queryRaw`SELECT id FROM "players" WHERE id = ${playerId} FOR NO KEY UPDATE`;
-
+  // The purchase holds the player, so until the commit nobody can spend points or put gear on that asks for them.
   const player = await tx.player.findUnique({
     where: { id: playerId },
     select: { attributes: true, attributePoints: true },
@@ -447,6 +447,9 @@ async function applyContractReroll(tx: Prisma.TransactionClient, playerId: strin
   if (!membership) {
     throw new AppError(403, 'Must be guild leader or officer', 'INSUFFICIENT_GUILD_ROLE');
   }
+
+  // A member can complete the contract at the same moment, or another officer can pick the same new one
+  await lockGuild(tx, membership.guildId);
 
   // Find the target contract
   const contract = await tx.guildContract.findUnique({ where: { id: targetContractId } });

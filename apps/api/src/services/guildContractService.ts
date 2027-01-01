@@ -1,4 +1,4 @@
-import { prisma, type GuildContract } from '@pocketrealm/database';
+import { prisma, type GuildContract, type Prisma } from '@pocketrealm/database';
 import {
   GUILD_CONTRACT_DEFINITIONS,
   GUILD_CONTRACT_CONSTANTS,
@@ -9,6 +9,7 @@ import { addGuildXp, checkGuildAchievementsForAllMembers } from './guildService'
 import { togetherAfterCommit } from '../utils/actionEffects';
 import { getWeekStart, getWeekEnd, getLevelBracket, selectWithCategorySpread } from '../utils/dateHelpers';
 import { randomIntInclusive } from '../utils/random';
+import { lockGuild } from '../utils/rowLocks';
 
 function toContractData(row: {
   id: string;
@@ -42,6 +43,20 @@ function toContractData(row: {
 // Generate Weekly Contracts
 // ---------------------------------------------------------------------------
 
+function findWeeklyContracts(
+  client: Prisma.TransactionClient,
+  guildId: string,
+  weekStart: Date,
+): Promise<GuildContract[]> {
+  return client.guildContract.findMany({
+    where: {
+      guildId,
+      weekStartedAt: { gte: weekStart },
+    },
+    orderBy: { contractKey: 'asc' },
+  });
+}
+
 export async function generateWeeklyContracts(guildId: string, now: Date = new Date()): Promise<GuildContractData[]> {
   const guild = await prisma.guild.findUnique({ where: { id: guildId }, select: { level: true } });
   if (!guild) return [];
@@ -54,6 +69,11 @@ export async function generateWeeklyContracts(guildId: string, now: Date = new D
   const selected = selectWithCategorySpread([...GUILD_CONTRACT_DEFINITIONS], CONTRACTS_PER_WEEK, MIN_CATEGORIES);
 
   const contracts = await prisma.$transaction(async (tx) => {
+    // Several members can open the page at the same moment. The first one makes the contracts.
+    await lockGuild(tx, guildId);
+    const existing = await findWeeklyContracts(tx, guildId, weekStart);
+    if (existing.length > 0) return existing;
+
     const created: GuildContract[] = [];
     for (const def of selected) {
       const contract = await tx.guildContract.create({
@@ -94,14 +114,7 @@ export async function generateWeeklyContracts(guildId: string, now: Date = new D
 export async function getActiveContracts(guildId: string, now: Date = new Date()): Promise<GuildContractData[]> {
   const weekStart = getWeekStart(now);
 
-  // Find contracts for the current week
-  const contracts = await prisma.guildContract.findMany({
-    where: {
-      guildId,
-      weekStartedAt: { gte: weekStart },
-    },
-    orderBy: { contractKey: 'asc' },
-  });
+  const contracts = await findWeeklyContracts(prisma, guildId, weekStart);
 
   // If no contracts for this week, generate new ones
   if (contracts.length === 0) {
@@ -161,6 +174,9 @@ async function addProgress(guildId: string, contractType: GuildContractType, amo
   if (currentValue >= contract.targetValue) {
     // Contract completed — use optimistic locking to prevent double-completion
     const completed = await prisma.$transaction(async (tx) => {
+      // An officer can replace the contract at the same moment, and needs the guild first
+      await lockGuild(tx, guildId);
+
       // Only complete if still active (guards against concurrent completion)
       const { count } = await tx.guildContract.updateMany({
         where: { id: contract.id, status: 'active' },

@@ -2,6 +2,7 @@ import { prisma } from '@pocketrealm/database';
 import { CASINO_CONSTANTS, getNumberColor } from '@pocketrealm/shared';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { AppError } from '../middleware/errorHandler';
+import { lockPlayers } from '../utils/rowLocks';
 import { redis } from '../redis';
 import { getIo } from '../socket';
 import { logger } from '../logger';
@@ -72,17 +73,16 @@ interface ActiveRound {
 const RESULT_KEY = 'roulette:resolved_round';
 const RESULT_DISPLAY_SECONDS = 5;
 
-async function getOrCreateRound(): Promise<{ roundId: string; startedAt: number; isNew: boolean }> {
+async function getOrCreateRound(): Promise<ActiveRound> {
   const existing = await redis.get(ROUND_KEY);
   if (existing) {
     const parsed = safeParseRedisJson(existing, activeRoundSchema, null, 'roulette:current_round');
     if (parsed) {
       const elapsed = Date.now() - parsed.startedAt;
-      if (elapsed < CASINO_CONSTANTS.ROUND_DURATION_SECONDS * 1000) {
-        return { ...parsed, isNew: false };
-      }
-      await resolveRound(parsed.roundId);
+      if (elapsed >= CASINO_CONSTANTS.ROUND_DURATION_SECONDS * 1000) await resolveRound(parsed.roundId);
+      return parsed;
     }
+    await redis.del(ROUND_KEY);
   }
 
   // Don't create a new round while the result is still being displayed
@@ -90,19 +90,25 @@ async function getOrCreateRound(): Promise<{ roundId: string; startedAt: number;
   if (resolved) {
     const parsed = safeParseRedisJson(resolved, resolvedRoundSchema, null, 'roulette:resolved_round');
     if (parsed) {
-      return { roundId: parsed.roundId, startedAt: parsed.startedAt, isNew: false };
+      return { roundId: parsed.roundId, startedAt: parsed.startedAt };
     }
   }
 
   const round = await prisma.rouletteRound.create({ data: {} });
   const active: ActiveRound = { roundId: round.id, startedAt: Date.now() };
-  await redis.set(
+  // Several visitors can arrive at the same moment. Only one round may start, because nobody would draw the other one.
+  const started = await redis.set(
     ROUND_KEY,
     JSON.stringify(active),
     'EX',
     CASINO_CONSTANTS.ROUND_DURATION_SECONDS + 10,
+    'NX',
   );
-  return { ...active, isNew: true };
+  if (started === null) {
+    await prisma.rouletteRound.delete({ where: { id: round.id } });
+    return getOrCreateRound();
+  }
+  return active;
 }
 
 async function resolveRound(roundId: string): Promise<number> {
@@ -155,6 +161,8 @@ async function resolveRound(roundId: string): Promise<number> {
         winnerTotals.set(u.playerId, (winnerTotals.get(u.playerId) ?? 0) + u.payout);
       }
     }
+    // In the order of the bets this could deadlock with a fight between two winners
+    await lockPlayers(tx, ...winnerTotals.keys());
     for (const [playerId, total] of winnerTotals) {
       await tx.player.update({
         where: { id: playerId },
@@ -353,6 +361,9 @@ export async function placeBet(
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    // Two bets at the same moment would both see enough gold and a free place below the limit
+    await lockPlayers(tx, playerId);
+
     const player = await tx.player.findUnique({
       where: { id: playerId },
       select: { gold: true, username: true },
@@ -361,8 +372,7 @@ export async function placeBet(
       throw new AppError(400, 'Insufficient gold', 'INSUFFICIENT_GOLD');
     }
 
-    // Enforce per-player per-round bet limit — checked AFTER the player row lock
-    // to prevent two concurrent requests both reading count=N and both inserting
+    // Enforce per-player per-round bet limit
     const existingBets = await tx.rouletteBet.count({ where: { roundId, playerId } });
     if (existingBets >= CASINO_CONSTANTS.MAX_BETS_PER_ROUND) {
       throw new AppError(400, 'Maximum bets per round reached', 'BET_LIMIT');

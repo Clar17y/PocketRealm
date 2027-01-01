@@ -6,6 +6,7 @@ import {
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
 import { togetherAfterCommit } from '../utils/actionEffects';
+import { lockGuildNames, lockPlayers } from '../utils/rowLocks';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { checkAchievements, emitAchievementNotifications } from './achievementService';
 import { cachedQuery, invalidateCache } from './cacheService';
@@ -63,7 +64,8 @@ interface MemberRow {
   player?: { username: string; characterLevel: number };
 }
 
-function toGuildData(guild: GuildRow): GuildData {
+/** What a client gets of a guild. The row itself can't be sent, because JSON has no BigInt. */
+export function toGuildData(guild: GuildRow): GuildData {
   return {
     id: guild.id,
     name: guild.name,
@@ -147,6 +149,9 @@ export async function createGuild(
 
   // All race-sensitive checks and turn spend inside a single transaction
   const guild = await prisma.$transaction(async (tx) => {
+    await lockPlayers(tx, playerId);
+    await lockGuildNames(tx);
+
     const existing = await tx.guildMember.findUnique({ where: { playerId } });
     if (existing) throw new AppError(400, 'Already in a guild', 'ALREADY_IN_GUILD');
 

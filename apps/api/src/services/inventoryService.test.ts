@@ -48,8 +48,11 @@ describe('addStackableItem', () => {
     expect(result.itemId).toBe('item-1');
     expect(result.quantity).toBe(8);
     expect(mockPrisma.item.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { quantity: 8 } })
+      expect.objectContaining({ data: { quantity: { increment: 3 } } })
     );
+    // The owner can't sell the stack between the look and the change
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['p1']);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledBefore(mockPrisma.item.findFirst);
   });
 
   it('creates new stack when none exists', async () => {
@@ -98,7 +101,7 @@ describe('consumeItemsByTemplate', () => {
     await consumeItemsByTemplate('p1', 'tpl-1', 3);
 
     expect(mockPrisma.item.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { quantity: 7 } })
+      expect.objectContaining({ data: { quantity: { decrement: 3 } } })
     );
   });
 
@@ -127,7 +130,7 @@ describe('consumeItemsByTemplate', () => {
     expect(mockPrisma.item.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'item-2' },
-        data: { quantity: 4 },
+        data: { quantity: { decrement: 1 } },
       })
     );
   });
@@ -166,7 +169,7 @@ describe('consumeItemsByTemplate', () => {
       mockPrisma.item.findMany.mock.invocationCallOrder[0],
     );
     expect(mockPrisma.item.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { quantity: 7 } }),
+      expect.objectContaining({ data: { quantity: { decrement: 3 } } }),
     );
   });
 });
