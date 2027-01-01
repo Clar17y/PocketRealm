@@ -277,6 +277,7 @@ Hit chance uses a sigmoid curve: `1 / (1 + ((avoidScore + bias) / hitScore) ^ ex
 - PvP: most punishing (lowest floor, steepest curve) — evasion matters most
 - Boss: most forgiving (35% floor, 98% cap) — few total misses
 - Used for both player-vs-mob and mob-vs-player unless action has `alwaysHits: true`
+- World bosses always hit while `WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS` is 0. With `COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE` below 1, a player can also dodge part of an `alwaysHits` attack of a raid monster or world boss (see "Stat rules" in `reference/game-constants.md`)
 
 ## Threat System
 

@@ -612,6 +612,18 @@ describe('bossEncounterService', () => {
       expect(input.participants[0].playerId).toBe('p1');
     });
 
+    it('multiplies the damage of the boss by the live number', async () => {
+      const numbers = { ...ORIGINAL_GAME_NUMBERS, 'WORLD_EVENT_CONSTANTS.BOSS_DAMAGE_MULTIPLIER': 1.5 };
+      vi.mocked(getGameNumbers).mockResolvedValue(numbers);
+      setupBasicRound();
+
+      await resolveBossRound('enc-1', null);
+
+      const input = vi.mocked(resolveBossRoundEngine).mock.calls[0][0];
+      expect(input.boss.stats).toMatchObject({ damageMin: 15, damageMax: 38 });
+      expect(input.numbers).toBe(numbers);
+    });
+
     it('carries forward threat values from signups into threat table', async () => {
       setupBasicRound({}, [makeParticipantRow({ threat: 75 })]);
 

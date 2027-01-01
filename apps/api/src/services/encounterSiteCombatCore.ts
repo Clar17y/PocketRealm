@@ -11,6 +11,7 @@ import {
   type RaidThreatEntry,
   type ExpeditionMobState,
   type ExpeditionRoundLog,
+  type GameNumbers,
   type PlayerAttackEntry,
   type BossActiveEffect,
   type ActionDefinition,
@@ -229,6 +230,7 @@ export function rebuildEncounterSiteXpContributionsFromRoundLogs(
 export function resolveEncounterRoomCombat(
   participant: RaidParticipant,
   mobs: ExpeditionMobState[],
+  numbers: GameNumbers,
   maxRounds: number = ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_MAX_ROUNDS,
   fallbackAttackSkill: AttackSkill = 'melee',
 ): EncounterRoomCombatResult {
@@ -257,6 +259,7 @@ export function resolveEncounterRoomCombat(
       participants: [currentParticipant],
       threatTable,
       roundNumber: round,
+      numbers,
       splashCascade: true,
     };
 
@@ -671,6 +674,7 @@ export async function buildParticipantForEncounterSite(
   username: string,
   currentHp: number,
   maxHp: number,
+  numbers: GameNumbers,
 ): Promise<{ participant: RaidParticipant; attackSkill: AttackSkill; guildXpBoost: number }> {
   const [equipStats, progression] = await Promise.all([
     getEquipmentStats(playerId),
@@ -687,6 +691,7 @@ export async function buildParticipantForEncounterSite(
     maxHp,
     { attackStyle: prep.attackSkill, skillLevel: prep.attackLevel, attributes: prep.progression.attributes },
     prep.equipmentStats,
+    numbers,
   );
   applyGuildCombatModifiers(stats, prep.guildMods);
 

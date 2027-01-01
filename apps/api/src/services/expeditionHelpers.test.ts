@@ -5,7 +5,7 @@ import { ORIGINAL_GAME_NUMBERS, type ExpeditionTheme } from '@pocketrealm/shared
 vi.mock('@pocketrealm/database', () => import('../__mocks__/database.js'));
 vi.mock('./staticDataCacheService', () => ({ getCachedExpeditionMobTemplates: vi.fn() }));
 vi.mock('./attributesService', () => ({
-  getPlayerProgressionState: vi.fn().mockResolvedValue({ attributes: { vitality: 5 } }),
+  getPlayerProgressionState: vi.fn().mockResolvedValue({ characterLevel: 12, attributes: { vitality: 5 } }),
 }));
 vi.mock('./equipmentService', () => ({
   getEquipmentStats: vi.fn().mockResolvedValue({ health: 34 }),
@@ -100,5 +100,12 @@ describe('getExpeditionFighter', () => {
     const numbers = { ...ORIGINAL_GAME_NUMBERS, 'EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT': percent };
 
     expect((await getExpeditionFighter('p1', numbers)).maxHp).toBe(maxHp);
+  });
+
+  it('counts the character level if the live numbers say so', async () => {
+    vi.mocked(getWornSetIds).mockResolvedValueOnce([]);
+    const numbers = { ...ORIGINAL_GAME_NUMBERS, 'HP_CONSTANTS.HP_PER_LEVEL': 1 };
+
+    expect((await getExpeditionFighter('p1', numbers)).maxHp).toBe(159 + 12);
   });
 });

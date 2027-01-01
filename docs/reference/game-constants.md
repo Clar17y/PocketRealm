@@ -56,6 +56,7 @@ Some of these values are read from the `game_numbers` table while the server run
 | `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | 15, 16, 23 | whole numbers from 1 to 95 |
 | `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0.75, 0.5 | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
 | `EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT`, `SHARPSHOOTER_CRIT_CHANCE_PERCENT`, `SHARPSHOOTER_DOUBLE_HIT_PERCENT`, `ARCANIST_MANA_REGEN_PERCENT`, `ARCANIST_HEAL_SPLASH_PERCENT` | 10, 10, 15, 15, 30 | whole percentages from 0 to 100 |
+| The eight numbers under [Stat rules](#stat-rules-built-but-switched-off) | the old rules | see there |
 
 Change one with SQL. Every server on the database uses it within ten seconds. The website asks when a page with such a number opens, at most once a minute, so a page that is already open keeps the old one:
 
@@ -69,3 +70,18 @@ UPDATE game_numbers SET value = 0.02 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_A
 - **To add one:** add it to `GAME_NUMBER_RULES` in `packages/shared/src/constants/gameNumbers.ts`, add its row in a migration, and replace every use of the constant. Other servers on the same database need the same key and limits before its value changes.
 
 Zones, monsters, items, loot and recipes are rows too. The API keeps copies of them for up to 24 hours, but database triggers raise `STATIC_DATA_REVISION` with every change, and the API then reads the rows again. Never edit that row. All transactions that change such rows wait for each other there, so PostgreSQL can abort one of two that run at the same moment. Repeat it then. Raid monsters take their health, stats and damage from `mob_templates`. Only their names and attack order come from `expeditionDefinitions.ts`.
+
+### Stat rules, built but switched off
+
+These eight numbers make every attribute worth a point. Their rows hold the old rules, so nothing changes until somebody sets the planned values, all of them together. Rattle and Blood read the same rows, so both need the same rules first.
+
+| Key | Old | Planned | Allowed | Rule |
+|---|---|---|---|---|
+| `HP_CONSTANTS.HP_PER_VITALITY` | 5 | 3 | whole numbers from 0 to 20 | Max HP = 100 + level × `HP_PER_LEVEL` + Vitality × `HP_PER_VITALITY` + health on gear |
+| `HP_CONSTANTS.HP_PER_LEVEL` | 0 | 1 | whole numbers from 0 to 20 | See above |
+| `HP_CONSTANTS.REST_HEAL_SHARE` | 0 | 0.024 | 0 to 1 | Above 0, a turn of rest heals this share of max HP and a second of passive regen a fifth of it, both regardless of Vitality. A rest heals whole points, rounded down |
+| `CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK` | 0 | 0.015 | 0 to 0.05 | Crit chance = 5% + crit chance on gear + Luck attribute × this number, in every kind of fight |
+| `CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK` | 0 | 1 | 0 to 1 | Luck in crafting and gathering = Luck on gear + Luck attribute × this number. The forge and hidden caches count the attribute fully either way |
+| `COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE` | 1 | 0.5 | 0 to 1 | Below 1, an attack of a raid monster that always hits rolls to hit as well. If the player would have dodged it, this share of the final damage is left, rounded down and at least 1, and its effects still apply. At 1 there is no extra roll |
+| `WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS` | 0 | 1 | 0 or 1 | At 1, the attacks of a world boss roll to hit on the `pve_boss` curve. Those that always hit glance off as above |
+| `WORLD_EVENT_CONSTANTS.BOSS_DAMAGE_MULTIPLIER` | 1 | 1.5 | 0 to 10 | Both ends of a world boss's damage range × this number, each rounded, worked out at the start of a round |

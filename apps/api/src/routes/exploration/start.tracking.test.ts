@@ -350,6 +350,7 @@ const BASE_EXPLORATION_OUTCOME_CONTEXT = {
     critDamage: 1,
     inventorySlots: 0,
   },
+  gameNumbers: ORIGINAL_GAME_NUMBERS,
   mobTemplates: [],
   zoneTiers: null,
   selectedTier: 1,

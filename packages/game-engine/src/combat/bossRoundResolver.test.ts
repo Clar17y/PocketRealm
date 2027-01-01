@@ -1,4 +1,4 @@
-import { COMBAT_ACTION_CONSTANTS } from '@pocketrealm/shared';
+import { COMBAT_ACTION_CONSTANTS, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { BOSS_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/bossTemplateDefinitions';
 import { describe, it, expect } from 'vitest';
@@ -66,6 +66,7 @@ function makeInput(overrides: Partial<BossRoundInput> = {}): BossRoundInput {
     boss: overrides.boss ?? makeBoss(),
     participants,
     threatTable: overrides.threatTable ?? initThreatTable(participants.map(p => p.playerId)),
+    numbers: overrides.numbers ?? ORIGINAL_GAME_NUMBERS,
   };
 }
 
@@ -276,6 +277,40 @@ describe('resolveBossRound', () => {
       });
       const result = resolveBossRound(makeInput({ boss, participants: [p] }), alwaysHitRng);
       expect(result.participantResults[0].damageTaken).toBeGreaterThan(0);
+    });
+  });
+
+  describe('dodging the boss', () => {
+    const CAN_MISS = {
+      ...ORIGINAL_GAME_NUMBERS,
+      'WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS': 1,
+      'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5,
+    };
+    const bossMissesRng = { ...alwaysHitRng, rollHit: () => 0.99 };
+
+    function takeAttack(actionId: string, rng: typeof alwaysHitRng, numbers = CAN_MISS) {
+      const boss = makeBoss({ template: [{ actionId, targetMode: 'aoe' }] });
+      const participants = [makeParticipant({ hp: 200, maxHp: 200, template: slotsOf('rest') })];
+      const result = resolveBossRound(makeInput({ boss, participants, numbers }), rng);
+      expect(result.bossTargetPlayerIds).toEqual(['p1']);
+      return result.participantResults[0].damageTaken;
+    }
+
+    it('takes no damage from a normal attack', () => {
+      expect(takeAttack('boss_physical_attack', alwaysHitRng)).toBeGreaterThan(0);
+      expect(takeAttack('boss_physical_attack', bossMissesRng)).toBe(0);
+    });
+
+    it('takes half the damage of an attack that always hits', () => {
+      const full = takeAttack('boss_earthquake', alwaysHitRng);
+      expect(takeAttack('boss_earthquake', bossMissesRng)).toBe(Math.floor(full / 2));
+    });
+
+    it('is not possible with the original numbers', () => {
+      for (const actionId of ['boss_physical_attack', 'boss_earthquake']) {
+        expect(takeAttack(actionId, bossMissesRng, ORIGINAL_GAME_NUMBERS))
+          .toBe(takeAttack(actionId, alwaysHitRng, ORIGINAL_GAME_NUMBERS));
+      }
     });
   });
 

@@ -1,6 +1,7 @@
 import type {
   CombatPotion,
   CombatTemplateSlotData,
+  GameNumbers,
   PerActionScaling,
   PotionConsumed,
   QuestProgressUpdate,
@@ -41,6 +42,7 @@ export interface ExplorationOutcomeContext {
   buffUsesLeft: { damage: number; defence: number; durability: number };
   progression: PlayerProgressionState;
   equipmentStats: EquipmentStats;
+  gameNumbers: GameNumbers;
   mobTemplates: unknown[];
   zoneFamilies: ZoneFamilyRow[];
   zoneTiers: Record<string, number> | null;

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { GameNumber } from '@/components/wiki/GameNumber';
+import { GameRule } from '@/components/wiki/GameRule';
 import {
   HIT_CURVE_CONSTANTS,
   CHARACTER_CONSTANTS,
@@ -100,6 +102,16 @@ export default function HitChancePage() {
         <Enemy>evasion</Enemy>
         <Comment> {'//'} equipment dodge + attribute evasion</Comment>
       </FormulaBlock>
+
+      <GameRule name="COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE" off={1}>
+        <h3>Glancing Blows</h3>
+        <p>
+          Some special attacks of raid monsters never miss. If you would have
+          dodged one, it only glances off and deals{' '}
+          <GameNumber name="COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE" percent />{' '}
+          of its damage.
+        </p>
+      </GameRule>
 
       <h2>Combat Mode Curves</h2>
       <p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HP_CONSTANTS } from '@pocketrealm/shared';
+import { HP_CONSTANTS, ORIGINAL_GAME_NUMBERS } from '@pocketrealm/shared';
 import {
   calculateMaxHp,
   calculateRegenPerSecond,
@@ -10,51 +10,73 @@ import {
   calculateRecoveryExitHp,
 } from './hpCalculator';
 
+const SHARE_OF_MAX_HP = { ...ORIGINAL_GAME_NUMBERS, 'HP_CONSTANTS.REST_HEAL_SHARE': 0.024 };
+
 describe('calculateMaxHp', () => {
+  function maxHp(vitalityLevel: number, equipmentHealthBonus: number) {
+    return calculateMaxHp({ characterLevel: 20, vitalityLevel, equipmentHealthBonus }, ORIGINAL_GAME_NUMBERS);
+  }
+
   it('returns base HP with zero vitality and no equipment', () => {
-    expect(calculateMaxHp({ vitalityLevel: 0, equipmentHealthBonus: 0 }))
-      .toBe(HP_CONSTANTS.BASE_HP);
+    expect(maxHp(0, 0)).toBe(HP_CONSTANTS.BASE_HP);
   });
 
   it('scales with vitality level', () => {
-    const result = calculateMaxHp({ vitalityLevel: 10, equipmentHealthBonus: 0 });
-    expect(result).toBe(HP_CONSTANTS.BASE_HP + 10 * HP_CONSTANTS.HP_PER_VITALITY);
+    expect(maxHp(10, 0)).toBe(HP_CONSTANTS.BASE_HP + 10 * HP_CONSTANTS.HP_PER_VITALITY);
   });
 
   it('adds equipment health bonus', () => {
-    const result = calculateMaxHp({ vitalityLevel: 0, equipmentHealthBonus: 25 });
-    expect(result).toBe(HP_CONSTANTS.BASE_HP + 25);
+    expect(maxHp(0, 25)).toBe(HP_CONSTANTS.BASE_HP + 25);
   });
 
   it('combines vitality and equipment', () => {
-    const result = calculateMaxHp({ vitalityLevel: 5, equipmentHealthBonus: 20 });
-    expect(result).toBe(
+    expect(maxHp(5, 20)).toBe(
       HP_CONSTANTS.BASE_HP + 5 * HP_CONSTANTS.HP_PER_VITALITY + 20
     );
+  });
+
+  it('follows the live numbers for Vitality and character level', () => {
+    const numbers = {
+      ...ORIGINAL_GAME_NUMBERS,
+      'HP_CONSTANTS.HP_PER_VITALITY': 3,
+      'HP_CONSTANTS.HP_PER_LEVEL': 1,
+    };
+    expect(calculateMaxHp({ characterLevel: 20, vitalityLevel: 15, equipmentHealthBonus: 30 }, numbers))
+      .toBe(HP_CONSTANTS.BASE_HP + 20 + 45 + 30);
   });
 });
 
 describe('calculateRegenPerSecond', () => {
   it('returns base regen at vitality 0', () => {
-    expect(calculateRegenPerSecond(0)).toBe(HP_CONSTANTS.BASE_PASSIVE_REGEN);
+    expect(calculateRegenPerSecond(0, 200, ORIGINAL_GAME_NUMBERS)).toBe(HP_CONSTANTS.BASE_PASSIVE_REGEN);
   });
 
   it('scales with vitality', () => {
-    expect(calculateRegenPerSecond(10)).toBeCloseTo(
+    expect(calculateRegenPerSecond(10, 200, ORIGINAL_GAME_NUMBERS)).toBeCloseTo(
       HP_CONSTANTS.BASE_PASSIVE_REGEN + 10 * HP_CONSTANTS.PASSIVE_REGEN_PER_VITALITY
     );
+  });
+
+  it('follows max HP instead of Vitality once resting heals a share of it', () => {
+    expect(calculateRegenPerSecond(0, 200, SHARE_OF_MAX_HP)).toBeCloseTo(0.96);
+    expect(calculateRegenPerSecond(30, 200, SHARE_OF_MAX_HP)).toBeCloseTo(0.96);
   });
 });
 
 describe('calculateHealPerTurn', () => {
   it('returns base heal at vitality 0', () => {
-    expect(calculateHealPerTurn(0)).toBe(HP_CONSTANTS.BASE_REST_HEAL);
+    expect(calculateHealPerTurn(0, 200, ORIGINAL_GAME_NUMBERS)).toBe(HP_CONSTANTS.BASE_REST_HEAL);
   });
 
   it('scales with vitality', () => {
-    expect(calculateHealPerTurn(10)).toBeCloseTo(
+    expect(calculateHealPerTurn(10, 200, ORIGINAL_GAME_NUMBERS)).toBeCloseTo(
       HP_CONSTANTS.BASE_REST_HEAL + 10 * HP_CONSTANTS.REST_HEAL_PER_VITALITY
     );
+  });
+
+  it('heals a share of max HP if the live number is above 0', () => {
+    expect(calculateHealPerTurn(0, 200, SHARE_OF_MAX_HP)).toBeCloseTo(4.8);
+    expect(calculateHealPerTurn(30, 200, SHARE_OF_MAX_HP)).toBeCloseTo(4.8);
   });
 });
 
@@ -112,6 +134,10 @@ describe('calculateRestHealing', () => {
     const result = calculateRestHealing(100, 100, 5, 10);
     expect(result.healedAmount).toBe(0);
     expect(result.newHp).toBe(100);
+  });
+
+  it('heals whole points only', () => {
+    expect(calculateRestHealing(50, 200, 4.8, 3)).toEqual({ turnsUsed: 3, healedAmount: 14, newHp: 64 });
   });
 
   it('uses 0 turns when turnsToSpend is 0', () => {

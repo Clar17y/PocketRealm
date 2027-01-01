@@ -3,6 +3,7 @@ import { CRAFTING_CONSTANTS, PREMIUM_CONSTANTS } from '@pocketrealm/shared';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { ProfessionLuck } from '@/components/wiki/ProfessionLuck';
 
 const { Var, Out, Const, Op, Comment } = FormulaBlock;
 
@@ -38,6 +39,7 @@ export default function CraftingCritsPage() {
         <Op>,</Op> <Const>{CRAFTING_CONSTANTS.MIN_CRIT_CHANCE}</Const>
         <Op>,</Op> <Const>{CRAFTING_CONSTANTS.MAX_CRIT_CHANCE}</Const><Op>)</Op>
       </FormulaBlock>
+      <ProfessionLuck />
 
       <ConstantsTable
         rows={[

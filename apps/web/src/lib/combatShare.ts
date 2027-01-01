@@ -248,7 +248,7 @@ export function formatEncounterSiteShareText(input: EncounterSiteShareInput): st
           ? 'BLOCKED'
           : target.dodged
             ? 'DODGED'
-            : `${target.damageTaken} dmg${target.knockedOut ? ' KO' : ''}`;
+            : `${target.glanced ? 'GLANCED ' : ''}${target.damageTaken} dmg${target.knockedOut ? ' KO' : ''}`;
         const roll = target.damageRoll !== undefined ? ` (roll ${target.damageRoll} raw)` : '';
         lines.push(`R${log.round} ${mobAction.mobName} -> ${target.username}: ${outcome}${roll}`);
       }

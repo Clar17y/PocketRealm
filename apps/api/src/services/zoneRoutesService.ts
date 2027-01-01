@@ -393,6 +393,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
             attributes: progression.attributes,
           },
           equipmentStats,
+          gameNumbers,
         );
         applyGuildCombatModifiers(playerStats, guildMods);
 

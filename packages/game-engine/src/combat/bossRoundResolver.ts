@@ -5,6 +5,7 @@ import type {
   BossTemplateAction,
   BossActiveEffect,
   BossTargetMode,
+  GameNumbers,
 } from '@pocketrealm/shared';
 import { COMBAT_CONSTANTS } from '@pocketrealm/shared';
 import {
@@ -28,6 +29,7 @@ import {
   resolveHitCheck,
   calculateAvoidScore,
   calculateFinalDamage,
+  calculateGlancingBlowDamage,
   applyDefenceReduction,
 } from './damageCalculator';
 
@@ -64,6 +66,7 @@ export interface BossRoundInput {
   boss: BossState;
   participants: BossRoundParticipant[];
   threatTable: ThreatEntry[];
+  numbers: GameNumbers;
 }
 
 // --- Output Types ---
@@ -269,6 +272,16 @@ export function resolveBossRound(
           continue;
         }
 
+        const isDodged = input.numbers['WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS'] === 1 && !resolveHitCheck({
+          combatMode: 'pve_boss',
+          hitScore: bossStats.accuracy + (bossActionDef.accuracyModifier ?? 0),
+          avoidScore: calculateAvoidScore(targetParticipant.stats),
+          hitRollValue: roll.rollHit(),
+        }).didHit;
+        if (isDodged && !bossActionDef.alwaysHits) {
+          continue;
+        }
+
         const bossDmgRaw = roll.rollDamage(bossStats.damageMin, bossStats.damageMax);
         const scaledBossDmg = Math.floor(bossDmgRaw * (bossActionDef.damageMultiplier ?? 1.0));
         const effectivePlayerDefence = bossIsMagic
@@ -281,6 +294,8 @@ export function resolveBossRound(
           damage = Math.floor(damage * (1 - stance.damageReductionPercent));
           damage = Math.max(COMBAT_CONSTANTS.MIN_DAMAGE, damage);
         }
+
+        if (isDodged) damage = calculateGlancingBlowDamage(damage, input.numbers);
 
         targetState.damageTaken += damage;
         targetState.hp = Math.max(0, targetState.hp - damage);

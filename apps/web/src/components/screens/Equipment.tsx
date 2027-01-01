@@ -7,7 +7,7 @@ import { StatBar } from '@/components/StatBar';
 import { X } from 'lucide-react';
 import { RARITY_COLORS, type Rarity } from '@/lib/rarity';
 import { titleCaseFromSnake, fmtDur } from '@/lib/format';
-import { repairTurnCost } from '@pocketrealm/shared';
+import { COMBAT_CONSTANTS, repairTurnCost } from '@pocketrealm/shared';
 import { getStaggerDelay } from '@/lib/animations';
 import { numStat, formatSignedStatValue, prettyStatName, prettyWeightClass, statDisplayMeta, type StatDisplayMeta } from '@/lib/statFormat';
 import { getGearRequirements, type GearWearer } from '@/lib/gearRequirements';
@@ -122,6 +122,8 @@ function repairCost(item: EquippedItem): number {
 
 export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, onRepairItem, onRepairAll, turns, stats }: EquipmentProps) {
   const gameNumbers = useGameNumbers();
+  const critChance = COMBAT_CONSTANTS.CRIT_CHANCE + stats.critChance
+    + wearer.attributes.luck * gameNumbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'];
   const slotPositions: Record<string, { gridColumn: string; gridRow: string; label: string }> = {
     head: { gridColumn: '2', gridRow: '1', label: 'Head' },
     neck: { gridColumn: '2', gridRow: '2', label: 'Neck' },
@@ -618,7 +620,7 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
             ...(stats.magicPower ? [{ ...pickStatBlock(statDisplayMeta('magicPower')), value: String(stats.magicPower) }] : []),
             ...(stats.rangedPower ? [{ ...pickStatBlock(statDisplayMeta('rangedPower')), value: String(stats.rangedPower) }] : []),
             ...(stats.luck ? [{ ...pickStatBlock(statDisplayMeta('luck')), value: String(stats.luck) }] : []),
-            { ...pickStatBlock(statDisplayMeta('critChance')),  value: `${Math.round((0.05 + stats.critChance) * 100)}%` },
+            { ...pickStatBlock(statDisplayMeta('critChance')),  value: `${Math.round(critChance * 100)}%` },
             { ...pickStatBlock(statDisplayMeta('critDamage')),  value: `${Math.round((1.5 + stats.critDamage) * 100)}%` },
           ]).map((s) => (
             <StatBlock key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />
