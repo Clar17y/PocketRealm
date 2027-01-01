@@ -34,7 +34,11 @@ describe('inOneGo', () => {
 
     expect(await inOneGo('p1', async () => (isInMemory() ? 'in memory' : 'step by step'))).toBe('in memory');
     expect(mockPrisma.$inMemory).toHaveBeenCalledWith(
-      expect.objectContaining({ owner: ['player', 'p1'], own: expect.objectContaining({ player: { id: 'p1' }, item: { ownerId: 'p1' } }) }),
+      expect.objectContaining({
+        owner: ['player', 'p1'],
+        own: expect.objectContaining({ player: { id: 'p1' }, item: { ownerId: 'p1' } }),
+        guarded: { item: { ownerId: 'p1', inStash: false, equipment: { none: {} } } },
+      }),
       expect.any(Function),
     );
     expect(isInMemory()).toBe(false);

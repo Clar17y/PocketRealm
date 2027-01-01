@@ -201,14 +201,15 @@ export async function assertNotOverEncumbered(playerId: string): Promise<void> {
   }
 }
 
-/** Count occupied backpack slots (excludes equipped and stashed items). */
+/** The items in the backpack of a player (excludes equipped and stashed items). */
+export function inBackpack(playerId: string) {
+  return { ownerId: playerId, inStash: false, equipment: { none: {} } } satisfies Prisma.ItemWhereInput;
+}
+
+/** Count occupied backpack slots. */
 export async function getUsedSlots(playerId: string): Promise<number> {
   const items = await prisma.item.findMany({
-    where: {
-      ownerId: playerId,
-      inStash: false,
-      equipment: { none: {} },
-    },
+    where: inBackpack(playerId),
     select: { templateId: true, template: { select: { stackable: true } } },
   });
 

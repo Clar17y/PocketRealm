@@ -62,12 +62,15 @@ function isServerError(error: unknown): error is ServerError {
   return error instanceof Error && 'severity' in error && 'code' in error;
 }
 
-/** A row isn't as it was read (see save.ts), a new key is taken, and what PostgreSQL itself notices. */
-const CONFLICTS = ['22012', '23505', '40001', '40P01'];
+/** What PostgreSQL notices by itself if two transactions are in each other's way. */
+const CONFLICTS = ['40001', '40P01'];
+
+/** What it says to a change that was right in memory: a row isn't as it was read (see save.ts), or a new key is taken by now. */
+const SAVE_CONFLICTS = ['22012', '23505'];
 
 /** Whether a statement failed because somebody else has changed something in the meantime. */
-export function isConflict(error: unknown): boolean {
-  return isServerError(error) && CONFLICTS.includes(error.code);
+export function isConflict(error: unknown, isSave: boolean): boolean {
+  return isServerError(error) && (CONFLICTS.includes(error.code) || (isSave && SAVE_CONFLICTS.includes(error.code)));
 }
 
 /** The columns in "Key (player_id, kind)=(1, 2) already exists." */

@@ -38,7 +38,11 @@ describe('runAction', () => {
     await expect(act(async () => {
       await afterCommit(note('effect'));
       await announce(note('message'));
-      late = new Promise((resolve) => setTimeout(resolve)).then(() => afterCommit(note('late effect')));
+      late = new Promise((resolve) => setTimeout(resolve)).then(async () => {
+        await afterCommit(note('late effect'));
+        // The rows are not in memory any more.
+        expect(isInMemory()).toBe(false);
+      });
       throw new Error('Not enough turns');
     })).rejects.toThrow('Not enough turns');
     await late;
@@ -66,6 +70,18 @@ describe('afterCommit', () => {
     expect(result).toBe('result');
     expect(events).toEqual(['saved', 'first', 'last']);
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves for the end what comes last', async () => {
+    await act(async () => {
+      await afterCommit(note('last'), true);
+      await afterCommit(async () => {
+        await new Promise((resolve) => setTimeout(resolve));
+        events.push('slow');
+      });
+    });
+
+    expect(events).toEqual(['saved', 'slow', 'last']);
   });
 
   it('happens at once if the action is over', async () => {

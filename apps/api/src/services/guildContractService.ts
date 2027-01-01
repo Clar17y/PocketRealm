@@ -133,28 +133,27 @@ export async function getActiveContracts(guildId: string, now: Date = new Date()
 // Increment Contract Progress
 // ---------------------------------------------------------------------------
 
-/** All progress that an action makes counts together, as soon as the action is saved. */
+/** All progress that an action makes counts together, as soon as the action is saved, but for the week in which it was made. */
 export async function incrementContractProgress(
   guildId: string,
   contractType: GuildContractType,
   amount: number,
 ): Promise<void> {
   if (amount <= 0) return;
-  await togetherAfterCommit(`contract:${guildId}:${contractType}`, amount, (amounts) => addProgress(guildId, contractType, amounts));
+  const now = new Date();
+  const key = `contract:${guildId}:${contractType}:${getWeekStart(now).getTime()}`;
+  await togetherAfterCommit(key, amount, (amounts) => addProgress(guildId, contractType, now, amounts));
 }
 
 /** The amounts count one after the other: those that come after the completion of the contract are lost. */
-async function addProgress(guildId: string, contractType: GuildContractType, amounts: readonly number[]): Promise<void> {
-  const now = new Date();
-  const weekStart = getWeekStart(now);
-
-  // Find matching active contract
+async function addProgress(guildId: string, contractType: GuildContractType, now: Date, amounts: readonly number[]): Promise<void> {
+  // Find the contract of that week. It can have expired since then, but the progress was made in time.
   const contract = await prisma.guildContract.findFirst({
     where: {
       guildId,
       contractKey: contractType,
-      status: 'active',
-      weekStartedAt: { gte: weekStart },
+      status: { not: 'completed' },
+      weekStartedAt: { gte: getWeekStart(now), lte: now },
       expiresAt: { gt: now },
     },
   });
@@ -177,9 +176,9 @@ async function addProgress(guildId: string, contractType: GuildContractType, amo
       // An officer can replace the contract at the same moment, and needs the guild first
       await lockGuild(tx, guildId);
 
-      // Only complete if still active (guards against concurrent completion)
+      // Only complete once (guards against concurrent completion)
       const { count } = await tx.guildContract.updateMany({
-        where: { id: contract.id, status: 'active' },
+        where: { id: contract.id, status: { not: 'completed' } },
         data: { status: 'completed' },
       });
       if (count === 0) return false; // Another call already completed it

@@ -5,7 +5,7 @@ import { groupedBy, Statement } from './statement';
 import { arrayLiteral, type SqlText } from './values';
 import { insertMany, insertOne, tableOf, valueInTable } from './write';
 
-interface Step {
+export interface Step {
   readonly text: string;
   readonly values: SqlText[];
 }
@@ -35,6 +35,21 @@ export function stepsToSave(tables: readonly Table[]): Step[] {
   ];
 }
 
+/** A statement that fails if other rows meet the conditions than those with these ids. */
+export function checkRows(model: Model, where: unknown, ids: readonly string[]): Step {
+  const statement = new Statement();
+  const alias = statement.alias();
+  const conditions = statement.where(model, where, alias);
+  const isKnown = `${alias}.id=ANY(${statement.parameter(arrayLiteral(ids))})`;
+  const check = failUnless(`COUNT(*)=${statement.parameter(String(ids.length))} AND BOOL_AND(${isKnown})`);
+  return { text: `SELECT ${check} FROM ${model.table} ${alias}${conditions}`, values: statement.values };
+}
+
+/** A division by zero if this isn't true. */
+function failUnless(condition: string): string {
+  return `1/(${condition})::int`;
+}
+
 /** The values of one row become parameters. Those of several rows become lists, which PostgreSQL turns into the table `v`. */
 class Rows {
   readonly statement = new Statement();
@@ -61,11 +76,11 @@ class Rows {
     return this.lists.length > 0 ? ` ${keyword} ${tableOf(this.lists)}` : '';
   }
 
-  /** The division by zero makes the statement fail if it hasn't found every row. */
+  /** The statement with this change. It fails if it doesn't find every row. */
   finish(change: string): Step {
     const { statement, saved } = this;
-    const count = statement.parameter(String(saved.length));
-    return { text: `WITH done AS (${change} RETURNING 1) SELECT 1/(COUNT(*)=${count})::int FROM done`, values: statement.values };
+    const check = failUnless(`COUNT(*)=${statement.parameter(String(saved.length))}`);
+    return { text: `WITH done AS (${change} RETURNING 1) SELECT ${check} FROM done`, values: statement.values };
   }
 }
 
@@ -73,7 +88,7 @@ function removals({ model, rows }: Table): Step[] {
   const removed = rows.filter(({ saved, values }) => saved && !values).map(({ saved }) => saved!);
   if (removed.length === 0) return [];
   const list = new Rows(removed);
-  const conditions = list.unchanged(model.columns.filter(({ isUpdatedAt }) => !isUpdatedAt));
+  const conditions = list.unchanged(model.columns);
   return [list.finish(`DELETE FROM ${model.table} t0${list.table('USING')} WHERE ${conditions}`)];
 }
 
@@ -87,24 +102,24 @@ function insertions({ model, rows }: Table): Step[] {
 }
 
 /** One statement for all rows in which the same columns have changed for the same reasons. */
-function updates({ model, rows, use }: Table): Step[] {
+function updates({ model, rows, use, complete }: Table): Step[] {
   const isReplaced = ({ index }: Column, { saved, values }: KeptRow) => saved![index] !== values![index];
-  const changed = rows.filter((row) =>
-    row.saved && row.values && row.saved !== row.values && model.columns.some((column) => isReplaced(column, row)));
-  const groups = groupedBy(changed, (row) =>
-    model.columns.map((column) => (isReplaced(column, row) ? 'changed' : row.reasons?.has(column) && 'reason')).join());
+  const isReason = (column: Column, { reasons }: KeptRow) => reasons!.has(column) && !model.key.includes(column);
+  // A change that leaves everything as it was still needs its row and its reasons.
+  const changed = rows.filter(({ saved, values }) => saved && values && saved !== values);
+  const groups = groupedBy(changed, (row) => model.columns.map((column) => [isReplaced(column, row), isReason(column, row)]).join());
   return [...groups.values()].map((group) => {
-    const [{ reasons }] = group;
-    const replaced = model.columns.filter((column) => isReplaced(column, group[0]));
+    const [first] = group;
     const list = new Rows(group.map(({ saved }) => saved!));
-    const values = replaced.map((column) => {
+    const values = model.columns.filter((column) => isReplaced(column, first)).map((column) => {
       if (use === 'own') return `${column.sql}=${list.value(column, group.map((row) => row.values![column.index]))}`;
       return `${column.sql}=t0.${column.sql}+${list.value(column, group.map((row) => difference(column, row)))}`;
-    }).join(',');
-    // Every change of a row changes its update time, whatever it was about.
-    const checked = use === 'own' ? model.columns.filter((column) => !column.isUpdatedAt && (replaced.includes(column) || reasons?.has(column))) : [];
+    });
+    if (values.length === 0) values.push(`${model.key[0].sql}=t0.${model.key[0].sql}`);
+    // The row must also still be one of those that were loaded: the item can have another owner now.
+    const checked = use === 'own' ? model.columns.filter((column) => isReason(column, first) || complete?.has(column)) : [];
     const conditions = list.unchanged(new Set([...model.key, ...checked]));
-    return list.finish(`UPDATE ${model.table} t0 SET ${values}${list.table('FROM')} WHERE ${conditions}`);
+    return list.finish(`UPDATE ${model.table} t0 SET ${values.join(',')}${list.table('FROM')} WHERE ${conditions}`);
   });
 }
 

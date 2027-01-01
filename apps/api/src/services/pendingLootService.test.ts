@@ -19,6 +19,7 @@ vi.mock('./inventoryService', async (importOriginal) => {
 
 import { mockPrisma } from '../__test__/setup';
 import { redis } from '../redis';
+import { afterCommit, runAction } from '../utils/actionEffects';
 import { getInventoryState } from './inventoryService';
 import { storePendingLoot, getPendingLoot, claimPendingLoot } from './pendingLootService';
 import type { PendingLootItem } from './pendingLootService';
@@ -65,6 +66,29 @@ describe('storePendingLoot', () => {
       'EX',
       600 // INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS
     );
+  });
+
+  it('stores them again right before the player learns the id, because their time begins then', async () => {
+    mockRedis.set.mockResolvedValue('OK');
+    let callsBeforeTheEnd = 0;
+
+    await runAction('p1', async () => {
+      await storePendingLoot('p1', sampleLoot);
+      await afterCommit(async () => {
+        await new Promise((resolve) => { setTimeout(resolve); });
+        callsBeforeTheEnd = mockRedis.set.mock.calls.length;
+      });
+    });
+
+    const [atOnce, ...atTheEnd] = mockRedis.set.mock.calls;
+    expect(callsBeforeTheEnd).toBe(1);
+    expect(atTheEnd).toEqual([atOnce]);
+  });
+
+  it('fails with the action if Redis does, because the loot would be lost', async () => {
+    mockRedis.set.mockRejectedValue(new Error('Connection is closed'));
+
+    await expect(runAction('p1', () => storePendingLoot('p1', sampleLoot))).rejects.toThrow('Connection is closed');
   });
 });
 

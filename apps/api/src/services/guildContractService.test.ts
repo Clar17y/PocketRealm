@@ -156,13 +156,18 @@ function storedContract(currentValue: number, targetValue: number) {
     weekStartedAt: NOW,
     expiresAt: new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000),
   };
-  db.guildContract.findFirst.mockImplementation(async () => (contract.status === 'active' ? { ...contract } : null));
+  const isMeant = (status: Prisma.GuildContractWhereInput['status']) => (
+    typeof status === 'object' ? status.not !== contract.status : status === contract.status
+  );
+  db.guildContract.findFirst.mockImplementation(async ({ where }: { where: Prisma.GuildContractWhereInput }) => (
+    isMeant(where.status) ? { ...contract } : null
+  ));
   db.guildContract.update.mockImplementation(async ({ data }: { data: { currentValue: { increment: number } } }) => {
     contract.currentValue += data.currentValue.increment;
     return { ...contract };
   });
   db.guildContract.updateMany.mockImplementation(async ({ where, data }: Prisma.GuildContractUpdateManyArgs) => {
-    if (where?.status !== contract.status) return { count: 0 };
+    if (!isMeant(where?.status)) return { count: 0 };
     Object.assign(contract, data);
     return { count: 1 };
   });
@@ -189,7 +194,7 @@ describe('incrementContractProgress', () => {
     expect(db.$transaction).toHaveBeenCalled();
     expect(db.guildContract.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'c1', status: 'active' },
+        where: { id: 'c1', status: { not: 'completed' } },
       }),
     );
     // Like an officer who replaces the contract, it holds the guild first
@@ -222,6 +227,38 @@ describe('incrementContractProgress', () => {
 
     expect(contract).toMatchObject({ currentValue: after, status });
     expect(db.guildContract.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts progress for the week in which it was made', async () => {
+    storedContract(0, 100);
+    const [sunday, monday] = [new Date('2026-03-01T23:59:59.990Z'), new Date('2026-03-02T00:00:00.010Z')];
+
+    await runAction('p1', async () => {
+      vi.setSystemTime(sunday);
+      await incrementContractProgress(GUILD_ID, 'kill_count', 5);
+      vi.setSystemTime(monday);
+      await incrementContractProgress(GUILD_ID, 'kill_count', 7);
+    });
+
+    expect(db.guildContract.findFirst.mock.calls).toMatchObject([
+      [{ where: { weekStartedAt: { gte: getWeekStart(sunday), lte: sunday }, expiresAt: { gt: sunday } } }],
+      [{ where: { weekStartedAt: { gte: getWeekStart(monday), lte: monday }, expiresAt: { gt: monday } } }],
+    ]);
+    expect(db.guildContract.update.mock.calls).toMatchObject([
+      [{ data: { currentValue: { increment: 5 } } }],
+      [{ data: { currentValue: { increment: 7 } } }],
+    ]);
+  });
+
+  it('counts progress that was made before the contract expired', async () => {
+    const contract = storedContract(95, 100);
+
+    await runAction('p1', async () => {
+      await incrementContractProgress(GUILD_ID, 'kill_count', 5);
+      contract.status = 'expired';
+    });
+
+    expect(contract).toMatchObject({ currentValue: 100, status: 'completed' });
   });
 
   it('does nothing for zero or negative amount', async () => {

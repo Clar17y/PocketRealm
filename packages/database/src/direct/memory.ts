@@ -15,7 +15,7 @@ export interface KeptRow {
   saved?: Values;
   /** What the work sees. Of a deleted row it sees nothing. */
   values?: Values;
-  /** Columns whose values have decided about a change. */
+  /** The columns that a change has set, and those that have decided about it. */
   reasons?: Set<Column>;
 }
 
@@ -68,7 +68,7 @@ const shapeOf = (model: Model, args: Args | undefined) => new RowShape(new Whole
 export class Memory {
   private readonly tables = new Map<Model, Table>();
   /** The changes that the database doesn't know yet. */
-  private readonly history: [table: Table, row: KeptRow, before: Values | undefined][] = [];
+  private readonly history: [table: Table, row: KeptRow, before: Pick<KeptRow, 'values' | 'reasons'>][] = [];
 
   add(table: Table): void {
     this.tables.set(table.model, table);
@@ -96,7 +96,7 @@ export class Memory {
 
   /** Takes back all changes since then. */
   undo(age: number): void {
-    for (const [, row, before] of this.history.splice(age).reverse()) row.values = before;
+    for (const [, row, before] of this.history.splice(age).reverse()) Object.assign(row, before);
   }
 
   /** The database knows all changes now. */
@@ -263,11 +263,16 @@ export class Memory {
       if (table.use === 'shared' && operation === 'set') askDatabase();
       if ([...model.uniques.values()].some((key) => key.includes(column))) askDatabase();
     }
-    const reasons = columnsIn(model, where);
+    const conditions = columnsIn(model, where);
+    // Only the database knows whether a row that others change all the time still meets a condition.
+    if (table.use === 'shared' && conditions.some((column) => !model.key.includes(column))) askDatabase();
+    // The save can check only plain values, so the database also has to change rows that were loaded for other conditions.
+    if (table.use === 'own' && !table.complete && rows.some(({ saved }) => saved)) askDatabase();
+    // Every change of a row changes its update time, whatever it was about.
+    const replaced = changes.map(({ column }) => column).filter(({ isUpdatedAt }) => !isUpdatedAt);
     for (const row of rows) {
-      row.reasons ??= new Set();
-      for (const column of reasons) row.reasons.add(column);
-      this.replace(table, row, changedValues(row.values!, changes));
+      const reasons = new Set([...(row.reasons ?? []), ...conditions, ...replaced]);
+      this.replace(table, row, changedValues(row.values!, changes), reasons);
     }
     return rows;
   }
@@ -284,7 +289,7 @@ export class Memory {
     const inserted: Values[] = [];
     for (const one of asList<Args>(data)) {
       const values = wholeRow(table, one, select);
-      const twin = this.twinKey(table, values, skipDuplicates ? one : undefined);
+      const twin = this.twinKey(table, values, one, skipDuplicates === true);
       if (twin && skipDuplicates) continue;
       if (twin) throw duplicateKey(model.name, twin.map(({ sql }) => sql.replaceAll('"', '')));
       const row: KeptRow = {};
@@ -295,19 +300,22 @@ export class Memory {
     return inserted;
   }
 
-  private replace(table: Table, row: KeptRow, values: Values | undefined): void {
-    this.history.push([table, row, row.values]);
-    row.values = values;
+  private replace(table: Table, row: KeptRow, values: Values | undefined, reasons = row.reasons): void {
+    this.history.push([table, row, { values: row.values, reasons: row.reasons }]);
+    Object.assign(row, { values, reasons });
   }
 
-  /** A key that another row has already. With `given`, it has to be certain that there is none, at least for the keys that the caller has given. */
-  private twinKey(table: Table, values: Values, given?: Args): readonly Column[] | undefined {
+  /**
+   * A key that another row has already. If there is none, that has to be certain. But a made-up id is always new, also if the
+   * caller has made it up, unless it expects twins.
+   */
+  private twinKey(table: Table, values: Values, given: Args, expectsTwins: boolean): readonly Column[] | undefined {
     for (const key of table.model.uniques.values()) {
       const texts = key.map(({ index }) => values[index]);
       if (texts.includes(null)) continue;
       if (table.rows.some((row) => row.values && isAt(key, texts)(row))) return key;
-      const isGiven = given && key.every(({ name }) => given[name] !== undefined);
-      if (isGiven && !this.hasAll(table, new Map(key.map((column, i) => [column, [texts[i]!]])))) askDatabase();
+      const isNew = key.some(({ name, default: value }) => given[name] === undefined || (isArgs(value) && !expectsTwins));
+      if (!isNew && !this.hasAll(table, new Map(key.map((column, i) => [column, [texts[i]!]])))) askDatabase();
     }
     return undefined;
   }
@@ -351,7 +359,8 @@ function wholeRow({ model, complete }: Table, data: Args, select: unknown): Valu
 function changedValues(before: Values, changes: readonly Change[]): Values {
   const values = [...before];
   for (const { column, operation, operand } of changes) {
-    values[column.index] = operation === 'set' ? asStored(column, operand) : calculated(column, before[column.index], operation, operand!);
+    const stored = asStored(column, operand);
+    values[column.index] = operation === 'set' ? stored : asStored(column, calculated(column, before[column.index], operation, stored!));
   }
   return values;
 }

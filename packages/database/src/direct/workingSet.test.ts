@@ -31,6 +31,7 @@ const plan: MemoryPlan = {
   },
   shared: { guild: { members: { some: { playerId: ann } } } },
   closed: { playerEquipment: 'item', combatTemplateSlot: 'template' },
+  guarded: { item: { ownerId: ann, inStash: false, equipment: { none: {} } } },
   copies: { version: async () => 1, tables: ['itemTemplate'] },
 };
 
@@ -246,6 +247,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       ['an order by text', (db) => db.playerSkill.findMany({ where: { playerId: ann }, orderBy: { skillType: 'asc' } })],
       ['an order that gets to the texts', (db) => db.item.findMany({ where: { ownerId: ann }, orderBy: [{ inStash: 'asc' }, { id: 'desc' }] })],
       ['raw SQL', (db) => db.$queryRaw`SELECT SUM(quantity) AS quantity FROM "items" WHERE owner_id = ${ann}`],
+      ['raw SQL in capitals', (db) => db.$queryRaw`SELECT SUM(QUANTITY) AS QUANTITY FROM ITEMS WHERE OWNER_ID = ${ann}`],
       ['a new row with partners', (db) => db.combatTemplate.create({ data: { playerId: ann, name: 'third', slots: { create: [{ sortOrder: 0, actionId: 'stab' }] } }, include: { slots: true } })],
       ['a deletion with consequences', async (db) => [
         await db.item.deleteMany({ where: { id: id('item-1') } }),
@@ -258,6 +260,7 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         return [await countAugments(), await db.item.deleteMany({ where: { id: id('item-4') } }), await countAugments()];
       }],
       ['a new value for a guild', (db) => db.guild.update({ where: { id: guild }, data: { description: 'new' } })],
+      ['a change of rows that were loaded because of their partners', (db) => db.combatTemplateSlot.updateMany({ where: { templateId: id('first') }, data: { resource: 'stamina' } })],
     ])('%s', async (...call) => {
       const change: Call = ['change', (db) => db.item.updateMany({ where: { ownerId: ann, templateId: ore }, data: { quantity: { increment: 5 } } })];
       expect(await compare([change, call, change])).toBeGreaterThan(0);
@@ -308,7 +311,10 @@ describe.skipIf(!isLocal)('a work in memory', () => {
           currentDurability: one(undefined, null, { gt: 1 }), template: one(undefined, { stackable: true }), equipment: one(undefined, { some: { slot: 'main_hand' } }, { none: {} }),
         };
         const [skip, take, quantity] = [one(undefined, 1), one(undefined, 2), one<Prisma.SortOrder>('asc', 'desc')];
-        return (db) => db.item.findMany({ where, skip, take, orderBy: [{ quantity }, { createdAt: 'asc' }], include: { equipment: true } });
+        return async (db) => {
+          const items = await db.item.findMany({ where, skip, take, orderBy: [{ quantity }, { createdAt: 'asc' }], include: { equipment: true } });
+          return items.map(({ equipment, ...rest }) => ({ ...rest, equipment: unordered(equipment) }));
+        };
       },
       () => {
         const where: Prisma.ItemWhereInput = { ownerId: ann, rarity: { not: one('common', 'rare') }, currentDurability: one(undefined, { gte: 50 }) };
@@ -364,7 +370,11 @@ describe.skipIf(!isLocal)('a work in memory', () => {
           await db.guildMember.updateMany({ where: { playerId: ann }, data: { totalTurnsContributed: { increment: turns }, lastActiveAt: day(14) } }),
         ];
       },
-      () => (db) => db.playerSkill.findMany({ where: { player: { gold: { gt: 280 } }, playerId: ann, xp: { gt: 21n } }, orderBy: { xp: 'desc' }, include: { player: { select: { gold: true } } } }),
+      () => async (db) => {
+        const skills = await db.playerSkill.findMany({ where: { player: { gold: { gt: 280 } }, playerId: ann, xp: { gt: 21n } }, orderBy: { xp: 'desc' }, include: { player: { select: { gold: true } } } });
+        // Two with the same XP can come in any order.
+        return [skills.map(({ xp }) => xp), unordered(skills)];
+      },
       // Now and then the database has to answer.
       () => (upTo(3) > 0 ? (db) => db.item.count({ where: { ownerId: ann } }) : async (db) => unordered(await db.item.findMany({ where: { owner: { accountId: ann } } }))),
     ];
@@ -379,10 +389,12 @@ describe.skipIf(!isLocal)('a work in memory', () => {
   });
 
   describe('when somebody else changes something at the same time', () => {
-    const [item2, item3, first] = ['item-2', 'item-3', 'first'].map((name) => ({ id: id(name) }));
+    const [item2, item3, first, quest] = ['item-2', 'item-3', 'first', 'quest-0'].map((name) => ({ id: id(name) }));
     const spend = (db: Database) => db.turnBank.updateMany({ where: { playerId: ann, currentTurns: { gte: 100 } }, data: { currentTurns: { decrement: 100 } } });
     const learn = (db: Database) => db.playerSkill.create({ data: { playerId: ann, skillType: 'magic' } });
+    const find = (db: Database) => db.item.create({ data: { templateId: herb, ownerId: ann } });
     const setQuantity = (db: Database, where = item3) => db.item.update({ where, data: { quantity: 4 } });
+    const keepQuantity = (db: Database) => db.item.update({ where: item2, data: { quantity: 7 } });
     const setLastActive = (db: Database, lastActiveAt: Date) => db.player.update({ where: { id: ann }, data: { lastActiveAt } });
 
     it.each<[string, mine: (db: Database) => Promise<unknown>, theirs: (db: Database) => Promise<unknown>]>([
@@ -392,8 +404,30 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         (db) => db.item.updateMany({ where: { ownerId: ann, inStash: false, templateId: ore }, data: { quantity: 1 } }),
         (db) => db.item.update({ where: item3, data: { inStash: true } }),
       ],
-      ['a row that is deleted', (db) => db.item.delete({ where: item3 }), setQuantity],
-      ['the row away', setQuantity, (db) => db.item.delete({ where: item3 })],
+      [
+        'a value that a condition has looked at, even if nothing else is different',
+        (db) => db.item.updateMany({ where: { id: item3.id, rarity: 'common' }, data: { quantity: 3 } }),
+        (db) => db.item.update({ where: item3, data: { rarity: 'epic' } }),
+      ],
+      [
+        'an update time that a condition has looked at',
+        (db) => db.combatTemplate.updateMany({ where: { id: first.id, updatedAt: { gt: day(1) } }, data: { name: 'mine' } }),
+        (db) => db.combatTemplate.update({ where: first, data: { isActive: false } }),
+      ],
+      [
+        'a value for which the row was loaded',
+        (db) => db.playerQuest.update({ where: quest, data: { currentValue: { increment: 1 } } }),
+        (db) => db.playerQuest.update({ where: quest, data: { status: 'expired' } }),
+      ],
+      ['the contents of the backpack', find, find],
+      ['the contents of the backpack, even if it holds as many items as before', find, async (db) => {
+        await db.item.delete({ where: item3 });
+        await find(db);
+      }],
+      ['a row that is deleted', (db) => db.item.delete({ where: item2 }), (db) => setQuantity(db, item2)],
+      ['a row that somebody else deletes', (db) => setQuantity(db, item2), (db) => db.item.delete({ where: item2 })],
+      ['a row that somebody else deletes, even if its values stay the same', keepQuantity, (db) => db.item.delete({ where: item2 })],
+      ['a value that one of them keeps', keepQuantity, (db) => setQuantity(db, item2)],
       ['a missing value', (db) => setLastActive(db, day(20)), (db) => setLastActive(db, day(21))],
       ['one of several rows', (db) => db.item.updateMany({ where: { ownerId: ann }, data: { quantity: { increment: 1 } } }), (db) => setQuantity(db, item2)],
       ['a key that is free', learn, learn],
@@ -418,18 +452,34 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await expect(work).rejects.toMatchObject({ code: 'P2034', meta: { modelName: 'TurnBank' } });
     });
 
+    it.each<[string, mine: (db: Database) => Promise<unknown>, error: object]>([
+      ['a key that somebody had before', (db) => db.playerSkill.create({ data: { playerId: ben, skillType: 'mining' } }), { code: 'P2002' }],
+      ['a division by zero', (db) => db.item.update({ where: item3, data: { quantity: { divide: 0 } } }), { message: expect.stringContaining('division by zero') }],
+    ])('doesn\'t blame others for %s', async (_name, mine, error) => {
+      await expect(inMemory(() => mine(direct))).rejects.toMatchObject(error);
+    });
+
+    it('doesn\'t mind a change of what it leaves to the database', async () => {
+      await inMemory(async () => {
+        await setQuantity(direct);
+        await others.item.update({ where: item3, data: { maxDurability: 10 } });
+        await direct.item.update({ where: item3, data: { maxDurability: { multiply: 2 } } });
+      });
+      expect(await others.item.findUnique({ where: item3 })).toMatchObject({ quantity: 4, maxDurability: 20 });
+    });
+
     it('doesn\'t mind changes of something else', async () => {
       await inMemory(async () => {
         await spend(direct);
         await setQuantity(direct);
         await direct.combatTemplate.update({ where: first, data: { name: 'mine' } });
-        await others.item.update({ where: item3, data: { inStash: true } });
+        await others.item.update({ where: item3, data: { rarity: 'epic' } });
         await setQuantity(others, item2);
         await others.combatTemplate.update({ where: first, data: { isActive: false } });
       });
       expect(await direct.item.findMany({ where: { ownerId: ann, templateId: ore }, orderBy: { createdAt: 'asc' } })).toMatchObject([
         { ...item2, quantity: 4 },
-        { ...item3, quantity: 4, inStash: true },
+        { ...item3, quantity: 4, rarity: 'epic' },
       ]);
       expect(await direct.combatTemplate.findUnique({ where: first })).toMatchObject({ name: 'mine', isActive: false });
     });
@@ -473,6 +523,15 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       expect(await direct.guild.findUnique({ where: { id: guild } })).toMatchObject({ treasuryTurns: 117 });
     });
 
+    it('takes from a guild only what it still has', async () => {
+      const take = (db: Database) => db.guild.updateMany({ where: { id: guild, treasuryTurns: { gte: 6 } }, data: { treasuryTurns: { decrement: 6 } } });
+      await inMemory(async () => {
+        await take(others);
+        expect(await take(direct)).toEqual({ count: 0 });
+      });
+      expect(await direct.guild.findUnique({ where: { id: guild } })).toMatchObject({ treasuryTurns: 4 });
+    });
+
     it('lets several of them go on one after the other', async () => {
       const once = async (): Promise<void> => {
         await inMemory(() => spend(direct)).catch((error: Prisma.PrismaClientKnownRequestError) => (error.code === 'P2034' ? once() : Promise.reject(error)));
@@ -507,15 +566,24 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       expect(await goldOfAnn()).toBe(300);
     });
 
-    it('changes nothing if a transaction in it fails, even if nobody cares', async () => {
+    it.each([new Error('not enough'), undefined])('changes nothing if a transaction in it fails with %s, even if nobody cares', async (reason) => {
       const work = inMemory(async () => {
         await direct.$transaction(async (db) => {
           await db.player.update({ where: { id: ann }, data: { gold: 1 } });
-          throw new Error('not enough');
+          throw reason;
         }).catch(() => undefined);
       });
-      await expect(work).rejects.toThrow('not enough');
+      await expect(work).rejects.toBe(reason);
       expect(await goldOfAnn()).toBe(300);
+    });
+
+    it('changes nothing if it throws, even with raw SQL that looks like a question', async () => {
+      const work = inMemory(async () => {
+        await direct.$executeRaw`SELECT 1 AS number INTO memory_test_numbers`;
+        throw new Error('changed my mind');
+      });
+      await expect(work).rejects.toThrow('changed my mind');
+      expect(await direct.$queryRaw`SELECT to_regclass('memory_test_numbers')::text AS name`).toEqual([{ name: null }]);
     });
 
     it('changes nothing if the database refuses something, even if nobody cares', async () => {
@@ -524,6 +592,29 @@ describe.skipIf(!isLocal)('a work in memory', () => {
         await direct.$executeRaw`UPDATE "items" SET template_id = 'nothing' WHERE owner_id = ${ann}`.catch(() => undefined);
       });
       await expect(work).rejects.toMatchObject({ code: 'P2003' });
+      expect(await goldOfAnn()).toBe(300);
+    });
+
+    it('changes nothing if a part of a call fails, even if nobody cares', async () => {
+      const work = inMemory(async () => {
+        await takeGold();
+        const slots = { create: [{ sortOrder: 0, actionId: '\uD800' }] };
+        await direct.combatTemplate.create({ data: { playerId: ann, name: 'third', slots } }).catch(() => undefined);
+      });
+      await expect(work).rejects.toThrow('half a character');
+      expect(await goldOfAnn()).toBe(300);
+    });
+
+    it.each<[string, error: string, ...Prisma.ItemUpdateInput[]]>([
+      ['a number gets too big, even if it would get smaller again', 'integer out of range', { quantity: { increment: 2 ** 31 - 1 } }, { quantity: { decrement: 2 ** 31 - 1 } }],
+      ['a number changes by too much, even if it would fit', 'out of range for type integer', { quantity: { decrement: 2 ** 31 } }],
+      ['a fraction gets too big', 'overflow', { currentDurability: 1e308 }, { currentDurability: { increment: 1e308 } }],
+    ])('changes nothing if %s', async (_name, error, ...changes) => {
+      const work = inMemory(async () => {
+        await takeGold();
+        for (const data of changes) await direct.item.update({ where: { id: id('item-3') }, data });
+      });
+      await expect(work).rejects.toThrow(error);
       expect(await goldOfAnn()).toBe(300);
     });
 
@@ -544,6 +635,18 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       });
       await expect(work).rejects.toThrow('changed my mind');
       expect(await goldOfAnn()).toBe(300);
+    });
+
+    it('doesn\'t contain the works that begin after its end', async () => {
+      let late: Promise<unknown> | undefined;
+      await inMemory(async () => {
+        late = new Promise((resolve) => { setTimeout(resolve, 50); }).then(() => inMemory(async () => {
+          await takeGold();
+          expect(await others.player.findUnique({ where: { id: ann } })).toMatchObject({ gold: 300 });
+        }));
+      });
+      await late;
+      expect(await goldOfAnn()).toBe(200);
     });
 
     it('doesn\'t contain what is said to happen at once', async () => {
@@ -592,8 +695,9 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await direct.item.updateMany({ where: { ownerId: ann }, data: { quantity: { increment: 1 } } });
       await direct.item.create({ data: { templateId: ore, ownerId: ann } });
     }));
-    // The templates come from the copy. There is one change for each table, and BEGIN, the lock of the owner and COMMIT.
-    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 6 });
+    // The templates come from the copy. There is one change for each table, and BEGIN, the lock of the owner, the contents of the
+    // backpack and COMMIT.
+    expect({ packets, statements }).toEqual({ packets: 2, statements: 10 + 7 });
   });
 
   it('asks everything else that it will need together with the rows', async () => {
@@ -602,6 +706,12 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       expect([await ask(), await ask()]).toEqual([4, 4]);
     }));
     expect(packets).toBe(1);
+  });
+
+  it('refuses questions that change something, because they would come before all checks', async () => {
+    const change = () => direct.$executeRaw`UPDATE "players" SET gold = 1 WHERE id = ${ann}`;
+    await expect(direct.$inMemory({ ...plan, questions: [change] }, async () => undefined)).rejects.toThrow('questions of a plan');
+    expect(await others.player.findUnique({ where: { id: ann } })).toMatchObject({ gold: 300 });
   });
 
   it('asks again if something has changed', async () => {
@@ -613,6 +723,20 @@ describe.skipIf(!isLocal)('a work in memory', () => {
       await direct.item.create({ data: { templateId: ore, ownerId: ann } });
       expect(await ask()).toBe(6);
     });
+  });
+
+  it('always asks raw SQL again', async () => {
+    await inMemory(async (statements) => {
+      await direct.itemAugment.count();
+      const [[text]] = vi.mocked(Connection.prototype.query).mock.calls;
+      for (let i = 0; i < 2; i++) await direct.$queryRaw(Prisma.raw(text));
+      expect(statements()).toBe(3);
+    });
+  });
+
+  it('doesn\'t think that it has all rows of a player if it has loaded only some of them', async () => {
+    const own = { item: { ownerId: { equals: ann, not: ann } } };
+    expect(await direct.$inMemory({ own }, () => direct.item.count({ where: { ownerId: ann } }))).toBe(4);
   });
 
   it('keeps copies of whole tables until their version changes', async () => {
