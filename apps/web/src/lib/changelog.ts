@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.89',
+    date: '2027-01-01',
+    title: 'Jewellery Sets',
+    summary:
+      'Eighteen rings, necklaces, and charms now form four sets: Might for power, Stone for health, Wind for dodging, and Fortune for Luck. Two pieces of a set give a small bonus, three a bigger one, in every kind of fight. Three of the pieces are new: the Golem Band, the Windsong Necklace, and the Clover Pendant. Look for their recipes in the chests of golems, harpies, and fae. There is more to hold in the other hand, too: the Fae Orb and two grimoires add magic power, the Naga Scale Buckler helps you hit, and no shield is stronger than the Mithril Bulwark. Tailors, leatherworkers, and armorsmiths can make them, and monsters from level 12 on can drop them. The Ancient Staff is a new weapon for Magic level 30. The wiki has a page about the sets.',
+  },
+  {
     version: '0.88',
     date: '2027-01-01',
     title: 'The Endless Dungeon',

@@ -6,6 +6,7 @@ import { StatBar } from '@/components/StatBar';
 import { ModalOverlay } from '@/components/common/ModalOverlay';
 import { GearRequirements } from '@/components/common/GearRequirements';
 import { ItemIcon } from '@/components/common/ItemIcon';
+import { JewellerySet } from '@/components/common/JewellerySet';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { fmtDur, titleCaseFromSnake } from '@/lib/format';
 import { getGearRequirements, type GearWearer } from '@/lib/gearRequirements';
@@ -20,6 +21,8 @@ interface InventoryItemModalProps {
   isInTown: boolean;
   noFacility: boolean;
   wearer: GearWearer;
+  /** The names of all worn pieces that are not broken. */
+  wornNames: string[];
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
   onTryAction: (type: InventoryModalAction, item: InventoryItem) => void;
@@ -58,6 +61,7 @@ export function InventoryItemModal({
   isInTown,
   noFacility,
   wearer,
+  wornNames,
   onClose,
   onBusyChange,
   onTryAction,
@@ -221,6 +225,8 @@ export function InventoryItemModal({
                 </div>
               </div>
             )}
+
+            <JewellerySet itemName={item.name} wornNames={wornNames} />
 
             <GearRequirements requirements={requirements} />
           </div>

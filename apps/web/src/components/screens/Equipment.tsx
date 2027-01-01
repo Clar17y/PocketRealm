@@ -7,15 +7,16 @@ import { StatBar } from '@/components/StatBar';
 import { X } from 'lucide-react';
 import { RARITY_COLORS, type Rarity } from '@/lib/rarity';
 import { titleCaseFromSnake, fmtDur } from '@/lib/format';
-import { COMBAT_CONSTANTS, repairTurnCost } from '@pocketrealm/shared';
+import { COMBAT_CONSTANTS, findJewellerySet, getJewellerySetStats, repairTurnCost, type ItemStats } from '@pocketrealm/shared';
 import { getStaggerDelay } from '@/lib/animations';
-import { numStat, formatSignedStatValue, prettyStatName, prettyWeightClass, signedClass, statDisplayMeta, statEntries, type StatDisplayMeta } from '@/lib/statFormat';
+import { numStat, formatSignedStatValue, formatStats, prettyStatName, prettyWeightClass, signedClass, statDisplayMeta, statEntries, type StatDisplayMeta } from '@/lib/statFormat';
 import { getGearRequirements, type GearWearer } from '@/lib/gearRequirements';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { ModalOverlay } from '@/components/common/ModalOverlay';
 import { Divider } from '@/components/common/Divider';
 import { GearRequirements } from '@/components/common/GearRequirements';
 import { ItemIcon } from '@/components/common/ItemIcon';
+import { JewellerySet } from '@/components/common/JewellerySet';
 import { StatLine } from '@/components/common/StatLine';
 import { StatBlock } from '@/components/common/StatBlock';
 import { FeatureTutorial } from '@/components/common/FeatureTutorial';
@@ -93,18 +94,21 @@ function totalStatValue(
   return statValue(baseStats, key) + statValue(bonusStats ?? undefined, key);
 }
 
-type PieceStats = Pick<EquippedItem, 'baseStats' | 'bonusStats'>;
+interface PieceStats extends Pick<EquippedItem, 'baseStats' | 'bonusStats'> {
+  /** What the player gets from a jewellery set while they wear the piece */
+  setStats?: ItemStats;
+}
 
 const COMPARE_STATS = [
   'attack', 'armor', 'magicDefence', 'health', 'dodge', 'accuracy', 'magicPower', 'rangedPower', 'luck', 'critChance', 'critDamage',
 ] as const;
 
 /** What a piece gives with its bonuses, or how much more that is than what the other piece gives */
-function compareStats(piece: PieceStats, other?: PieceStats | null): Array<[string, number]> {
-  return statEntries(Object.fromEntries(COMPARE_STATS.map((stat) => [
-    stat,
-    totalStatValue(piece.baseStats, piece.bonusStats, stat) - totalStatValue(other?.baseStats, other?.bonusStats, stat),
-  ])));
+function compareStats(piece: PieceStats, other?: PieceStats): Array<[string, number]> {
+  const total = (stats: PieceStats | undefined, stat: typeof COMPARE_STATS[number]) => (
+    totalStatValue(stats?.baseStats, stats?.bonusStats, stat) + (stats?.setStats?.[stat] ?? 0)
+  );
+  return statEntries(Object.fromEntries(COMPARE_STATS.map((stat) => [stat, total(piece, stat) - total(other, stat)])));
 }
 
 /** Extract only the fields StatBlock expects from StatDisplayMeta (uses cssVar format). */
@@ -146,6 +150,11 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
 
   const activeSlot = activeSlotId ? slots.find((s) => s.id === activeSlotId) ?? null : null;
   const currentItem = activeSlot?.item ?? null;
+
+  const wornItems = slots.flatMap(({ item }) => (item && !(item.maxDurability > 0 && item.durability <= 0) ? [item] : []));
+  const wornNames = wornItems.map((item) => item.name);
+  const setStats = getJewellerySetStats(wornNames, gameNumbers);
+  const otherWornNames = wornItems.filter((item) => item !== currentItem).map((item) => item.name);
 
   const candidates = useMemo(() => {
     if (!activeSlotId) return [];
@@ -246,8 +255,14 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
         </p>
         <p>
           Equipment has <strong>durability</strong> that degrades per hit. Weapons lose durability
-          when you attack; armour loses durability when you take hits. Broken gear has reduced stats.
+          when you attack; armour loses durability when you take hits. Broken gear gives no stats.
         </p>
+        {gameNumbers['JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS'] > 0 && (
+          <p>
+            Some rings, necklaces, and charms belong to a <strong>jewellery set</strong>. Wear two
+            pieces of the same set for a bonus, or three for a bigger one.
+          </p>
+        )}
         <p className="text-[var(--rpg-green-light)]">
           <strong>Tip:</strong> Use Repair All after long sessions to keep your gear in shape.
           Craft or find a backpack to increase carrying capacity.
@@ -388,6 +403,8 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                         </div>
                       );
                     })()}
+
+                    <JewellerySet itemName={currentItem.name} wornNames={wornNames} />
                   </div>
                 ) : (
                   <div className="text-sm text-[var(--rpg-text-secondary)]">Empty</div>
@@ -403,7 +420,13 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                 ) : (
                   <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                     {candidates.map((item) => {
-                      const diffs = compareStats(item, currentItem);
+                      const isBroken = item.durability !== null && item.durability.current <= 0;
+                      const namesWithIt = isBroken ? otherWornNames : [...otherWornNames, item.name];
+                      const diffs = compareStats(
+                        { ...item, setStats: getJewellerySetStats(namesWithIt, gameNumbers) },
+                        { ...currentItem, setStats },
+                      );
+                      const jewellerySet = findJewellerySet(item.name, gameNumbers);
                       const isEquippedHere = item.equippedSlot === activeSlotId;
                       const missing = isEquippedHere
                         ? []
@@ -451,6 +474,9 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
                               </div>
                               {item.weightClass && (
                                 <div className="mt-1 text-xs text-[var(--rpg-gold)]">{prettyWeightClass(item.weightClass)}</div>
+                              )}
+                              {jewellerySet && (
+                                <div className="mt-1 text-xs text-[var(--rpg-gold)]">{jewellerySet.name} set</div>
                               )}
                               {(() => {
                                 const itemDodge = totalStatValue(item.baseStats, item.bonusStats, 'dodge');
@@ -613,6 +639,9 @@ export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, o
             <StatBlock key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />
           ))}
         </div>
+        {formatStats(setStats) && (
+          <p className="mt-4 text-xs text-[var(--rpg-gold)]">Includes {formatStats(setStats)} from your jewellery set.</p>
+        )}
       </PixelCard>
 
       {/* Equipped Items List */}

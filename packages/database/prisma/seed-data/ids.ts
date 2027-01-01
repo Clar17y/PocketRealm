@@ -255,6 +255,7 @@ export const IDS = {
     // Tier 5
     mithrilBlade: randomUUID(),
     ancientBow: randomUUID(),
+    ancientStaff: randomUUID(),
     lichStaff: randomUUID(),
   },
 
@@ -334,6 +335,15 @@ export const IDS = {
     t5_light_belt: randomUUID(),
   },
 
+  // ── Item Templates: Off-hands ───────────────────────────────────────────────
+  offHand: {
+    faeOrb: randomUUID(),
+    cursedGrimoire: randomUUID(),
+    spectralGrimoire: randomUUID(),
+    nagaScaleBuckler: randomUUID(),
+    mithrilBulwark: randomUUID(),
+  },
+
   // ── Item Templates: Jewellery ───────────────────────────────────────────────
   jewel: {
     // Rings (T1-T5)
@@ -380,6 +390,9 @@ export const IDS = {
     stormCrystalCharm: randomUUID(),
     diamondGolemBelt: randomUUID(),
     goblinKingsCrown: randomUUID(),
+    golemBand: randomUUID(),
+    windsongNecklace: randomUUID(),
+    cloverPendant: randomUUID(),
   },
 
   // ── Item Templates: Backpacks ───────────────────────────────────────────

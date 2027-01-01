@@ -11,6 +11,7 @@ vi.mock('./gameNumbersService', async () => {
 
 import { ORIGINAL_GAME_NUMBERS, type EquipmentSlot } from '@pocketrealm/shared';
 import { mockPrisma } from '../__test__/setup';
+import { cachedQuery } from './cacheService';
 import {
   isSkillType,
   getEquipmentStats,
@@ -153,6 +154,51 @@ describe('getEquipmentStats', () => {
     expect(stats.health).toBe(5);
     expect(stats.attack).toBe(0);
     expect(stats.armor).toBe(0);
+  });
+
+  describe('with jewellery of one set', () => {
+    const wear = (...pieces: Array<[name: string, currentDurability: number]>) => {
+      mockPrisma.playerEquipment.findMany.mockResolvedValue(pieces.map(([name, currentDurability]) => ({
+        item: { currentDurability, template: { name, baseStats: { health: 10 }, maxDurability: 50 }, bonusStats: null },
+      })));
+    };
+
+    beforeEach(() => {
+      vi.mocked(getGameNumbers).mockResolvedValue({
+        ...ORIGINAL_GAME_NUMBERS,
+        'JEWELLERY_SET_CONSTANTS.STONE_SMALL_BONUS': 6,
+        'JEWELLERY_SET_CONSTANTS.STONE_BIG_BONUS': 20,
+      });
+    });
+    afterEach(() => {
+      vi.mocked(getGameNumbers).mockResolvedValue(ORIGINAL_GAME_NUMBERS);
+    });
+
+    it('adds the bonus of the set', async () => {
+      wear(['Golem Band', 50], ['Primordial Shard Necklace', 50], ['Crystal Core Charm', 1]);
+
+      expect(await getEquipmentStats('p1')).toMatchObject({ health: 50, attack: 0, dodge: 0, luck: 0 });
+    });
+
+    it('does not count a broken piece', async () => {
+      wear(['Golem Band', 50], ['Primordial Shard Necklace', 50], ['Crystal Core Charm', 0]);
+
+      expect((await getEquipmentStats('p1')).health).toBe(26);
+    });
+
+    it('adds the current bonus to stats from the cache, and nothing to those without names', async () => {
+      wear(['Golem Band', 50], ['Primordial Shard Necklace', 50]);
+      await getEquipmentStats('p1');
+      const cached = await vi.mocked(cachedQuery).mock.results[0].value;
+      expect(cached).toMatchObject({ health: 20, pieces: ['Golem Band', 'Primordial Shard Necklace'] });
+
+      vi.mocked(cachedQuery).mockResolvedValueOnce(cached);
+      expect(await getEquipmentStats('p1')).toMatchObject({ health: 26 });
+
+      const { pieces: _, ...withoutNames } = cached;
+      vi.mocked(cachedQuery).mockResolvedValueOnce(withoutNames);
+      expect(await getEquipmentStats('p1')).toEqual(withoutNames);
+    });
   });
 });
 

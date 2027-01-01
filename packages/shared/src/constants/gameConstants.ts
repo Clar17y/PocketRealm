@@ -1978,6 +1978,27 @@ export const EXPEDITION_SET_CONSTANTS = {
   ARCANIST_HEAL_SPLASH_PERCENT: 30,
 } as const;
 
+/**
+ * What wearing two or three pieces of a jewellery set adds to the stats of the gear (utils/jewellerySets.ts). The big bonus
+ * replaces the small one. At 0 there are no sets.
+ */
+export const JEWELLERY_SET_CONSTANTS = {
+  SMALL_BONUS_PIECES: 2,
+  BIG_BONUS_PIECES: 3,
+  /** Attack, Ranged Power and Magic Power */
+  MIGHT_SMALL_BONUS: 0,
+  MIGHT_BIG_BONUS: 0,
+  /** Health */
+  STONE_SMALL_BONUS: 0,
+  STONE_BIG_BONUS: 0,
+  /** Dodge */
+  WIND_SMALL_BONUS: 0,
+  WIND_BIG_BONUS: 0,
+  /** Luck */
+  FORTUNE_SMALL_BONUS: 0,
+  FORTUNE_BIG_BONUS: 0,
+} as const;
+
 export const CACHE_TTL_CONSTANTS = {
   /** Seconds — static seed data (zones, mobs, recipes, resources) */
   STATIC_DATA_TTL: 86400,

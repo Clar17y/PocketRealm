@@ -67,6 +67,8 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
     'A blade forged from Crystal Caverns mithril, lighter than iron and harder than anything Kessa Ironweld has ever worked. It holds an edge so fine that the air seems to part before the swing arrives. She made three of these before she was satisfied with one. She will not discuss what happened to the other two.',
   'Ancient Bow':
     'Carved from Sunken Ruins petrified wood that spent centuries hardening under salt water and arcane pressure. The grain has crystallised into something that is no longer wood and not quite stone. Arrows leave the string with a sound like tearing silk, and they arrive with a sound like nothing at all.',
+  'Ancient Staff':
+    'Cut from the same Sunken Ruins petrified wood as the Ancient Bow, with two naga pearls in the crown that roll to face whatever you are aiming at. The magical throughput falls just short of the Lich Staff, but this one goes dark when you want to sleep. Vesper Tain considers that a fair trade and keeps one by her bed.',
   'Lich Staff':
     'A staff of petrified wood crowned with a crystal that pulses with a cold, pale light and does not stop pulsing, even when stored, even when buried, even when you are trying to sleep. The magical throughput is the highest of any craftable weapon in the Pocketrealm. Vesper Tain examined one and went very quiet for a long time before saying, simply, "Be careful with this." She did not elaborate. She did not need to.',
 
@@ -394,6 +396,18 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
   'Spectral Belt':
     'A sash of spectral fabric, knotted in a pattern that Vesper says is structurally significant and nobody else can replicate. It holds the robes in place, anchors the magical defences of the full set, and glows faintly at midnight for reasons that remain under investigation.',
 
+  // ── Off-hands ─────────────────────────────────────────────────────────────────
+  'Fae Orb':
+    'A glass sphere wrapped in fae fabric and filled with sprite dust that refuses to settle. It adds magic power, magic defence, and health, mostly by being delighted to be held. Shaking it is discouraged. Everyone shakes it once.',
+  'Cursed Grimoire':
+    'A spellbook bound in cursed fabric, written in wraith essence where the ink should be. The magic power, magic defence, and health bonuses come from reading it. The curse comes from skipping to the last page. Vesper recommends the index.',
+  'Spectral Grimoire':
+    'A book of spectral cloth whose pages turn by themselves, usually to the spell you need and occasionally to the one you deserve. No other off-hand adds more magic power, and its magic defence and health bonuses are generous for something that weighs nothing. Aldric Voss tried to catalogue it. He is now listed in the appendix.',
+  'Naga Scale Buckler':
+    'A small round shield of naga leather stretched over petrified wood, light enough that you forget which arm it is on. No other off-hand adds more accuracy, and the armour and health bonuses cover the blows you could not be bothered to dodge. It smells of the Sunken Ruins. So will you.',
+  'Mithril Bulwark':
+    'A wall of Crystal Caverns mithril with a handle on the back. No other off-hand adds more armour, and the health and accuracy bonuses come from knowing exactly where every enemy will aim: at the enormous shield. Kessa tested it with her heaviest hammer. The hammer is being repaired.',
+
   // ── Jewellery (continued) ─────────────────────────────────────────────────────
   'Copper Charm':
     'A small copper disc stamped with a four-leaf clover that Bram Holloway swears is traditional. The luck bonus is marginal, but the dodge improvement suggests the charm knows when to get out of the way, even if you do not.',
@@ -453,6 +467,12 @@ export const ITEM_FLAVOR_TEXT: Record<string, string> = {
     'A belt reinforced with plates from a Crystal Caverns diamond golem, harder than any natural material and faintly luminous. The armour and magic defence bonuses are extraordinary, and the plates ring like bells when struck, which is either a warning or a celebration.',
   "Goblin King's Crown":
     'A crown of hammered gold and crude gemstones, taken from the Goblin King of the Crystal Caverns and worn tilted because it was made for a head shaped differently than yours. The luck, ranged power, and health bonuses are impressive. The crown is ugly in a way that commands respect.',
+  'Golem Band':
+    'A ring of crystal shards and cut stone from the golems of the Deep Mines, heavy enough that you notice it when you wave. It gives more health than any other ring and nothing else, because a golem has never needed anything else. Kessa approves of the focus.',
+  'Windsong Necklace':
+    'Harpy feathers and windbloom on a mithril wire, strung so that they sing a moment before something hits you. The dodge and health bonuses come from learning to listen. It only knows one tune, and you will be humming it within the week.',
+  'Clover Pendant':
+    'A four-leaf clover cut from jade and hung between two pixie wings. No other necklace brings more luck, and the health bonus suggests that luck also covers falling masonry. Bram Holloway insists the design is traditional. The pixies insist that the wings are theirs.',
 
   // ── Achievement Family Items (continued) ───────────────────────────────────────
   "Goblin Hoarder's Crown":
