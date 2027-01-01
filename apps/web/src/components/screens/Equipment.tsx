@@ -122,8 +122,8 @@ function repairCost(item: EquippedItem): number {
 
 export function Equipment({ slots, inventoryItems, wearer, onEquip, onUnequip, onRepairItem, onRepairAll, turns, stats }: EquipmentProps) {
   const gameNumbers = useGameNumbers();
-  const critChance = COMBAT_CONSTANTS.CRIT_CHANCE + stats.critChance
-    + wearer.attributes.luck * gameNumbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'];
+  const critChance = Math.min(1, COMBAT_CONSTANTS.CRIT_CHANCE + stats.critChance
+    + wearer.attributes.luck * gameNumbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK']);
   const slotPositions: Record<string, { gridColumn: string; gridRow: string; label: string }> = {
     head: { gridColumn: '2', gridRow: '1', label: 'Head' },
     neck: { gridColumn: '2', gridRow: '2', label: 'Neck' },

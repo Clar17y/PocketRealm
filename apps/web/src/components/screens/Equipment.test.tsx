@@ -65,16 +65,19 @@ describe('Equipment', () => {
     expect(screen.getByRole('button', { name: 'Equipped' })).toBeTruthy();
   });
 
-  it('adds the crit chance from Luck points to the one from gear', () => {
+  it.each([
+    [10, '24%'],
+    [70, '100%'],
+  ])('adds the crit chance from %i Luck points to the one from gear, up to 100%%', (luck, expected) => {
     render(
       <Equipment
         slots={[]}
         inventoryItems={[]}
-        wearer={{ characterLevel: 30, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, luck: 10 }, skills: [] }}
+        wearer={{ characterLevel: 30, attributes: { ...DEFAULT_PLAYER_ATTRIBUTES, luck }, skills: [] }}
         stats={{ ...stats, luck: 7, critChance: 0.04 }}
       />,
     );
 
-    expect(screen.getByText('24%')).toBeTruthy();
+    expect(screen.getByText(expected)).toBeTruthy();
   });
 });
