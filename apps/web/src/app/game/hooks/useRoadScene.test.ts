@@ -79,6 +79,16 @@ describe('useRoadScene', () => {
     expect(apiMock.getWaitingRoadScene).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores an answer that comes after the player has left the zone', async () => {
+    let answer = (_: { data: { scene: RoadSceneData } }) => {};
+    apiMock.getWaitingRoadScene.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const hook = buildHook();
+    const next = { ...scene, key: 'bridge' };
+    hook.arrive('town', next);
+    await act(async () => answer({ data: { scene } }));
+    expect(hook.result.current.roadScene).toEqual(next);
+  });
+
   it('loses the scene when the player leaves the zone, even if they come back', async () => {
     const hook = buildHook();
     act(() => hook.result.current.meetRoadScene(scene));

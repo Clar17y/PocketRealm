@@ -66,11 +66,13 @@ export function useRoadScene({
     if (!playerId || !hasRoadScenes || !isZoneKnown) return;
 
     let isCurrent = true;
+    const askedIn = activeZoneIdRef.current;
     void getWaitingRoadScene().then(({ data }) => {
-      if (isCurrent && data?.scene) waitHere(data.scene);
+      // Whoever has travelled on since then has lost the scene.
+      if (isCurrent && data?.scene && activeZoneIdRef.current === askedIn) waitHere(data.scene);
     });
     return () => { isCurrent = false; };
-  }, [playerId, hasRoadScenes, isZoneKnown, waitHere]);
+  }, [playerId, hasRoadScenes, isZoneKnown, activeZoneIdRef, waitHere]);
 
   useEffect(() => {
     setWaiting((last) => (last?.zoneId === activeZoneId ? last : null));
