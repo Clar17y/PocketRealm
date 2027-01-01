@@ -1,6 +1,7 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { beforeEach, describe, it, expect, onTestFinished, vi } from 'vitest';
 import type {
+  BossActiveEffect,
   CombatantStats,
   CombatTemplateSlotData,
   RaidParticipant,
@@ -447,20 +448,22 @@ function makeIdleMob(overrides: Partial<ExpeditionMobState> = {}): ExpeditionMob
   });
 }
 
+/** Brings down whoever has no more health than this at the end of the next round. Nothing about it is left to chance. */
+function makeBurn(damagePerRound: number): BossActiveEffect {
+  return {
+    name: 'Arcane Burn',
+    stat: 'attack',
+    modifier: 0,
+    roundsRemaining: 1,
+    damagePerRound,
+    dotDamageType: 'magic',
+    sourceScalingStat: 'magic',
+  };
+}
+
 /** Falls at the end of the next round. */
 function makeBurningMob(overrides: Partial<ExpeditionMobState> = {}): ExpeditionMobState {
-  return makeIdleMob({
-    activeEffects: [{
-      name: 'Arcane Burn',
-      stat: 'attack',
-      modifier: 0,
-      roundsRemaining: 1,
-      damagePerRound: 10,
-      dotDamageType: 'magic',
-      sourceScalingStat: 'magic',
-    }],
-    ...overrides,
-  });
+  return makeIdleMob({ activeEffects: [makeBurn(10)], ...overrides });
 }
 
 /** A fight in the first room of a site. The template of its player only defends. */
@@ -1060,9 +1063,10 @@ describe('autoResolveEncounterRoom', () => {
       leaveOpen(makeSiteFight({ round: 1, rounds: [ROUND], byHand: true }));
       redisMock.get.mockRejectedValue(new Error('ERR monthly request limit exceeded'));
 
-      expect(await autoResolveEncounterRoom('test-player', 'site-1', 'Tester')).toMatchObject({
-        outcome: 'site_cleared', byHand: false, rounds: [{ roundNumber: 1 }],
-      });
+      const { rounds, ...result } = await autoResolveEncounterRoom('test-player', 'site-1', 'Tester');
+
+      expect(result).toMatchObject({ outcome: 'site_cleared', byHand: false });
+      expect(rounds).not.toContainEqual(ROUND);
     });
   });
 });
@@ -1388,6 +1392,17 @@ describe('resolveManualEncounterRound', () => {
       expect(await playLastRoundOf({ round })).toEqual(expected);
     });
 
+    it('takes a template that was saved again without a change for the same one', async () => {
+      const savedAs = (id: string) => [{ ...DEFEND, id }];
+      const { participant } = makeSiteFight();
+      combatOrchestrationMocks.fetchFreshTemplateData.mockResolvedValue({
+        playerTemplate: savedAs('new'),
+        actionDefinitions: BASE_ACTION_DEFINITIONS,
+      });
+
+      expect(await playLastRoundOf({ round: 1, participant: { ...participant, template: savedAs('old') } })).toEqual(BY_TEMPLATE);
+    });
+
     it('plays the chosen move at the chosen target, and the template from the next round on', async () => {
       const mobs = [makeIdleMob({ hp: 1000 }), makeIdleMob({ id: makeEncounterMobId(2), hp: 1000 })];
 
@@ -1407,14 +1422,11 @@ describe('resolveManualEncounterRound', () => {
   });
 
   describe('that the player loses', () => {
-    const deadlyMob = (overrides: Partial<ExpeditionMobState> = {}) => makeMob({
-      hp: 1000, maxHp: 1000, stats: makeStats({ damageMin: 5000, damageMax: 5000, accuracy: 100_000 }), ...overrides,
-    });
-
     it('leaves those down who have fallen, and pays nothing', async () => {
-      const mobs = [makeBurningMob(), deadlyMob({ id: makeEncounterMobId(2) })];
+      const fight = makeSiteFight({ mobs: [makeBurningMob(), makeIdleMob({ id: makeEncounterMobId(2), hp: 1000 })] });
+      fight.participant.activeEffects = [makeBurn(1000)];
 
-      const { end } = await playRound(makeSiteFight({ mobs }));
+      const { end } = await playRound(fight);
 
       expect(end).toMatchObject({ outcome: 'defeated', completionRewards: null, xpGrants: [], questProgress: [] });
       expect(databaseMocks.tx.encounterSite.update).toHaveBeenCalledWith({

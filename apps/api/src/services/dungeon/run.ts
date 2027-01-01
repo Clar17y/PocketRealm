@@ -10,7 +10,7 @@ import { getDungeonMaxHp, isDungeonBonusId, type DungeonMaximums } from '@pocket
 import { AppError } from '../../middleware/errorHandler';
 import { lockPlayers } from '../../utils/rowLocks';
 import { fetchFreshTemplateData } from '../combatOrchestrationService';
-import { toInitialMobSnapshot, viewNextRound, type RoomFight } from '../encounterSiteCombatCore';
+import { toInitialMobSnapshot, toTemplateText, viewNextRound, type RoomFight } from '../encounterSiteCombatCore';
 import { getGameNumbers } from '../gameNumbersService';
 import { getHpState } from '../hpService';
 import { buildPotionPool } from '../potionService';
@@ -82,7 +82,6 @@ async function resumeFight(playerId: string, stored: StoredFight | null): Promis
     fetchFreshTemplateData(playerId, participant.maxHp),
     buildPotionPool(playerId, participant.maxHp),
   ]);
-  // Another template in the middle of a fight is a decision of the player's own.
   const isAnother = stored.round > 0 && toTemplateText(playerTemplate) !== stored.template;
   return {
     ...stored,
@@ -94,11 +93,6 @@ async function resumeFight(playerId: string, stored: StoredFight | null): Promis
 function storeFight({ participant, ...fight }: DungeonFight): StoredFight {
   const { template, actionDefinitions: _actions, availablePotions: _potions, ...fighter } = participant;
   return { ...fight, server: FIGHT_FORM, participant: fighter, template: toTemplateText(template) };
-}
-
-/** Whoever saves a template again without a change gets new ids for its parts, and still plays the same one. */
-function toTemplateText(template: RaidParticipant['template']): string {
-  return JSON.stringify(template, (key, value: unknown) => (key === 'id' ? undefined : value));
 }
 
 /** The player's run, if it is in one of these states. */

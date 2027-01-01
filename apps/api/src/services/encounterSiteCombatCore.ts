@@ -285,6 +285,14 @@ export interface RoomFight extends EncounterFight {
   turnCost: number;
 }
 
+/**
+ * What a template does. Another text in the middle of a fight is a decision of the player's own.
+ * Whoever saves a template again without a change gets new ids for its parts, and still plays the same one.
+ */
+export function toTemplateText(template: RaidParticipant['template']): string {
+  return JSON.stringify(template, (key, value: unknown) => (key === 'id' ? undefined : value));
+}
+
 /** A player's decision for one round. What they leave out is up to their template. */
 export interface RoundChoice {
   action?: string;

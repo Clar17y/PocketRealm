@@ -32,7 +32,8 @@ From the first of these on, a fight counts as fought by hand:
 
 - a round with an `action`, even if the template would have made the same move,
 - a round with a `targetMobSlot`,
-- a round with another template than the one before. Before the first round a change is free.
+- a round with another template than the one before. Before the first round a change is free. Two templates are the same if their steps
+  and reactions are, whatever their ids.
 
 | | The template alone | By hand |
 | --- | --- | --- |

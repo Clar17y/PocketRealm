@@ -16,6 +16,7 @@ import {
   playChosenRound,
   toInitialMobSnapshot,
   toPlayerState,
+  toTemplateText,
   viewNextRound,
   type RoundChoice,
   type RoundSnapshot,
@@ -109,12 +110,11 @@ export async function deleteCombatSession(playerId: string, siteId: string): Pro
   }
 }
 
-/** Takes over the player's active template. Another one in the middle of a fight is a decision of their own. */
+/** Takes over the player's active template. */
 async function refreshTemplate(playerId: string, fight: SiteFight): Promise<void> {
   const { participant } = fight;
   const { playerTemplate, actionDefinitions } = await fetchFreshTemplateData(playerId, participant.maxHp);
-  const isAnother = JSON.stringify(playerTemplate) !== JSON.stringify(participant.template);
-  fight.byHand ||= fight.round > 0 && isAnother;
+  fight.byHand ||= fight.round > 0 && toTemplateText(playerTemplate) !== toTemplateText(participant.template);
   fight.participant = { ...participant, template: playerTemplate, actionDefinitions };
 }
 

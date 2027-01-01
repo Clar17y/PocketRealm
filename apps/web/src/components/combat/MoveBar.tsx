@@ -124,7 +124,9 @@ export function MoveBar({
         <span className="flex items-center font-pixel text-[10px]">
           <img src={moveImageSrc(move.id)} alt="" className={PICTURE} />
           <span className="flex flex-col items-end gap-1">
-            {move.potionType && <span className="-ml-1.5">×{potions[move.potionType]}</span>}
+            {move.potionType && (
+              <span className={(potions[move.potionType] ?? 0) > 99 ? '-ml-3' : '-ml-1.5'}>×{potions[move.potionType]}</span>
+            )}
             {move.cost.stamina > 0 && <span className={STAMINA}>{move.cost.stamina}</span>}
             {move.cost.mana > 0 && <span className={MANA}>{move.cost.mana}</span>}
           </span>
