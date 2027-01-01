@@ -1,17 +1,13 @@
 import { redis } from '../redis';
 import { isInMemory, togetherAfterCommit } from '../utils/actionEffects';
 
-/**
- * An action that has its rows in memory asks them instead of the cache, because they are newer and nearer. With `needsMore`
- * the answer also needs rows that it doesn't have there, so it asks the cache as well.
- */
+/** An action that has its rows in memory asks them instead of the cache, because they are newer. It caches nothing either. */
 export async function cachedQuery<T>(
   key: string,
   fetcher: () => Promise<T>,
   ttlSeconds: number,
-  needsMore = false,
 ): Promise<T> {
-  if (isInMemory() && !needsMore) return fetcher();
+  if (isInMemory()) return fetcher();
 
   try {
     const cached = await redis.get(key);
