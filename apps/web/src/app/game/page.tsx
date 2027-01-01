@@ -476,6 +476,7 @@ export default function GamePage() {
           <SubNav
             tabs={[
               { id: 'combat', label: 'Combat' },
+              { id: 'dungeon', label: 'Dungeon' },
               { id: 'templates', label: 'Templates' },
               { id: 'talentTree', label: 'Skill Tree' },
               { id: 'bestiary', label: 'Bestiary' },

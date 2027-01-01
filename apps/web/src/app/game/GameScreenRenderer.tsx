@@ -5,6 +5,7 @@ import {
   ArenaScreenRenderer,
   BestiaryScreenRenderer,
   CombatScreenRenderer,
+  DungeonScreenRenderer,
   ExploreScreenRenderer,
   HomeScreenRenderer,
   RestScreenRenderer,
@@ -86,6 +87,8 @@ export function GameScreenRenderer({
       return <GatheringScreenRenderer gc={gc} />;
     case 'combat':
       return <CombatScreenRenderer gc={gc} player={player} />;
+    case 'dungeon':
+      return <DungeonScreenRenderer gc={gc} />;
     case 'arena':
       return <ArenaScreenRenderer gc={gc} player={player} />;
     case 'rest':

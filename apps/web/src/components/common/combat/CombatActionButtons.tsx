@@ -22,11 +22,12 @@ export function CombatActionButtons({ actions, loading }: CombatActionButtonsPro
   if (visibleActions.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {visibleActions.map(action => (
         <div key={action.key}>
           <PixelButton
             size="sm"
+            className="w-full"
             onClick={action.onClick}
             disabled={action.disabled || loading}
             variant={action.variant ?? 'primary'}

@@ -90,6 +90,21 @@ export function heroGearSrc(itemName: string): string {
   return `/assets/hero/hero_${slugify(itemName)}.webp`;
 }
 
+const DUNGEON_BACKGROUNDS = [
+  zoneImageSrc('Cave Entrance'),
+  zoneImageSrc('Deep Mines'),
+  zoneImageSrc('Crystal Caverns'),
+  zoneImageSrc('Sunken Ruins'),
+  '/assets/screens/screen_expedition_spider_nest_boss.webp',
+];
+const FLOORS_PER_BACKGROUND = 5;
+
+/** The endless dungeon leads deeper under the ground every few floors, and ends up in the last of its pictures. */
+export function dungeonFloorImageSrc(floor: number): string {
+  const depth = Math.floor((floor - 1) / FLOORS_PER_BACKGROUND);
+  return DUNGEON_BACKGROUNDS[Math.min(depth, DUNGEON_BACKGROUNDS.length - 1)];
+}
+
 const SCREEN_BACKGROUNDS = new Set([
   'arena', 'arena_fight', 'casino', 'equipment', 'forge', 'guild', 'inventory', 'training',
 ]);
@@ -116,6 +131,7 @@ export function screenBackgroundSrc(
   if (screen === 'crafting' && activeCraftingSkill && CRAFTING_SKILLS.has(activeCraftingSkill)) {
     return `/assets/screens/screen_${activeCraftingSkill}.webp`;
   }
+  if (screen === 'dungeon') return '/assets/screens/screen_expedition_spider_nest.webp';
   if (SCREEN_BACKGROUNDS.has(screen)) {
     return `/assets/screens/screen_${screen}.webp`;
   }

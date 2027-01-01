@@ -549,6 +549,7 @@ describe('GamePage realm switching', () => {
       getActiveTab: vi.fn(() => 'combat'),
     });
     rerender(<GamePage />);
+    expect(getSubnavText()).toContain('Dungeon');
     expect(getSubnavText()).toContain('Bestiary');
   });
 });

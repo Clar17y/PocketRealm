@@ -5,6 +5,7 @@ import type { Sword } from 'lucide-react';
 import { PixelButton } from '@/components/PixelButton';
 import { PixelCard } from '@/components/PixelCard';
 import { Dashboard } from '@/components/screens/Dashboard';
+import { Dungeon } from '@/components/screens/Dungeon';
 import { Exploration } from '@/components/screens/Exploration';
 import { ZoneMap } from '@/components/screens/ZoneMap';
 import { Bestiary } from '@/components/screens/Bestiary';
@@ -348,6 +349,27 @@ export function CombatScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       advanceTutorial={gc.advanceTutorial}
       activeEncounterSiteId={gc.activeEncounterSiteId}
       onActiveEncounterSiteIdChange={gc.setActiveEncounterSiteId}
+    />
+  );
+}
+
+export function DungeonScreenRenderer({ gc }: { gc: GameControllerState }) {
+  return (
+    <Dungeon
+      turns={gc.turns}
+      hpState={gc.hpState}
+      isOffline={gc.isOffline}
+      templates={gc.templates}
+      unlockedActions={gc.skillPointState?.unlockedActions ?? []}
+      onActivateTemplate={gc.handleTemplateSaved}
+      onSideEffects={({ turns, questProgress, stateUpdates }) => {
+        if (turns) gc.setTurns(turns.currentTurns);
+        if (stateUpdates) void gc.handleStateUpdates(stateUpdates);
+        gc.updateQuestProgress(questProgress);
+      }}
+      onPendingLoot={(sessionId) => void gc.activatePendingLoot(sessionId)}
+      onNavigateToRest={() => gc.handleNavigate('rest')}
+      setError={gc.setActionError}
     />
   );
 }

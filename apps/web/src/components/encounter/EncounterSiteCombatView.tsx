@@ -12,7 +12,9 @@ import {
 } from '@/components/common/combat';
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
 import { FightStage } from '@/components/combat/FightStage';
-import { beatOfRound } from '@/components/combat/fightStageUtils';
+import { beatsOfRounds } from '@/components/combat/fightStageUtils';
+import { RoundCaption } from '@/components/combat/RoundCaption';
+import { XpGrantList } from '@/components/combat/XpGrantList';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
 import { monsterImageSrc, zoneImageSrc } from '@/lib/assets';
 import { formatEncounterSiteShareText } from '@/lib/combatShare';
@@ -24,9 +26,7 @@ import type {
   EncounterPlayerState,
   EncounterFleeResult,
 } from '@/lib/api/combat';
-import {
-  formatEncounterMobDisplayName, mobBaseName, parseEncounterMobSlot, splitEncounterMobDisplayName,
-} from '@pocketrealm/shared';
+import { formatEncounterMobDisplayName, mobBaseName, parseEncounterMobSlot } from '@pocketrealm/shared';
 import type { EncounterMobRole, ExpeditionMobInfo, ExpeditionRoundLog, CombatTemplateData } from '@pocketrealm/shared';
 
 type CombatState = 'room_preview' | 'auto_playback' | 'manual_combat' | 'room_result';
@@ -60,9 +60,6 @@ export interface EncounterSiteCombatViewProps {
   /** If true, probe for an existing combat session on mount and auto-resume */
   resumeSession?: boolean;
 }
-
-/** So many rounds can still have numbers rising on the stage. */
-const SHOWN_ROUNDS = 2;
 
 function parseMobSlot(mobId: string): number {
   return parseEncounterMobSlot(mobId) ?? 0;
@@ -99,28 +96,6 @@ function startRoomMobsToExpeditionMobs(
     maxHp: m.maxHp,
     activeEffects: [],
   }));
-}
-
-/** The round, the player's move in it, and who has announced an attack for the next one. */
-function RoundCaption({ log, totalRounds }: { log: ExpeditionRoundLog; totalRounds?: number }) {
-  const [move] = [...log.phases.defences, ...log.phases.playerAttacks];
-  return (
-    <div>
-      <span className="font-pixel text-[8px] text-[var(--rpg-text-secondary)]">
-        Round {log.round}{totalRounds && ` / ${totalRounds}`}
-      </span>
-      {move && (
-        <span className="ml-2 text-[var(--rpg-text-primary)]">
-          {move.entryType === 'exhausted' ? 'Exhausted' : move.actionLabel}
-        </span>
-      )}
-      {log.telegraphs.map(({ mobId, mobName, actionLabel }) => (
-        <div key={mobId} className="font-bold text-[var(--rpg-red-light)]">
-          {splitEncounterMobDisplayName(mobName).name} prepares {actionLabel}!
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
@@ -424,7 +399,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
             effects: mob.activeEffects,
             isPreparing: lastLog?.telegraphs.some(({ mobId }) => mobId === mob.id),
           }))}
-          beats={roundLogs.slice(-SHOWN_ROUNDS).map(beatOfRound)}
+          beats={beatsOfRounds(roundLogs)}
           caption={lastLog
             ? <RoundCaption log={lastLog} totalRounds={state === 'auto_playback' ? playbackRounds.length : undefined} />
             : state === 'manual_combat' && mobs.length > 1 && 'Tap a monster to target it.'}
@@ -494,16 +469,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
                 <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
                   {roundLogs.length} rounds — carry HP: {Math.floor(playerState.hp)}/{playerState.maxHp}
                 </p>
-                {xpGrants && xpGrants.length > 0 && (
-                  <div className="mt-1 space-y-0.5">
-                    {xpGrants.map(g => (
-                      <div key={g.skillType} className="text-xs text-[var(--rpg-text-primary)]">
-                        +{g.xpAfterEfficiency} {g.skillType.charAt(0).toUpperCase() + g.skillType.slice(1)} XP
-                        {g.leveledUp && <span className="text-[var(--rpg-gold)] ml-1">Level {g.newLevel}!</span>}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <XpGrantList grants={xpGrants} />
                 <TemplateQuickSwitch
                   templates={props.templates}
                   activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
@@ -539,16 +505,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
                     )}
                   </div>
                 )}
-                {xpGrants && xpGrants.length > 0 && (
-                  <div className="mt-1 space-y-0.5">
-                    {xpGrants.map(g => (
-                      <div key={g.skillType} className="text-xs text-[var(--rpg-text-primary)]">
-                        +{g.xpAfterEfficiency} {g.skillType.charAt(0).toUpperCase() + g.skillType.slice(1)} XP
-                        {g.leveledUp && <span className="text-[var(--rpg-gold)] ml-1">Level {g.newLevel}!</span>}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <XpGrantList grants={xpGrants} />
                 <div className="mt-2">
                   <PixelButton onClick={() => props.onComplete('cleared')}>Done</PixelButton>
                 </div>

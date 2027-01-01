@@ -1,4 +1,5 @@
 export { Dashboard } from './Dashboard';
+export { Dungeon } from './Dungeon';
 export { Exploration } from './Exploration';
 export { Inventory } from './Inventory';
 export { Equipment } from './Equipment';

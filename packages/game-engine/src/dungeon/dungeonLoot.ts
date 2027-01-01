@@ -35,12 +35,17 @@ export function rollDungeonLootCount(
   return whole + (rng() < expected - whole ? 1 : 0);
 }
 
+/** Percent of the loot that a defeat costs. */
+export function getDungeonLootLoss(bonuses: readonly DungeonBonusId[]): number {
+  return Math.max(0, DUNGEON_CONSTANTS.DEFEAT_LOOT_LOSS_PERCENT - sumDungeonBonus(bonuses, 'safeLootPoints'));
+}
+
 /** What a player keeps after a defeat. Halves are rounded up, so nobody loses a single item. */
 export function keepDungeonLootAfterDefeat<T extends { quantity: number }>(
   loot: readonly T[],
   bonuses: readonly DungeonBonusId[],
 ): T[] {
-  const lost = Math.max(0, DUNGEON_CONSTANTS.DEFEAT_LOOT_LOSS_PERCENT - sumDungeonBonus(bonuses, 'safeLootPoints'));
+  const lost = getDungeonLootLoss(bonuses);
   return loot
     .map((entry) => ({ ...entry, quantity: Math.floor((entry.quantity * (100 - lost) + 50) / 100) }))
     .filter((entry) => entry.quantity > 0);

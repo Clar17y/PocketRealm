@@ -140,3 +140,10 @@ export function beatOfRound(log: ExpeditionRoundLog): StageBeat {
 
   return { ...beat, pops: withoutRepeatedWords(beat.pops) };
 }
+
+/** So many rounds can still have numbers rising on the stage. */
+const SHOWN_ROUNDS = 2;
+
+export function beatsOfRounds(logs: readonly ExpeditionRoundLog[]): StageBeat[] {
+  return logs.slice(-SHOWN_ROUNDS).map(beatOfRound);
+}

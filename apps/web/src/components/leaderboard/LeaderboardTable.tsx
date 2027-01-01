@@ -10,7 +10,8 @@ interface LeaderboardTableProps {
   myRank: LeaderboardEntry | null;
   currentPlayerId: string | null;
   loading: boolean;
-  totalPlayers: number;
+  /** Missing if the ranking only knows its top places. */
+  totalPlayers?: number;
   lastRefreshedAt: string | null;
   showAroundMe?: boolean;
   onToggleAroundMe?: () => void;
@@ -77,10 +78,12 @@ export function LeaderboardTable({
   return (
     <div className="space-y-2">
       {/* Header info */}
-      <div className="flex justify-between items-center text-xs text-[var(--rpg-text-secondary)] px-1">
-        <span>{totalPlayers.toLocaleString()} {isGuildCategory ? 'guilds' : 'players'} ranked</span>
-        {lastRefreshedAt && <span>Updated {timeSince(lastRefreshedAt)}</span>}
-      </div>
+      {totalPlayers !== undefined && (
+        <div className="flex justify-between items-center text-xs text-[var(--rpg-text-secondary)] px-1">
+          <span>{totalPlayers.toLocaleString()} {isGuildCategory ? 'guilds' : 'players'} ranked</span>
+          {lastRefreshedAt && <span>Updated {timeSince(lastRefreshedAt)}</span>}
+        </div>
+      )}
 
       {/* Entries */}
       <div className="space-y-1">

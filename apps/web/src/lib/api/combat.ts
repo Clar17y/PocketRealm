@@ -1,4 +1,12 @@
-import type { QuestProgressUpdate, StateUpdates, BossActiveEffect, ExpeditionRoundLog, EncounterMobRole } from '@pocketrealm/shared';
+import type {
+  EncounterMobRole,
+  EncounterPlayerState,
+  EncounterRoomMobState,
+  EncounterRoundSnapshot,
+  ExpeditionRoundLog,
+  QuestProgressUpdate,
+  StateUpdates,
+} from '@pocketrealm/shared';
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
 import type { CombatAction } from '@pocketrealm/shared';
 
@@ -254,7 +262,13 @@ export interface SkillXpGrantResponse {
 }
 
 export type CombatOutcomeResponse = 'victory' | 'defeat' | 'fled' | 'draw';
-export type CombatSourceResponse = 'zone_combat' | 'encounter_site' | 'encounter_site_room' | 'exploration_ambush' | 'travel_ambush';
+export type CombatSourceResponse =
+  | 'zone_combat'
+  | 'encounter_site'
+  | 'encounter_site_room'
+  | 'dungeon_floor'
+  | 'exploration_ambush'
+  | 'travel_ambush';
 
 export interface CombatResultResponse {
   zoneId: string;
@@ -552,31 +566,7 @@ export async function abandonEncounterSites(zoneId?: string) {
 
 // --- Encounter Site Room Combat Types ---
 
-export interface EncounterRoomMobState {
-  slot: number;
-  hp: number;
-  maxHp: number;
-  role?: EncounterMobRole;
-  alive: boolean;
-  activeEffects: BossActiveEffect[];
-}
-
-export interface EncounterPlayerState {
-  hp: number;
-  maxHp: number;
-  stamina: number;
-  maxStamina: number;
-  mana: number;
-  maxMana: number;
-  activeEffects: BossActiveEffect[];
-}
-
-export interface EncounterRoundSnapshot {
-  roundNumber: number;
-  log: ExpeditionRoundLog;
-  mobStates: EncounterRoomMobState[];
-  playerState: EncounterPlayerState;
-}
+export type { EncounterPlayerState, EncounterRoomMobState, EncounterRoundSnapshot };
 
 export interface EncounterFleeResult {
   outcome: string;
