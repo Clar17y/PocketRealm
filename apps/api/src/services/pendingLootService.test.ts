@@ -19,7 +19,7 @@ vi.mock('./inventoryService', async (importOriginal) => {
 
 import { mockPrisma } from '../__test__/setup';
 import { redis } from '../redis';
-import { runAction } from '../utils/actionEffects';
+import { afterCommit, runAction } from '../utils/actionEffects';
 import { getInventoryState } from './inventoryService';
 import { storePendingLoot, getPendingLoot, claimPendingLoot } from './pendingLootService';
 import type { PendingLootItem } from './pendingLootService';
@@ -68,16 +68,21 @@ describe('storePendingLoot', () => {
     );
   });
 
-  it('stores them again when the action is saved, because their time begins then', async () => {
+  it('stores them again right before the player learns the id, because their time begins then', async () => {
     mockRedis.set.mockResolvedValue('OK');
+    let callsBeforeTheEnd = 0;
 
     await runAction('p1', async () => {
       await storePendingLoot('p1', sampleLoot);
-      expect(mockRedis.set).toHaveBeenCalledTimes(1);
+      await afterCommit(async () => {
+        await new Promise((resolve) => { setTimeout(resolve); });
+        callsBeforeTheEnd = mockRedis.set.mock.calls.length;
+      });
     });
 
-    const [before, ...after] = mockRedis.set.mock.calls;
-    expect(after).toEqual([before]);
+    const [atOnce, ...atTheEnd] = mockRedis.set.mock.calls;
+    expect(callsBeforeTheEnd).toBe(1);
+    expect(atTheEnd).toEqual([atOnce]);
   });
 
   it('fails with the action if Redis does, because the loot would be lost', async () => {

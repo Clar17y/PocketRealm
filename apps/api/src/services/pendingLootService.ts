@@ -48,14 +48,14 @@ function aggregateOverflow(items: PendingLootItem[]): PendingLootItem[] {
 
 /**
  * Happens at once, because an action must not be saved without its loot. If the action isn't saved, nobody learns the id, and
- * the loot expires. If it is, the loot is stored again, so that its time begins then, however long the save has taken.
+ * the loot expires. If it is, the loot is stored again right before the player learns the id, so that its time begins then.
  */
 export async function storePendingLoot(playerId: string, items: PendingLootItem[]): Promise<string> {
   const sessionId = randomUUID();
   const loot = JSON.stringify(aggregateOverflow(items));
   const store = () => redis.set(lootKey(playerId, sessionId), loot, 'EX', INVENTORY_CONSTANTS.PENDING_LOOT_TTL_SECONDS);
   await store();
-  if (isInMemory()) await afterCommit(store);
+  if (isInMemory()) await afterCommit(store, true);
   return sessionId;
 }
 

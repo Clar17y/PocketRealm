@@ -7,6 +7,8 @@ type Effect = () => unknown;
 interface Action {
   /** What waits until the changes are saved. */
   readonly effects: Effect[];
+  /** What waits until all of these are over, too. */
+  readonly lastEffects: Effect[];
   /** The values that wait together for one effect. */
   readonly collected: Map<string, unknown[]>;
   /** The messages that are sent when the changes are saved, in this order. */
@@ -21,14 +23,16 @@ const current = new AsyncLocalStorage<Action | undefined>();
  * `togetherAfterCommit` and `announce` happens then, or not at all if it fails.
  */
 export async function runAction<T>(playerId: string, act: () => Promise<T>): Promise<T> {
-  const action: Action = { effects: [], collected: new Map(), messages: [], state: 'open' };
+  const action: Action = { effects: [], lastEffects: [], collected: new Map(), messages: [], state: 'open' };
   const result = await current.run(action, act).catch((error: unknown) => {
     action.state = 'failed';
     throw error;
   });
   action.state = 'saved';
   void sendInOrder(action.messages, playerId);
-  await Promise.all(action.effects.map((effect) => happen(effect, playerId)));
+  for (const effects of [action.effects, action.lastEffects]) {
+    await Promise.all(effects.map((effect) => happen(effect, playerId)));
+  }
   return result;
 }
 
@@ -61,11 +65,12 @@ export function isInMemory(): boolean {
 
 /**
  * For what can't be taken back, such as a change of a cache or of rows that aren't in memory. It happens when the changes of
- * the current action are saved, and not at all if they aren't. Outside of an action it happens now.
+ * the current action are saved, and not at all if they aren't. Outside of an action it happens now. What `isLast` comes after
+ * everything else, right before the answer.
  */
-export async function afterCommit(effect: Effect): Promise<void> {
+export async function afterCommit(effect: Effect, isLast = false): Promise<void> {
   const action = decidingAction();
-  if (action) action.effects.push(effect);
+  if (action) (isLast ? action.lastEffects : action.effects).push(effect);
   else await effect();
 }
 

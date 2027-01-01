@@ -72,6 +72,18 @@ describe('afterCommit', () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves for the end what comes last', async () => {
+    await act(async () => {
+      await afterCommit(note('last'), true);
+      await afterCommit(async () => {
+        await new Promise((resolve) => setTimeout(resolve));
+        events.push('slow');
+      });
+    });
+
+    expect(events).toEqual(['saved', 'slow', 'last']);
+  });
+
   it('happens at once if the action is over', async () => {
     let late: Promise<void> | undefined;
 
