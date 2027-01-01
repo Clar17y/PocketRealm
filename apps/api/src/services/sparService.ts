@@ -4,6 +4,7 @@ import { AppError } from '../middleware/errorHandler';
 import { logger } from '../logger';
 import { isBlocked } from './blockService';
 import { mapTemplateCombatLog } from './combatLogMapper';
+import { getFriend } from './friendService';
 import { getGameNumbers } from './gameNumbersService';
 import { getHpState } from './hpService';
 import { buildPvpCombatant } from './pvpCombatantBuilder';
@@ -19,21 +20,7 @@ export async function validateSpar(
   attackerId: string,
   friendshipId: string,
 ): Promise<SparValidation> {
-  const friendship = await prisma.friendship.findFirst({
-    where: {
-      id: friendshipId,
-      status: 'accepted',
-      OR: [{ senderId: attackerId }, { receiverId: attackerId }],
-    },
-    select: { senderId: true, receiverId: true },
-  });
-  if (!friendship) {
-    throw new AppError(404, 'Friendship not found', 'NOT_FOUND');
-  }
-
-  const defenderId = friendship.senderId === attackerId
-    ? friendship.receiverId
-    : friendship.senderId;
+  const { id: defenderId } = await getFriend(attackerId, friendshipId);
 
   // HP check
   const hpState = await getHpState(attackerId);
