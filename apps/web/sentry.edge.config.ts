@@ -14,5 +14,7 @@ if (dsn) {
     release: getServerSentryRelease(),
     tracesSampleRate: environment === 'production' ? 0.1 : 1.0,
     sendDefaultPii: false,
+    // Error reports would still contain the cookies, and one of them is the login.
+    integrations: [Sentry.requestDataIntegration({ include: { cookies: false } })],
   });
 }

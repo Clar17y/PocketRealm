@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { resolveUrl } from './resolveUrl';
+import { readSession } from './session';
 
 let socket: Socket | null = null;
 
@@ -18,7 +19,7 @@ export function getSocket(): Socket {
 
 export function connectSocket(): void {
   const s = getSocket();
-  const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const token = readSession()?.accessToken;
   if (token) {
     s.auth = { token };
   }

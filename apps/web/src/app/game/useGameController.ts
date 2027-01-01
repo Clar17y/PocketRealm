@@ -5,6 +5,7 @@ import { getLatestVersion, CHANGELOG_STORAGE_KEY } from '@/lib/changelog';
 import { useCombatLogPrefetch } from '@/hooks/useCombatLogPrefetch';
 import { useVisibleInterval } from '@/hooks/usePageVisible';
 import { RARITY_RANK } from '@/lib/rarity';
+import { setSeen } from '@/lib/seen';
 import type { ForgeResultData } from '@/components/ForgeResultToast';
 import {
   TUTORIAL_STEP_WELCOME,
@@ -675,7 +676,7 @@ export function useGameController({ isAuthenticated }: { isAuthenticated: boolea
   };
 
   const dismissChangelog = useCallback(() => {
-    localStorage.setItem(CHANGELOG_STORAGE_KEY, getLatestVersion());
+    setSeen(CHANGELOG_STORAGE_KEY, getLatestVersion());
     setShowChangelog(false);
   }, []);
 

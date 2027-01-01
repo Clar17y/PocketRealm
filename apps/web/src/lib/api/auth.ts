@@ -64,13 +64,6 @@ export async function login(email: string, password: string) {
   });
 }
 
-export async function refreshToken(token: string) {
-  return fetchApi<{ accessToken: string; refreshToken: string }>('/api/v1/auth/refresh', {
-    method: 'POST',
-    body: JSON.stringify({ refreshToken: token }),
-  });
-}
-
 export async function verifyEmail(token: string) {
   return fetchApi<{ message: string; championTrialGranted: boolean }>('/api/v1/auth/verify-email', {
     method: 'POST',
