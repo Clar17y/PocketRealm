@@ -15,6 +15,8 @@ import {
   TUTORIAL_STEP_COMBAT,
   TUTORIAL_STEP_TRAVEL,
   TUTORIAL_STEP_EQUIP,
+  TUTORIAL_STEP_SKILL_POINTS,
+  TUTORIAL_STEP_ATTRIBUTE_POINTS,
   TUTORIAL_STEP_DONE,
   TUTORIAL_COMPLETED,
   TUTORIAL_SKIPPED,
@@ -408,7 +410,6 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     reloadZones,
     loadAll,
   } = useGameBootstrap({
-    tutorialStep,
     activeZoneIdRef,
     playerCreatedAtRef,
     hasLoadedOnceRef,
@@ -459,6 +460,10 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     loadQuests, handleClaimQuestReward, handleClaimDailyBonus, handleRerollQuest,
     updateQuestProgress,
   } = useQuests();
+  const isTutorialStepDone =
+    (tutorialStep === TUTORIAL_STEP_EQUIP && !inventory.some((item) => item.template.slot && !item.equippedSlot)) ||
+    (tutorialStep === TUTORIAL_STEP_SKILL_POINTS && (skillPointState?.totalPointsSpent ?? 0) > 0) ||
+    (tutorialStep === TUTORIAL_STEP_ATTRIBUTE_POINTS && characterProgression.attributePoints === 0);
   const {
     advanceTutorial,
     skipTutorial,
@@ -466,6 +471,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     handleClaimStarterWeapon,
   } = useTutorialProgression({
     tutorialStep,
+    isStepDone: isTutorialStepDone,
     setTutorialStep,
     setActiveGatheringSkill,
     setActiveCraftingSkill,
@@ -632,7 +638,6 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     manaState,
     turns,
     quickRestHealPercent,
-    tutorialStep,
     runAction,
     pushLog,
     setTurns,
@@ -640,7 +645,6 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     setCharacterProgression,
     setHpState,
     stateSetters,
-    advanceTutorial,
   });
 
   const casinoActions = useCasinoActions({ setGold, setTurns });

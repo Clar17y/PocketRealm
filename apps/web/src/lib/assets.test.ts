@@ -12,6 +12,7 @@ import {
   resourceImageSrc,
   itemImageSrc,
   monsterImageSrc,
+  heroGearSrc,
   screenBackgroundSrc,
 } from './assets';
 
@@ -102,9 +103,24 @@ describe('monsterImageSrc', () => {
   });
 });
 
+describe('heroGearSrc', () => {
+  it('has a picture of every item that the hero can be seen in', () => {
+    const unseen = ['ring', 'neck', 'charm', 'backpack'];
+    const names = getAllItemTemplates().filter(({ slot }) => slot && !unseen.includes(slot)).map(({ name }) => name);
+    const linen = ['head', 'chest', 'gloves', 'legs', 'boots'].map((slot) => `linen ${slot}`);
+    const pictures = [...names, ...linen, 'body'].map((name) => ({ name, src: heroGearSrc(name) }));
+    // Missing ones are drawn by scripts/hero-gear/build.ts.
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+});
+
 describe('screenBackgroundSrc', () => {
   it('returns arena background', () => {
     expect(screenBackgroundSrc('arena')).toBe('/assets/screens/screen_arena.webp');
+  });
+
+  it('has a picture of the arena for fights', () => {
+    expect(namesWithoutPicture([{ name: 'arena_fight', src: screenBackgroundSrc('arena_fight') ?? '' }])).toEqual([]);
   });
 
   it('returns forge background', () => {

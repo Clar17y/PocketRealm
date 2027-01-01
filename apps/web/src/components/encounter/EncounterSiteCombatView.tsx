@@ -6,13 +6,15 @@ import { PixelButton } from '@/components/PixelButton';
 import { CopyButton } from '@/components/common/CopyButton';
 import {
   RoomProgressBar,
-  MobCardGrid,
   CombatActionButtons,
   TemplateQuickSwitch,
-  PlayerResourceBars,
   CombatRoundLog,
 } from '@/components/common/combat';
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
+import { FightStage } from '@/components/combat/FightStage';
+import { beatOfRound } from '@/components/combat/fightStageUtils';
+import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
+import { monsterImageSrc, zoneImageSrc } from '@/lib/assets';
 import { formatEncounterSiteShareText } from '@/lib/combatShare';
 import type {
   EncounterAutoResolveResponse,
@@ -22,7 +24,9 @@ import type {
   EncounterPlayerState,
   EncounterFleeResult,
 } from '@/lib/api/combat';
-import { parseEncounterMobSlot } from '@pocketrealm/shared';
+import {
+  formatEncounterMobDisplayName, mobBaseName, parseEncounterMobSlot, splitEncounterMobDisplayName,
+} from '@pocketrealm/shared';
 import type { EncounterMobRole, ExpeditionMobInfo, ExpeditionRoundLog, CombatTemplateData } from '@pocketrealm/shared';
 
 type CombatState = 'room_preview' | 'auto_playback' | 'manual_combat' | 'room_result';
@@ -31,6 +35,7 @@ type EncounterSkillXpGrants = NonNullable<EncounterAutoResolveResponse['skillXpG
 export interface EncounterSiteCombatViewProps {
   siteId: string;
   siteName: string;
+  zoneName: string;
   mobFamilyName: string;
   currentRoom: number;
   totalRooms: number;
@@ -54,9 +59,12 @@ export interface EncounterSiteCombatViewProps {
   setError: (msg: string | null) => void;
   /** If true, probe for an existing combat session on mount and auto-resume */
   resumeSession?: boolean;
+  /** A new player's first fight has nothing to choose yet. */
+  isFirstFight?: boolean;
 }
 
-const EMPTY_TARGET_COUNTS = new Map<string, number>();
+/** So many rounds can still have numbers rising on the stage. */
+const SHOWN_ROUNDS = 2;
 
 function parseMobSlot(mobId: string): number {
   return parseEncounterMobSlot(mobId) ?? 0;
@@ -93,6 +101,28 @@ function startRoomMobsToExpeditionMobs(
     maxHp: m.maxHp,
     activeEffects: [],
   }));
+}
+
+/** The round, the player's move in it, and who has announced an attack for the next one. */
+function RoundCaption({ log, totalRounds }: { log: ExpeditionRoundLog; totalRounds?: number }) {
+  const [move] = [...log.phases.defences, ...log.phases.playerAttacks];
+  return (
+    <div>
+      <span className="font-pixel text-[8px] text-[var(--rpg-text-secondary)]">
+        Round {log.round}{totalRounds && ` / ${totalRounds}`}
+      </span>
+      {move && (
+        <span className="ml-2 text-[var(--rpg-text-primary)]">
+          {move.entryType === 'exhausted' ? 'Exhausted' : move.actionLabel}
+        </span>
+      )}
+      {log.telegraphs.map(({ mobId, mobName, actionLabel }) => (
+        <div key={mobId} className="font-bold text-[var(--rpg-red-light)]">
+          {splitEncounterMobDisplayName(mobName).name} prepares {actionLabel}!
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
@@ -134,7 +164,6 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
 
   // Auto-playback state
   const [playbackRounds, setPlaybackRounds] = useState<EncounterRoundSnapshot[]>([]);
-  const [playbackIndex, setPlaybackIndex] = useState(0);
   const isPlayingBackRef = useRef(false);
   const playbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackResolveRef = useRef<(() => void) | null>(null);
@@ -187,7 +216,6 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       }
 
       setPlaybackRounds(result.rounds);
-      setPlaybackIndex(0);
       isPlayingBackRef.current = true;
       setState('auto_playback');
       setOutcome(result.outcome);
@@ -201,7 +229,6 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         if (!isPlayingBackRef.current) break;
 
         const snapshot = result.rounds[i];
-        setPlaybackIndex(i);
         setRoundLogs(prev => [...prev, snapshot.log]);
         setMobs(prev => updateMobsFromSnapshot(prev, snapshot.mobStates));
         setPlayerState(snapshot.playerState);
@@ -341,7 +368,11 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     }
   }, [props.onAbandon, props.onComplete]);
 
+  const { stageRef, resultRef } = useFightInView(state, state === 'room_result');
+
   // --- Render ---
+
+  const lastLog = roundLogs.at(-1);
 
   return (
     <div className="flex flex-col gap-3">
@@ -372,30 +403,47 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         ]}
       />
 
-      {/* Sticky playback bar during auto_playback */}
+      <div ref={stageRef} className={CLEAR_OF_BARS}>
+        <FightStage
+          backgroundSrc={zoneImageSrc(props.zoneName)}
+          header={
+            <>
+              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                <h3 className="text-sm font-pixel text-[var(--rpg-gold)]">{props.siteName}</h3>
+                <span className="text-xs text-[var(--rpg-text-secondary)]">{props.mobFamilyName}</span>
+              </div>
+              <RoomProgressBar currentRoom={currentRoom} totalRooms={props.totalRooms} />
+            </>
+          }
+          hero={{ name: 'You', ...playerState, effects: playerState.activeEffects }}
+          foes={mobs.map((mob) => ({
+            id: mob.id,
+            name: formatEncounterMobDisplayName(mob, { includeRole: false }),
+            role: mob.role,
+            imageSrc: monsterImageSrc(mobBaseName(mob)),
+            hp: mob.hp,
+            maxHp: mob.maxHp,
+            effects: mob.activeEffects,
+            isPreparing: lastLog?.telegraphs.some(({ mobId }) => mobId === mob.id),
+          }))}
+          beats={roundLogs.slice(-SHOWN_ROUNDS).map(beatOfRound)}
+          caption={lastLog
+            ? <RoundCaption log={lastLog} totalRounds={state === 'auto_playback' ? playbackRounds.length : undefined} />
+            : state === 'manual_combat' && mobs.length > 1 && 'Tap a monster to target it.'}
+          targetId={targetMobId}
+          onSetTarget={state === 'room_preview' || state === 'manual_combat' ? setTargetMobId : undefined}
+        />
+      </div>
+
+      {/* Action buttons — context dependent */}
       {state === 'auto_playback' && (
-        <div className="sticky top-0 z-20 bg-[var(--rpg-surface)] border-b border-[var(--rpg-border)] p-3 flex justify-between items-center rounded">
-          <span className="text-xs font-pixel text-[var(--rpg-text-primary)]">
-            Round {playbackIndex + 1} / {playbackRounds.length}
-          </span>
+        <div className="text-center">
           <PixelButton size="sm" onClick={handleSkipPlayback} variant="secondary">
             Skip
           </PixelButton>
         </div>
       )}
 
-      {/* Header */}
-      <PixelCard>
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h3 className="text-sm font-pixel text-[var(--rpg-gold)]">{props.siteName}</h3>
-            <span className="text-xs text-[var(--rpg-text-secondary)]">{props.mobFamilyName}</span>
-          </div>
-        </div>
-        <RoomProgressBar currentRoom={currentRoom} totalRooms={props.totalRooms} />
-      </PixelCard>
-
-      {/* Action buttons — context dependent */}
       {state === 'room_preview' && (
         <>
           {hasDecayedMobs && (
@@ -405,7 +453,9 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
           )}
           <CombatActionButtons
             loading={loading}
-            actions={[
+            actions={props.isFirstFight ? [
+              { key: 'auto', label: 'Fight!', subtext: 'Your plan makes every move. Sit back and watch.', onClick: handleAutoResolve },
+            ] : [
               { key: 'auto', label: 'Auto-Resolve', subtext: 'Uses active template — bonus loot chance', onClick: handleAutoResolve },
               { key: 'manual', label: 'Fight Manually', subtext: 'Control each round — switch templates mid-fight', onClick: handleStartManual },
               { key: 'abandon', label: 'Abandon', onClick: handleAbandon, variant: 'danger' },
@@ -438,127 +488,103 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
 
       {/* Room result */}
       {state === 'room_result' && (
-        <PixelCard>
-          {(outcome === 'cleared') && currentRoom < props.totalRooms && (
-            <>
-              <h3 className="text-sm font-pixel text-[var(--rpg-green-light)]">
-                Room {currentRoom} Cleared!
-              </h3>
-              <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
-                {roundLogs.length} rounds — carry HP: {Math.floor(playerState.hp)}/{playerState.maxHp}
-              </p>
-              {xpGrants && xpGrants.length > 0 && (
-                <div className="mt-1 space-y-0.5">
-                  {xpGrants.map(g => (
-                    <div key={g.skillType} className="text-xs text-[var(--rpg-text-primary)]">
-                      +{g.xpAfterEfficiency} {g.skillType.charAt(0).toUpperCase() + g.skillType.slice(1)} XP
-                      {g.leveledUp && <span className="text-[var(--rpg-gold)] ml-1">Level {g.newLevel}!</span>}
-                    </div>
-                  ))}
+        <div ref={resultRef} className={CLEAR_OF_BARS}>
+          <PixelCard>
+            {(outcome === 'cleared') && currentRoom < props.totalRooms && (
+              <>
+                <h3 className="text-sm font-pixel text-[var(--rpg-green-light)]">
+                  Room {currentRoom} Cleared!
+                </h3>
+                <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
+                  {roundLogs.length} rounds — carry HP: {Math.floor(playerState.hp)}/{playerState.maxHp}
+                </p>
+                {xpGrants && xpGrants.length > 0 && (
+                  <div className="mt-1 space-y-0.5">
+                    {xpGrants.map(g => (
+                      <div key={g.skillType} className="text-xs text-[var(--rpg-text-primary)]">
+                        +{g.xpAfterEfficiency} {g.skillType.charAt(0).toUpperCase() + g.skillType.slice(1)} XP
+                        {g.leveledUp && <span className="text-[var(--rpg-gold)] ml-1">Level {g.newLevel}!</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <TemplateQuickSwitch
+                  templates={props.templates}
+                  activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
+                  onActivate={props.onActivateTemplate}
+                />
+                <div className="mt-2">
+                  <PixelButton onClick={handleContinue} disabled={loading}>
+                    Continue to Room {currentRoom + 1}
+                  </PixelButton>
                 </div>
-              )}
-              <TemplateQuickSwitch
-                templates={props.templates}
-                activeTemplateId={props.templates.find(t => t.isActive)?.id ?? props.templates[0]?.id ?? null}
-                onActivate={props.onActivateTemplate}
-              />
-              <div className="mt-2">
-                <PixelButton onClick={handleContinue} disabled={loading}>
-                  Continue to Room {currentRoom + 1}
-                </PixelButton>
-              </div>
-            </>
-          )}
+              </>
+            )}
 
-          {(outcome === 'site_cleared' || (outcome === 'cleared' && currentRoom >= props.totalRooms)) && (
-            <>
-              <h3 className="text-sm font-pixel text-[var(--rpg-gold)]">
-                Site Cleared!
-              </h3>
-              {chestReward && (
-                <div className="mt-2 space-y-1">
-                  <span className="text-xs font-pixel text-[var(--rpg-gold)]">
-                    {chestReward.rarity.charAt(0).toUpperCase() + chestReward.rarity.slice(1)} Chest
-                  </span>
-                  {chestReward.materials.map(m => (
-                    <div key={m.itemTemplateId} className="text-xs text-[var(--rpg-text-primary)]">
-                      {m.name} x{m.quantity}
-                    </div>
-                  ))}
-                  {chestReward.recipe && (
-                    <div className="text-xs text-[var(--rpg-blue-light)]">
-                      Recipe: {chestReward.recipe.name}
-                    </div>
+            {(outcome === 'site_cleared' || (outcome === 'cleared' && currentRoom >= props.totalRooms)) && (
+              <>
+                <h3 className="text-sm font-pixel text-[var(--rpg-gold)]">
+                  Site Cleared!
+                </h3>
+                {chestReward && (
+                  <div className="mt-2 space-y-1">
+                    <span className="text-xs font-pixel text-[var(--rpg-gold)]">
+                      {chestReward.rarity.charAt(0).toUpperCase() + chestReward.rarity.slice(1)} Chest
+                    </span>
+                    {chestReward.materials.map(m => (
+                      <div key={m.itemTemplateId} className="text-xs text-[var(--rpg-text-primary)]">
+                        {m.name} x{m.quantity}
+                      </div>
+                    ))}
+                    {chestReward.recipe && (
+                      <div className="text-xs text-[var(--rpg-blue-light)]">
+                        Recipe: {chestReward.recipe.name}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {xpGrants && xpGrants.length > 0 && (
+                  <div className="mt-1 space-y-0.5">
+                    {xpGrants.map(g => (
+                      <div key={g.skillType} className="text-xs text-[var(--rpg-text-primary)]">
+                        +{g.xpAfterEfficiency} {g.skillType.charAt(0).toUpperCase() + g.skillType.slice(1)} XP
+                        {g.leveledUp && <span className="text-[var(--rpg-gold)] ml-1">Level {g.newLevel}!</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-2">
+                  <PixelButton onClick={() => props.onComplete('cleared')}>Done</PixelButton>
+                </div>
+              </>
+            )}
+
+            {outcome === 'defeated' && (
+              <>
+                <h3 className="text-sm font-pixel text-[var(--rpg-red)]">
+                  {fleeResult?.isRecovering ? 'Knocked Out' : 'Defeated'} in Room {currentRoom}
+                </h3>
+                <div className="text-xs text-[var(--rpg-text-secondary)] mt-1 space-y-0.5">
+                  {fleeResult?.isRecovering && respawnedTo && (
+                    <p>You were knocked out and woke up in {respawnedTo}.</p>
                   )}
+                  {fleeResult && !fleeResult.isRecovering && (
+                    <p>You escaped with {fleeResult.remainingHp} HP.</p>
+                  )}
+                  {fleeResult?.goldLost ? (
+                    <p>Lost {fleeResult.goldLost.toLocaleString()} gold.</p>
+                  ) : null}
+                  <p>Retrying charges the turn cost again.</p>
                 </div>
-              )}
-              {xpGrants && xpGrants.length > 0 && (
-                <div className="mt-1 space-y-0.5">
-                  {xpGrants.map(g => (
-                    <div key={g.skillType} className="text-xs text-[var(--rpg-text-primary)]">
-                      +{g.xpAfterEfficiency} {g.skillType.charAt(0).toUpperCase() + g.skillType.slice(1)} XP
-                      {g.leveledUp && <span className="text-[var(--rpg-gold)] ml-1">Level {g.newLevel}!</span>}
-                    </div>
-                  ))}
+                <div className="flex gap-2 mt-2">
+                  <PixelButton onClick={handleRetry} disabled={loading}>Retry Room</PixelButton>
+                  <PixelButton onClick={handleAbandon} variant="danger" disabled={loading}>Abandon Site</PixelButton>
                 </div>
-              )}
-              <div className="mt-2">
-                <PixelButton onClick={() => props.onComplete('cleared')}>Done</PixelButton>
-              </div>
-            </>
-          )}
-
-          {outcome === 'defeated' && (
-            <>
-              <h3 className="text-sm font-pixel text-[var(--rpg-red)]">
-                {fleeResult?.isRecovering ? 'Knocked Out' : 'Defeated'} in Room {currentRoom}
-              </h3>
-              <div className="text-xs text-[var(--rpg-text-secondary)] mt-1 space-y-0.5">
-                {fleeResult?.isRecovering && respawnedTo && (
-                  <p>You were knocked out and woke up in {respawnedTo}.</p>
-                )}
-                {fleeResult && !fleeResult.isRecovering && (
-                  <p>You escaped with {fleeResult.remainingHp} HP.</p>
-                )}
-                {fleeResult?.goldLost ? (
-                  <p>Lost {fleeResult.goldLost.toLocaleString()} gold.</p>
-                ) : null}
-                <p>Retrying charges the turn cost again.</p>
-              </div>
-              <div className="flex gap-2 mt-2">
-                <PixelButton onClick={handleRetry} disabled={loading}>Retry Room</PixelButton>
-                <PixelButton onClick={handleAbandon} variant="danger" disabled={loading}>Abandon Site</PixelButton>
-              </div>
-            </>
-          )}
-        </PixelCard>
+              </>
+            )}
+          </PixelCard>
+        </div>
       )}
-
-      {/* Mob grid */}
-      <MobCardGrid
-        mobs={mobs}
-        myTargetMobId={targetMobId}
-        targetCounts={EMPTY_TARGET_COUNTS}
-        onSetTarget={setTargetMobId}
-        disabled={state === 'auto_playback' || state === 'room_result'}
-      />
-
-      {/* Player resources */}
-      <PixelCard>
-        <h4 className="text-xs font-bold text-[var(--rpg-text-primary)] mb-1">Your Status</h4>
-        <PlayerResourceBars
-          players={[{
-            playerId: 'self',
-            hp: playerState.hp,
-            maxHp: playerState.maxHp,
-            stamina: playerState.stamina,
-            maxStamina: playerState.maxStamina,
-            mana: playerState.mana,
-            maxMana: playerState.maxMana,
-            activeEffects: playerState.activeEffects,
-          }]}
-        />
-      </PixelCard>
 
       {/* Round logs */}
       {roundLogs.length > 0 && (

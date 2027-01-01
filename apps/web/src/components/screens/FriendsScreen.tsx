@@ -425,6 +425,7 @@ export function FriendsScreen({
         >
           <CombatPlayback
             mobDisplayName={sparResult.defenderName}
+            opponentGear={sparResult.defenderGear}
             outcome={sparResult.isDraw ? 'draw' : sparResult.winnerId === playerId ? 'victory' : 'defeat'}
             playerMaxHp={sparResult.combat.combatantAMaxHp}
             playerStartHp={sparResult.combat.attackerStartHp}

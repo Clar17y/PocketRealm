@@ -63,6 +63,8 @@ interface TurnPlaybackProps {
   playerMaxMana?: number;
   embedded?: boolean;
   strangerLine?: string | null;
+  /** The place where an ambush is fought. */
+  combatBackgroundSrc?: string;
 }
 
 export function TurnPlayback({
@@ -87,6 +89,7 @@ export function TurnPlayback({
   playerMaxMana,
   embedded = false,
   strangerLine,
+  combatBackgroundSrc,
 }: TurnPlaybackProps) {
   const [combatEvent, setCombatEvent] = useState<ExplorationPlaybackEvent | null>(null);
   const [zoneDiscoveryEvent, setZoneDiscoveryEvent] = useState<ExplorationPlaybackEvent | null>(null);
@@ -330,6 +333,7 @@ export function TurnPlayback({
       key={combatEvent?.turn}
       mobDisplayName={(combatEvent?.details?.mobDisplayName as string) ?? 'Unknown'}
       mobImageSrc={combatEvent?.details?.mobName ? monsterImageSrc(combatEvent.details.mobName as string) : undefined}
+      backgroundSrc={combatBackgroundSrc}
       outcome={
         (combatEvent?.details?.fleeResult as { outcome?: string } | undefined)?.outcome === 'fled'
           ? 'fled'
