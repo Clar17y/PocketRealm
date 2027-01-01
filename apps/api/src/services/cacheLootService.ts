@@ -5,7 +5,6 @@ import {
   GEM_CONSTANTS,
   PREMIUM_CONSTANTS,
   levelToGemTier,
-  type EquipmentSlot,
   type ItemStats,
   type ItemType,
 } from '@pocketrealm/shared';
@@ -54,6 +53,8 @@ type SoulboundRecipe = {
     name: string;
     itemType: string;
     slot: string | null;
+    weightClass: string | null;
+    requiredLevel: number;
     baseStats: Prisma.JsonValue;
     stackable: boolean;
     maxDurability: number;
@@ -75,12 +76,10 @@ async function grantSoulboundFromRecipes(
   const isEquipment = itemType === 'weapon' || itemType === 'armor';
   const maxDurability = isEquipment ? picked.resultTemplate.maxDurability : null;
   const bonusStats = isEquipment
-    ? rollBonusStatsForRarity({
-        itemType,
+    ? rollBonusStatsForRarity(
+        { ...picked.resultTemplate, baseStats: picked.resultTemplate.baseStats as ItemStats | null },
         rarity,
-        baseStats: picked.resultTemplate.baseStats as ItemStats | null,
-        slot: picked.resultTemplate.slot as EquipmentSlot | null,
-      })
+      )
     : null;
   const soulboundItem = { itemTemplateId: picked.resultTemplateId, name: picked.resultTemplate.name, rarity };
 
@@ -245,7 +244,16 @@ export async function grantCacheLootTx(
       select: {
         resultTemplateId: true,
         resultTemplate: {
-          select: { name: true, itemType: true, slot: true, baseStats: true, stackable: true, maxDurability: true },
+          select: {
+            name: true,
+            itemType: true,
+            slot: true,
+            weightClass: true,
+            requiredLevel: true,
+            baseStats: true,
+            stackable: true,
+            maxDurability: true,
+          },
         },
       },
     });

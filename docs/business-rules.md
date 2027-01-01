@@ -228,6 +228,11 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 - **Soulbound**: certain boss/cache recipes marked `soulbound: true` — cannot be sold/traded
 - **Consumables**: items with `consumableEffect` (heal_flat, heal_percent, restore_stamina, restore_mana, cleanse_magic_dot, buff_attack, buff_defence)
 - **Rarity progression**: common → uncommon → rare → epic → legendary
+- **Bonus stats**: one for uncommon gear up to four for legendary, from drops, crafting and the forge alike. `BONUS_STAT_CONSTANTS` says what each slot offers
+  - Size = required level × `SIZE_PER_LEVEL`, give or take 30%, at least 1. Weapons add 5 to 10% of their own power and backpacks 10 to 30% of their own slots. Crit chance and crit damage are the same at every level
+  - No stat comes twice as long as the slot offers another one
+  - Power means the kind that the piece has. Gloves without power use the kind of their weight class: heavy attack, medium ranged, light magic
+- **Attributes on gear**: Luck is the only one, and a point counts as much as a point of the attribute. Gear, sets and the forge never give Spirit, Speed or Perception
 - **Gem crit bonuses**: gems provide crit chance/damage bonuses per `GEM_CRIT_CONSTANTS`
 
 ## Resource System (Stamina & Mana)

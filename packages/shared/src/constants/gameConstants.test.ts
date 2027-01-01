@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TURN_CONSTANTS,
   COMBAT_CONSTANTS,
-  CRIT_STAT_CONSTANTS,
-  SLOT_STAT_POOLS,
+  BONUS_STAT_CONSTANTS,
   SKILL_CONSTANTS,
   EXPLORATION_CONSTANTS,
   HP_CONSTANTS,
@@ -223,48 +222,23 @@ describe('CHARACTER_CONSTANTS', () => {
   });
 });
 
-describe('CRIT_STAT_CONSTANTS', () => {
-  it('critChance range is valid', () => {
-    const { min, max } = CRIT_STAT_CONSTANTS.FIXED_RANGE_BONUS_STATS.critChance;
-    expect(min).toBeGreaterThan(0);
-    expect(max).toBeGreaterThan(min);
-    expect(max).toBeLessThanOrEqual(1);
-  });
-
-  it('critDamage range is valid', () => {
-    const { min, max } = CRIT_STAT_CONSTANTS.FIXED_RANGE_BONUS_STATS.critDamage;
-    expect(min).toBeGreaterThan(0);
-    expect(max).toBeGreaterThan(min);
-  });
-});
-
-describe('SLOT_STAT_POOLS', () => {
-  const EXPECTED_SLOTS = [
-    'main_hand', 'off_hand', 'head', 'chest', 'legs',
-    'boots', 'gloves', 'neck', 'belt', 'ring', 'charm',
-  ];
-
-  it('has all 11 equipment slots', () => {
-    for (const slot of EXPECTED_SLOTS) {
-      expect(SLOT_STAT_POOLS[slot]).toBeDefined();
+describe('BONUS_STAT_CONSTANTS', () => {
+  it('offers enough different stats for legendary gear, except for backpacks', () => {
+    const { backpack, ...others } = BONUS_STAT_CONSTANTS.STATS_BY_SLOT;
+    for (const stats of Object.values(others)) {
+      expect(new Set(stats).size).toBe(stats.length);
+      expect(stats.length).toBeGreaterThanOrEqual(ITEM_RARITY_CONSTANTS.BONUS_SLOTS_BY_RARITY.legendary);
     }
+    expect(backpack).toEqual(['inventorySlots', 'luck']);
   });
 
-  it('every slot has primary and utility arrays', () => {
-    for (const slot of EXPECTED_SLOTS) {
-      const pool = SLOT_STAT_POOLS[slot];
-      expect(Array.isArray(pool.primary)).toBe(true);
-      expect(Array.isArray(pool.utility)).toBe(true);
-      expect(pool.primary.length).toBeGreaterThan(0);
+  it('has valid ranges', () => {
+    const { FIXED_RANGE, SHARE_OF_OWN } = BONUS_STAT_CONSTANTS;
+    for (const { min, max } of [...Object.values(FIXED_RANGE), ...Object.values(SHARE_OF_OWN)]) {
+      expect(min).toBeGreaterThan(0);
+      expect(max).toBeGreaterThan(min);
+      expect(max).toBeLessThanOrEqual(1);
     }
-  });
-
-  it('main_hand has offensive stats', () => {
-    expect(SLOT_STAT_POOLS.main_hand.primary).toContain('attack');
-  });
-
-  it('off_hand has defensive stats', () => {
-    expect(SLOT_STAT_POOLS.off_hand.primary).toContain('armor');
   });
 });
 

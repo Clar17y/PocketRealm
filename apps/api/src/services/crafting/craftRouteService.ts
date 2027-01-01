@@ -10,7 +10,6 @@ import {
   ITEM_RARITY_CONSTANTS,
   PREMIUM_CONSTANTS,
   isRarityAtLeast,
-  type EquipmentSlot,
   type ItemRarity,
   type ItemStats,
   type ItemType,
@@ -154,8 +153,7 @@ export async function craftItem(input: AuthenticatedRouteServiceRequest): Promis
       const effectiveLuck = combinedCritBonus > 0
         ? luck + Math.floor(combinedCritBonus / CRAFTING_CONSTANTS.LUCK_CRIT_BONUS_PER_POINT)
         : luck;
-      const templateBaseStats = recipe.resultTemplate.baseStats as ItemStats | null | undefined;
-      const templateSlot = (recipe.resultTemplate.slot as EquipmentSlot | null) ?? undefined;
+      const gear = { ...recipe.resultTemplate, baseStats: recipe.resultTemplate.baseStats as ItemStats | null };
 
       preRolledItems = [];
       for (let i = 0; i < quantity; i++) {
@@ -164,17 +162,10 @@ export async function craftItem(input: AuthenticatedRouteServiceRequest): Promis
           requiredLevel: recipe.requiredLevel,
           luckStat: effectiveLuck,
           itemType,
-          baseStats: templateBaseStats,
-          slot: templateSlot,
           championMultiplier,
         });
         const rarity: ItemRarity = critResult.rarity;
-        const rolledBonusStats = rollBonusStatsForRarity({
-          itemType,
-          rarity,
-          baseStats: templateBaseStats,
-          slot: templateSlot,
-        });
+        const rolledBonusStats = rollBonusStatsForRarity(gear, rarity);
         const bonusStats = rolledBonusStats
           ? (rolledBonusStats as Prisma.InputJsonObject)
           : undefined;

@@ -26,9 +26,8 @@ async function calculatePowerRating(playerId: string): Promise<number> {
     }),
   ]);
 
-  const statTotal = equipStats.attack
-    + equipStats.rangedPower
-    + equipStats.magicPower
+  // Gear for every fighting style has all three powers, but an attack uses only one of them
+  const statTotal = Math.max(equipStats.attack, equipStats.rangedPower, equipStats.magicPower)
     + equipStats.armor
     + equipStats.magicDefence
     + equipStats.health

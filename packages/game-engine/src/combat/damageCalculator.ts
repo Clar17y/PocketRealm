@@ -247,6 +247,7 @@ export function buildPlayerCombatStats(
     magicDefence: number;
     health: number;
     dodge: number;
+    luck: number;
     critChance?: number;
     critDamage?: number;
   },
@@ -288,7 +289,7 @@ export function buildPlayerCombatStats(
         + input.attributes.speed * numbers['CHARACTER_CONSTANTS.INITIATIVE_PER_SPEED'],
     ),
     critChance: (equipmentStats.critChance ?? 0)
-      + input.attributes.luck * numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'],
+      + (input.attributes.luck + equipmentStats.luck) * numbers['CHARACTER_CONSTANTS.CRIT_CHANCE_PER_LUCK'],
     critDamage: equipmentStats.critDamage ?? 0,
     doubleHitChance: input.attributes.speed * numbers['CHARACTER_CONSTANTS.DOUBLE_HIT_CHANCE_PER_SPEED'],
     damageType: input.attackStyle === 'magic' ? 'magic' : 'physical',

@@ -8,7 +8,7 @@ vi.mock('./equipmentService', () => ({
   getEquipmentStats: vi.fn().mockResolvedValue({
     attack: 10, rangedPower: 0, magicPower: 0, armor: 10,
     magicDefence: 5, health: 50, dodge: 5, accuracy: 5,
-    critChance: 0.05, critDamage: 1.5, speed: 5,
+    luck: 0, critChance: 0.05, critDamage: 1.5, speed: 5,
   }),
 }));
 vi.mock('./gameNumbersService', () => ({ getGameNumbers: vi.fn() }));
@@ -101,6 +101,7 @@ import { setAllResources } from './resourceService';
 import { runTemplateCombat } from '@pocketrealm/game-engine';
 import { calculateEloChange } from './eloService';
 import { degradeEquippedDurability } from './durabilityService';
+import { getEquipmentStats } from './equipmentService';
 import { getGameNumbers } from './gameNumbersService';
 import { spendPlayerTurnsTx } from './turnBankService';
 import { ORIGINAL_GAME_NUMBERS, PVP_CONSTANTS, FLEE_CONSTANTS, QUERY_LIMITS } from '@pocketrealm/shared';
@@ -399,6 +400,9 @@ describe('pvpService', () => {
         .mockResolvedValueOnce({ attributes: {} })
         .mockResolvedValueOnce({ attributes: {} });
       mockPrisma.playerEquipment.findMany.mockResolvedValue([]);
+      // One of the two wears gear for every fighting style. It counts as much as gear for one.
+      const gear = await getEquipmentStats('p1');
+      vi.mocked(getEquipmentStats).mockResolvedValueOnce({ ...gear, rangedPower: gear.attack, magicPower: gear.attack });
       mockPrisma.playerSkill.findMany.mockResolvedValue([{ skillType: 'melee', level: 5 }]);
       mockPrisma.pvpScoutLog.create.mockResolvedValue({});
 
@@ -406,8 +410,8 @@ describe('pvpService', () => {
 
       expect(result.combatLevel).toBe(12);
       expect(result.attackStyle).toBe('melee');
-      expect(typeof result.powerRating).toBe('number');
-      expect(typeof result.myPowerRating).toBe('number');
+      expect(result.powerRating).toBe(120);
+      expect(result.myPowerRating).toBe(120);
       expect(result.templateInfo).toBeDefined();
       expect(result.templateInfo.templateLength).toBe(1);
       expect(typeof result.templateInfo.maxStamina).toBe('number');
