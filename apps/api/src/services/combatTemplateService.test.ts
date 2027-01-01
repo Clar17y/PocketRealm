@@ -30,6 +30,22 @@ function makeSlot(overrides: Record<string, any> = {}) {
     threshold: null,
     effectName: null,
     thenActionId: null,
+    aim: null,
+    ...overrides,
+  };
+}
+
+function makeReaction(overrides: Record<string, any> = {}) {
+  return {
+    id: 'reaction-1',
+    templateId: TEMPLATE_ID,
+    sortOrder: 0,
+    conditionType: 'physical_announced',
+    resource: null,
+    threshold: 20,
+    effectName: null,
+    actionId: 'counter',
+    aim: null,
     ...overrides,
   };
 }
@@ -41,38 +57,52 @@ function makeRecord(overrides: Record<string, any> = {}) {
     name: 'My Template',
     isActive: false,
     slots: [makeSlot()],
+    reactions: [],
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     ...overrides,
   };
 }
 
+const WITH_ALL_PARTS = {
+  slots: { orderBy: { sortOrder: 'asc' }, include: { aim: true } },
+  reactions: { orderBy: { sortOrder: 'asc' } },
+};
+
+/** What the database holds after the change. */
+function mockSavedTemplate(overrides: Record<string, any> = {}) {
+  const record = makeRecord(overrides);
+  mockPrisma.combatTemplate.create.mockResolvedValue(record);
+  mockPrisma.combatTemplate.findUniqueOrThrow.mockResolvedValue(record);
+}
+
 describe('createTemplate', () => {
   it('creates a template; first one is auto-active', async () => {
     mockPrisma.player.findUnique.mockResolvedValue({ isPremium: false });
     mockPrisma.combatTemplate.count.mockResolvedValue(0);
-    mockPrisma.combatTemplate.create.mockResolvedValue(makeRecord({ isActive: true }));
+    mockSavedTemplate({ isActive: true });
 
     const result = await createTemplate(PLAYER_ID, 'My Template', [{ actionId: 'light_attack' }]);
 
     expect(mockPrisma.combatTemplate.create).toHaveBeenCalledWith({
-      data: {
-        playerId: PLAYER_ID,
-        name: 'My Template',
-        isActive: true,
-        slots: {
-          create: [{
-            sortOrder: 0,
-            actionId: 'light_attack',
-            conditionType: null,
-            resource: null,
-            threshold: null,
-            effectName: null,
-            thenActionId: null,
-          }],
-        },
-      },
-      include: { slots: { orderBy: { sortOrder: 'asc' } } },
+      data: { playerId: PLAYER_ID, name: 'My Template', isActive: true },
+    });
+    expect(mockPrisma.combatTemplateSlot.createMany).toHaveBeenCalledWith({
+      data: [{
+        id: expect.any(String),
+        templateId: TEMPLATE_ID,
+        sortOrder: 0,
+        actionId: 'light_attack',
+        conditionType: null,
+        resource: null,
+        threshold: null,
+        effectName: null,
+        thenActionId: null,
+      }],
+    });
+    expect(mockPrisma.combatTemplate.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: TEMPLATE_ID },
+      include: WITH_ALL_PARTS,
     });
     expect(result.isActive).toBe(true);
     expect(result.id).toBe(TEMPLATE_ID);
@@ -83,13 +113,12 @@ describe('createTemplate', () => {
   it('creates second template as NOT active', async () => {
     mockPrisma.player.findUnique.mockResolvedValue({ isPremium: false });
     mockPrisma.combatTemplate.count.mockResolvedValue(1);
-    mockPrisma.combatTemplate.create.mockResolvedValue(makeRecord({ isActive: false }));
+    mockSavedTemplate({ isActive: false });
 
     const result = await createTemplate(PLAYER_ID, 'Second', [{ actionId: 'normal_attack' }]);
 
     expect(mockPrisma.combatTemplate.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ isActive: false }),
-      include: { slots: { orderBy: { sortOrder: 'asc' } } },
     });
     expect(result.isActive).toBe(false);
   });
@@ -103,9 +132,7 @@ describe('createTemplate', () => {
       thenActionId: 'defend',
     });
     mockPrisma.combatTemplate.count.mockResolvedValue(0);
-    mockPrisma.combatTemplate.create.mockResolvedValue(
-      makeRecord({ isActive: true, slots: [slotWithCondition] }),
-    );
+    mockSavedTemplate({ isActive: true, slots: [slotWithCondition] });
 
     const result = await createTemplate(PLAYER_ID, 'Conditional', [{
       actionId: 'light_attack',
@@ -119,6 +146,75 @@ describe('createTemplate', () => {
       threshold: 30,
     });
     expect(result.slots[0].thenActionId).toBe('defend');
+  });
+
+  it('saves whom a step hits and the reactions in their order', async () => {
+    mockPrisma.player.findUnique.mockResolvedValue({ isPremium: false });
+    mockPrisma.combatTemplate.count.mockResolvedValue(0);
+    mockSavedTemplate({
+      slots: [
+        makeSlot({ id: 'slot-1' }),
+        makeSlot({ id: 'slot-2', sortOrder: 1, aim: { slotId: 'slot-2', aim: 'strongest' } }),
+      ],
+      reactions: [
+        makeReaction({ id: 'reaction-1' }),
+        makeReaction({
+          id: 'reaction-2', sortOrder: 1, conditionType: 'enemies_at_least', threshold: 3, actionId: 'heavy_attack', aim: 'weakest',
+        }),
+      ],
+    });
+
+    const template = await createTemplate(
+      PLAYER_ID,
+      'Clever',
+      [{ actionId: 'light_attack' }, { actionId: 'light_attack', aim: 'strongest' }],
+      [],
+      [
+        { actionId: 'counter', condition: { type: 'physical_announced', threshold: 20 } },
+        { actionId: 'heavy_attack', condition: { type: 'enemies_at_least', threshold: 3 }, aim: 'weakest' },
+      ],
+    );
+
+    const [{ data: slots }] = mockPrisma.combatTemplateSlot.createMany.mock.calls[0];
+    expect(mockPrisma.combatTemplateSlotAim.createMany).toHaveBeenCalledWith({
+      data: [{ slotId: slots[1].id, aim: 'strongest' }],
+    });
+    expect(mockPrisma.combatTemplateReaction.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          templateId: TEMPLATE_ID, sortOrder: 0, actionId: 'counter', conditionType: 'physical_announced',
+          resource: null, threshold: 20, effectName: null, aim: null,
+        },
+        {
+          templateId: TEMPLATE_ID, sortOrder: 1, actionId: 'heavy_attack', conditionType: 'enemies_at_least',
+          resource: null, threshold: 3, effectName: null, aim: 'weakest',
+        },
+      ],
+    });
+    expect(template.slots).toEqual([
+      { id: 'slot-1', sortOrder: 0, actionId: 'light_attack' },
+      { id: 'slot-2', sortOrder: 1, actionId: 'light_attack', aim: 'strongest' },
+    ]);
+    expect(template.reactions).toEqual([
+      {
+        id: 'reaction-1', sortOrder: 0, actionId: 'counter', isReaction: true,
+        condition: { type: 'physical_announced', threshold: 20 },
+      },
+      {
+        id: 'reaction-2', sortOrder: 1, actionId: 'heavy_attack', isReaction: true, aim: 'weakest',
+        condition: { type: 'enemies_at_least', threshold: 3 },
+      },
+    ]);
+  });
+
+  it('rejects a reaction with an action that the player has not unlocked', async () => {
+    mockPrisma.player.findUnique.mockResolvedValue({ isPremium: false });
+    mockPrisma.combatTemplate.count.mockResolvedValue(0);
+
+    await expect(createTemplate(PLAYER_ID, 'Bad', [{ actionId: 'light_attack' }], [], [
+      { actionId: 'fire_bolt', condition: { type: 'enemies_at_least', threshold: 2 } },
+    ])).rejects.toThrow("Action 'fire_bolt' is not available");
+    expect(mockPrisma.combatTemplate.create).not.toHaveBeenCalled();
   });
 
   it('rejects free players when over free template limit', async () => {
@@ -138,7 +234,7 @@ describe('createTemplate', () => {
       },
     });
     mockPrisma.combatTemplate.count.mockResolvedValue(PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE);
-    mockPrisma.combatTemplate.create.mockResolvedValue(makeRecord({ isActive: false }));
+    mockSavedTemplate({ isActive: false });
 
     await expect(
       createTemplate(PLAYER_ID, 'Champion Template', [{ actionId: 'light_attack' }]),
@@ -196,7 +292,7 @@ describe('getTemplates', () => {
     expect(mockPrisma.combatTemplate.findMany).toHaveBeenCalledWith({
       where: { playerId: PLAYER_ID },
       orderBy: { createdAt: 'asc' },
-      include: { slots: { orderBy: { sortOrder: 'asc' } } },
+      include: WITH_ALL_PARTS,
     });
     expect(result).toHaveLength(2);
     expect(result[0].name).toBe('First');
@@ -205,6 +301,18 @@ describe('getTemplates', () => {
 });
 
 describe('getActiveTemplate', () => {
+  it('returns the reactions before the steps', async () => {
+    mockPrisma.combatTemplate.findFirst.mockResolvedValue(makeRecord({ isActive: true, reactions: [makeReaction()] }));
+
+    expect(await getActiveTemplate(PLAYER_ID)).toEqual([
+      {
+        id: 'reaction-1', sortOrder: 0, actionId: 'counter', isReaction: true,
+        condition: { type: 'physical_announced', threshold: 20 },
+      },
+      { id: 'slot-1', sortOrder: 0, actionId: 'light_attack' },
+    ]);
+  });
+
   it('returns active template slots', async () => {
     const slots = [
       makeSlot({ id: 'slot-1', sortOrder: 0, actionId: 'heavy_attack' }),
@@ -294,6 +402,7 @@ describe('updateTemplate', () => {
     expect(mockPrisma.combatTemplateSlot.createMany).toHaveBeenCalledWith({
       data: [
         {
+          id: expect.any(String),
           templateId: TEMPLATE_ID,
           sortOrder: 0,
           actionId: 'defend',
@@ -304,6 +413,7 @@ describe('updateTemplate', () => {
           thenActionId: null,
         },
         {
+          id: expect.any(String),
           templateId: TEMPLATE_ID,
           sortOrder: 1,
           actionId: 'normal_attack',
@@ -316,6 +426,22 @@ describe('updateTemplate', () => {
       ],
     });
     expect(result.slots).toHaveLength(2);
+    expect(mockPrisma.combatTemplateReaction.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('replaces the reactions without touching the slots', async () => {
+    mockPrisma.combatTemplate.findFirst.mockResolvedValueOnce(makeRecord());
+    mockSavedTemplate({ reactions: [makeReaction()] });
+
+    await updateTemplate(PLAYER_ID, TEMPLATE_ID, undefined, undefined, [], [
+      { actionId: 'counter', condition: { type: 'physical_announced', threshold: 20 } },
+    ]);
+
+    expect(mockPrisma.combatTemplateReaction.deleteMany).toHaveBeenCalledWith({ where: { templateId: TEMPLATE_ID } });
+    expect(mockPrisma.combatTemplateReaction.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ templateId: TEMPLATE_ID, sortOrder: 0, actionId: 'counter' })],
+    });
+    expect(mockPrisma.combatTemplateSlot.deleteMany).not.toHaveBeenCalled();
   });
 
   it('rejects non-existent template', async () => {

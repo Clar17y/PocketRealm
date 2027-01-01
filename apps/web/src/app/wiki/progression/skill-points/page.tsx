@@ -135,7 +135,8 @@ export default function SkillPointsPage() {
 
       <h2>Combat Templates</h2>
       <p>
-        Unlocked talent actions become available in your combat templates. You
+        Unlocked talent actions become available in your{' '}
+        <a href="/wiki/combat/templates">combat templates</a>. You
         can save <Const>{PREMIUM_CONSTANTS.TEMPLATE_LIMIT_FREE}</Const> combat
         templates on a free account or{' '}
         <Const>{PREMIUM_CONSTANTS.TEMPLATE_LIMIT_CHAMPION}</Const> as a Champion

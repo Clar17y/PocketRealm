@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FightStage } from './FightStage';
 import type { StageFoe } from './FightStage';
@@ -84,11 +84,36 @@ describe('FightStage', () => {
     expect(yBlocked).toBeGreaterThan(yWard);
   });
 
-  it('marks a monster that has announced its attack', () => {
-    const { container } = render(<FightStage hero={hero} foes={[wolf, { ...boar, isPreparing: true }]} beats={[]} />);
+  it('says above a monster which attack is coming and what it will do', () => {
+    const warning = { actionLabel: 'Magic Burst', damageType: 'magic' as const, expectedDamage: 14 };
+    const { container } = render(<FightStage hero={hero} foes={[wolf, { ...boar, warning }]} beats={[]} />);
 
     const preparing = container.querySelectorAll('.stage-preparing');
     expect(preparing).toHaveLength(1);
     expect(preparing[0].querySelector('img')?.getAttribute('src')).toBe('/boar.webp');
+    const sign = screen.getByText('Magic Burst');
+    expect(sign.textContent).toBe('Magic Burst14');
+    expect(sign.contains(screen.getByLabelText('magic'))).toBe(true);
+  });
+
+  it('changes the signs once the last monster has struck, and takes that of a fallen monster away at once', () => {
+    vi.useFakeTimers();
+    const old = { actionLabel: 'Heavy Blow', damageType: 'physical' as const, expectedDamage: 14 };
+    const next = { ...old, actionLabel: 'Maul' };
+    const round: StageBeat = {
+      ...beat([]),
+      strikes: [{ by: STAGE_HERO, delayMs: 0 }, { by: 'boar', delayMs: 300 }, { by: 'wolf', delayMs: 600 }],
+    };
+    const { rerender } = render(<FightStage hero={hero} foes={[{ ...wolf, warning: old }, { ...boar, warning: old }]} beats={[]} />);
+    expect(screen.getAllByText('Heavy Blow')).toHaveLength(2);
+
+    rerender(<FightStage hero={hero} foes={[{ ...wolf, warning: next }, { ...boar, hp: 0 }]} beats={[round]} />);
+    expect(screen.getAllByText('Heavy Blow')).toHaveLength(1);
+    expect(screen.queryByText('Maul')).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.queryByText('Heavy Blow')).toBeNull();
+    expect(screen.getByText('Maul')).toBeTruthy();
+    vi.useRealTimers();
   });
 });

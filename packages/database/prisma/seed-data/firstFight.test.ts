@@ -13,6 +13,7 @@ import {
 import {
   ORIGINAL_GAME_NUMBERS,
   STARTER_LOADOUT,
+  type BossTemplateAction,
   type ExpeditionMobState,
   type RaidParticipant,
 } from '@pocketrealm/shared';
@@ -77,11 +78,21 @@ function newPlayer(attackStyle: (typeof WEAPON_TYPES)[number]): RaidParticipant 
   };
 }
 
+/** The moves of ordinary monsters, which start anywhere in them. */
+const MOVES: BossTemplateAction[] = [
+  { actionId: 'trash_attack', targetMode: 'single_target' },
+  { actionId: 'trash_attack', targetMode: 'single_target' },
+  { actionId: 'trash_heavy_blow', targetMode: 'single_target', isTelegraphed: true },
+];
+
 function buildMobs(): ExpeditionMobState[] {
-  return firstFightMobs.map((mob, slot) => buildEncounterRaidMob(
-    { slot, mobTemplateId: mob.id, role: 'trash', prefix: null, status: 'alive', room: 1 },
-    { ...mob, actionTemplate: [{ actionId: 'boss_physical_attack', targetMode: 'single_target' }] },
-  ));
+  return firstFightMobs.map((mob, slot) => {
+    const start = Math.floor(Math.random() * MOVES.length);
+    return buildEncounterRaidMob(
+      { slot, mobTemplateId: mob.id, role: 'trash', prefix: null, status: 'alive', room: 1 },
+      { ...mob, actionTemplate: [...MOVES.slice(start), ...MOVES.slice(0, start)] },
+    );
+  });
 }
 
 function isWon(player: RaidParticipant): boolean {

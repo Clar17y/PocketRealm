@@ -9,6 +9,7 @@ import {
   type RaidThreatEntry,
   type ExpeditionMobState,
   type ExpeditionRoundLog,
+  type MobTelegraphEntry,
   type BossActiveEffect,
   type PotionConsumed,
   type QuestProgressUpdate,
@@ -16,6 +17,7 @@ import {
   type EncounterMobSlot,
 } from '@pocketrealm/shared';
 import {
+  announceMoves,
   resolveRaidRound,
   initThreatTable,
 } from '@pocketrealm/game-engine';
@@ -226,6 +228,8 @@ export interface StartManualRoomResult {
   /** Number of rounds already resolved (0 = fresh start, >0 = resuming) */
   roundNumber: number;
   roundLogs: ExpeditionRoundLog[];
+  /** What the monsters have announced for the next round */
+  telegraphs: MobTelegraphEntry[];
   /** True when all remaining rooms had decayed mobs — site was auto-cleared. */
   siteAutoCleared?: boolean;
   /** Chest rewards granted on auto-clear. */
@@ -273,6 +277,7 @@ export async function startManualEncounterRoom(
       playerMaxMana: existingState.participant.maxMana,
       roundNumber: existingState.roundNumber,
       roundLogs: existingState.roundLogs ?? [],
+      telegraphs: announceMoves(existingState.mobs, existingState.roundNumber + 1, existingState.participant),
     };
   }
   if (!site) throw new AppError(404, 'Encounter site not found', 'NOT_FOUND');
@@ -317,6 +322,7 @@ export async function startManualEncounterRoom(
       playerMaxMana: 0,
       roundNumber: 0,
       roundLogs: [],
+      telegraphs: [],
       siteAutoCleared: true,
       completionRewards,
       pendingLootSessionId,
@@ -393,6 +399,7 @@ export async function startManualEncounterRoom(
     playerMaxMana: participant.maxMana,
     roundNumber: 0,
     roundLogs: [],
+    telegraphs: announceMoves(expeditionMobs, 1, participant),
   };
 }
 
@@ -435,12 +442,7 @@ export async function resolveManualEncounterRound(
 
   // Refresh template from DB so mid-combat template switches take effect
   const fresh = await fetchFreshTemplateData(playerId, state.participant.maxHp);
-  state.participant.template = fresh.playerTemplate.map(s => ({
-    actionId: s.actionId,
-    condition: s.condition,
-    thenActionId: s.thenActionId ?? undefined,
-    sortOrder: s.sortOrder,
-  }));
+  state.participant.template = fresh.playerTemplate;
   state.participant.actionDefinitions = fresh.actionDefinitions;
 
   // Apply player's target selection
@@ -458,6 +460,7 @@ export async function resolveManualEncounterRound(
     roundNumber: state.roundNumber,
     numbers: await getGameNumbers(),
     splashCascade: true,
+    counterStaggers: true,
   };
 
   const result = resolveRaidRound(input, undefined, 'pve_open_world');

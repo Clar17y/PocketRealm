@@ -6,7 +6,7 @@ import type { CombatActiveEvent } from '@/lib/api';
 import { CombatLogEntry } from '@/components/combat/CombatLogEntry';
 import { CombatRewardsSummary } from '@/components/combat/CombatRewardsSummary';
 import { FightStage } from '@/components/combat/FightStage';
-import { beatOfLogEntry, STAGE_FOE } from '@/components/combat/fightStageUtils';
+import { beatOfLogEntry, STAGE_FOE, warningAt } from '@/components/combat/fightStageUtils';
 import { EventBadges } from '@/components/common/EventBadge';
 import { PixelButton } from '@/components/PixelButton';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
@@ -72,6 +72,9 @@ function ActionCaption({ entry }: { entry?: LastCombatLogEntry }) {
   if (!entry) return null;
   if (entry.action === 'regen') {
     return <span className="text-teal-400 italic">Resources regenerate</span>;
+  }
+  if (entry.action === 'announce') {
+    return <span className="font-bold text-[var(--rpg-red-light)]">{entry.message}</span>;
   }
   const displayLabel = entry.actionName ?? entry.spellName;
   if (entry.effectsExpired && entry.effectsExpired.length > 0) {
@@ -262,6 +265,7 @@ export function CombatPlayback({
             role: mobRole,
             imageSrc: mobImageSrc,
             gear: opponentGear,
+            warning: phase === 'playing' ? warningAt(log, revealedCount - 1) : undefined,
             hp: currentMobHp,
             maxHp: mobMaxHp,
             ...(showOpponentResources && {

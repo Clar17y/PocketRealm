@@ -142,6 +142,22 @@ export function getEffectiveStats(
   return effective;
 }
 
+/** The damage of a fighter after all effects that raise or lower it by a percentage. */
+export function applyAttackPercent(
+  { damageMin, damageMax }: Pick<CombatantStats, 'damageMin' | 'damageMax'>,
+  activeEffects: ActiveEffect[],
+  actor: CombatActor,
+): Pick<CombatantStats, 'damageMin' | 'damageMax'> {
+  let percent = 0;
+  for (const effect of activeEffects) {
+    if (effect.target === actor && effect.stat === 'attackPercent') percent += effect.modifier;
+  }
+  if (percent === 0) return { damageMin, damageMax };
+
+  const changedMin = Math.max(1, Math.floor(damageMin * (1 + percent)));
+  return { damageMin: changedMin, damageMax: Math.max(changedMin, Math.floor(damageMax * (1 + percent))) };
+}
+
 export function tickEffects(state: TemplateCombatState): void {
   const remaining: ActiveEffect[] = [];
 
@@ -222,7 +238,7 @@ export function applyEffectTicks(
   }
 }
 
-export function hasPotionSickness(state: TemplateCombatState, actor: CombatActor): boolean {
+export function hasPotionSickness(state: Pick<TemplateCombatState, 'activeEffects'>, actor: CombatActor): boolean {
   return state.activeEffects.some(
     (e) => e.target === actor && e.stat === 'potionSickness',
   );

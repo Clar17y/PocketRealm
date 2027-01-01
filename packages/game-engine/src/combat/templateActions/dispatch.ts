@@ -24,9 +24,11 @@ export function executeDefensiveAction(
   actorName: string,
   ctx: RoundContext,
 ): void {
-  const message = ctx.forcedActionReason === 'pinned'
-    ? `${actorName} is pinned and forced to defend!`
-    : `${actorName} uses ${action.name}!`;
+  const message = {
+    pinned: `${actorName} is pinned and forced to defend!`,
+    staggered: `${actorName} is staggered and loses a move!`,
+    none: `${actorName} uses ${action.name}!`,
+  }[ctx.forcedActionReason ?? 'none'];
 
   state.log.push(buildLogEntry(state, ctx, {
     round: state.round,

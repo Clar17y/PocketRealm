@@ -1,4 +1,6 @@
-import type { QuestProgressUpdate, StateUpdates, BossActiveEffect, ExpeditionRoundLog, EncounterMobRole } from '@pocketrealm/shared';
+import type {
+  QuestProgressUpdate, StateUpdates, BossActiveEffect, ExpeditionRoundLog, EncounterMobRole, MobTelegraphEntry,
+} from '@pocketrealm/shared';
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
 import type { CombatAction } from '@pocketrealm/shared';
 
@@ -211,6 +213,9 @@ export interface CombatLogEntryResponse {
   healResourceType?: 'hp' | 'stamina' | 'mana';
   /** The second hit of one action, without a roll of its own */
   doubleHit?: true;
+  /** With the action `announce`: the attack that the monster makes in the round of the entry */
+  announcement?: Pick<MobTelegraphEntry, 'damageType' | 'expectedDamage'>;
+  forcedActionReason?: 'pinned' | 'staggered';
   effectsApplied?: Array<{
     stat: string;
     modifier: number;
@@ -590,6 +595,8 @@ export interface EncounterAutoResolveResponse {
   outcome: 'cleared' | 'defeated' | 'site_cleared';
   rounds: EncounterRoundSnapshot[];
   initialMobs: Array<{ mobId: string; slot: number; name: string; prefix: string | null; role: EncounterMobRole; hp: number; maxHp: number }>;
+  /** Attacks announced for the first round. Not every server sends them yet. */
+  telegraphs?: MobTelegraphEntry[];
   chestReward?: {
     rarity: string;
     materials: Array<{ itemTemplateId: string; name: string; quantity: number }>;
@@ -626,6 +633,8 @@ export interface EncounterStartRoomResponse {
   /** 0 = fresh start, >0 = resuming an existing session */
   roundNumber: number;
   roundLogs?: ExpeditionRoundLog[];
+  /** Attacks announced for the next round. Not every server sends them yet. */
+  telegraphs?: MobTelegraphEntry[];
   /** True when all remaining rooms decayed — site auto-cleared with chest reward. */
   siteAutoCleared?: boolean;
   chestReward?: unknown;

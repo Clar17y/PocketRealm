@@ -13,6 +13,7 @@ function isMagicDamage(entry: LastCombatLogEntry): boolean {
 }
 
 function getActionIcon(entry: LastCombatLogEntry): string {
+  if (entry.action === 'announce') return '⚠️';
   if (entry.action === 'potion') return '🧪';
   if (entry.effectsExpired && entry.effectsExpired.length > 0) return '✨';
   if (entry.evaded) return '💨';
@@ -105,6 +106,11 @@ export function CombatLogEntry({
               ) : entry.spellName ? (
                 <span className="text-[var(--rpg-blue-light)] text-xs font-semibold font-almendra">{entry.spellName}</span>
               ) : null}
+              {entry.announcement && (
+                <span className="text-[var(--rpg-text-secondary)] text-xs">
+                  is coming, about {entry.announcement.expectedDamage} {entry.announcement.damageType} dmg
+                </span>
+              )}
               {entry.damage !== undefined && entry.damage > 0 && (
                 <span className={`font-pixel text-[12px] ${entry.isCritical ? 'text-[var(--rpg-gold)]' : 'text-[var(--rpg-red)]'}`}>{entry.damage} dmg</span>
               )}
