@@ -1,3 +1,4 @@
+import type { MemoryPlan } from '@pocketrealm/database';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockPrisma } from '../__test__/setup';
 import { afterCommit, atOnce, isInMemory, togetherAfterCommit } from '../utils/actionEffects';
@@ -53,6 +54,38 @@ describe('inOneGo', () => {
       mockPrisma.gameNumber.findMany.mockResolvedValueOnce([{ key: 'STATIC_DATA_REVISION', value: revision }]);
       expect(await version()).toBe(revision);
     }
+  });
+
+  it('loads what only a fight needs as soon as an action expects one, and starts again with it', async () => {
+    keepRowsInMemory();
+    const work = vi.fn(async (expectFights: () => void) => {
+      await afterCommit(note('message'));
+      expectFights();
+      return 'fought';
+    });
+
+    expect(await inOneGo('p1', work, { fightsAreRare: true })).toBe('fought');
+    expect(await inOneGo('p1', work)).toBe('fought');
+
+    const [first, second, always] = mockPrisma.$inMemory.mock.calls.map(([{ own }]: [MemoryPlan]) => own);
+    expect(first).toMatchObject({ player: { id: 'p1' }, item: { ownerId: 'p1', inStash: false } });
+    expect(first).not.toHaveProperty('playerBestiary');
+    expect(second).toMatchObject({ player: { id: 'p1' }, item: { ownerId: 'p1' }, playerBestiary: { playerId: 'p1' } });
+    expect(always).toEqual(second);
+    expect(work).toHaveBeenCalledTimes(3);
+    expect(events).toEqual(['saved', 'message', 'saved', 'message']);
+  });
+
+  it('tries three times with a fight, however often it has tried without one', async () => {
+    let isFight = false;
+    const work = vi.fn(async (expectFights: () => void) => {
+      if (isFight) expectFights();
+      isFight = true;
+    });
+    keepRowsInMemory(() => { throw conflict; });
+
+    await expect(inOneGo('p1', work, { fightsAreRare: true })).rejects.toMatchObject({ statusCode: 409 });
+    expect(work).toHaveBeenCalledTimes(4);
   });
 
   it('works step by step with a client that keeps nothing in memory', async () => {

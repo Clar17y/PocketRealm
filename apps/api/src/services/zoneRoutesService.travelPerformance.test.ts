@@ -104,6 +104,9 @@ vi.mock('./inventoryService', () => ({
 vi.mock('./pendingLootService', () => ({
   storePendingLoot: vi.fn(),
 }));
+vi.mock('./playerActionService', () => ({
+  inOneGo: vi.fn((_playerId: string, work: (expectFights: () => void) => Promise<unknown>) => work(() => undefined)),
+}));
 vi.mock('./potionService', () => ({
   deductConsumedPotions: vi.fn().mockResolvedValue(undefined),
 }));
@@ -180,7 +183,9 @@ import {
 } from '@pocketrealm/game-engine';
 import { createActivityLog } from './activityLogService';
 import { processCombatVictoryRewards } from './combatOrchestrationService';
+import { spendWithTaxTx } from './guildTaxService';
 import { setHp } from './hpService';
+import { inOneGo } from './playerActionService';
 import { buildStateUpdates } from './stateUpdateHelpers';
 import { travelToZone } from './zoneRoutesService';
 
@@ -252,6 +257,35 @@ describe('travelToZone performance-sensitive ambush persistence', () => {
       'skills',
       'characterProgression',
     ]);
+  });
+
+  it('expects fights on the way through a wild zone before it rolls or changes anything', async () => {
+    vi.mocked(inOneGo).mockImplementationOnce((_playerId, work) => work(() => { throw new Error('Start again'); }));
+
+    await expect(travelToZone({
+      body: { zoneId: '00000000-0000-0000-0000-000000000002' },
+      player: { playerId: 'p1', username: 'Traveler' } as never,
+    })).rejects.toThrow('Start again');
+
+    expect(simulateTravelAmbushes).not.toHaveBeenCalled();
+    expect(spendWithTaxTx).not.toHaveBeenCalled();
+    expect(mockPrisma.player.update).not.toHaveBeenCalled();
+  });
+
+  it('expects no fights on the way out of a town', async () => {
+    const expectFights = vi.fn();
+    vi.mocked(inOneGo).mockImplementationOnce((_playerId, work) => work(expectFights));
+    mockPrisma.zone.findUniqueOrThrow.mockReset()
+      .mockResolvedValueOnce({ id: 'zone-a', name: 'Millbrook', zoneType: 'town', travelCost: 0 })
+      .mockResolvedValueOnce({ id: 'zone-b', name: 'Deep Forest', zoneType: 'wild', travelCost: 20 });
+
+    await travelToZone({
+      body: { zoneId: '00000000-0000-0000-0000-000000000002' },
+      player: { playerId: 'p1', username: 'Traveler' } as never,
+    });
+
+    expect(expectFights).not.toHaveBeenCalled();
+    expect(simulateTravelAmbushes).not.toHaveBeenCalled();
   });
 
   it('rolls every turn of the journey with the ambush chance that is set now', async () => {
