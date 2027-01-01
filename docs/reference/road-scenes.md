@@ -80,13 +80,12 @@ An option should have a reason to take it and a reason not to. Three options are
 
 Losing health is therefore no real risk. A risky option needs a price, or a bad outcome with a lasting effect.
 
-## Switching it on
+## How often, and how to switch it off
 
-Both chances are 0 after the migrations. Every server of the database has to know road scenes before they go up, because a player can meet a scene on one server and then explore on another, where its effects would be missing.
+With the chances from the migrations an exploration of 500 turns brings a scene in 10% of all cases and one of 2,500 turns in 39%, a journey of 150 turns in 7%. This switches the scenes off within ten seconds:
 
 ```sql
-UPDATE game_numbers SET value = 0.0002 WHERE key = 'EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN';
-UPDATE game_numbers SET value = 0.0005 WHERE key = 'EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN';
+UPDATE game_numbers SET value = 0 WHERE key LIKE 'EXPLORATION_CONSTANTS.%SCENE_CHANCE_PER_TURN';
 ```
 
-With these values an exploration of 500 turns brings a scene in 10% of all cases and one of 2,500 turns in 39%, a journey of 150 turns in 7%. Setting both back to 0 ends it at once. Scenes that wait then no longer show on the website, but effects last until their time is over.
+Scenes that wait then no longer show on the website, but effects last until their time is over. Every server on the database has to know road scenes while the chances are above 0, because a player can meet a scene on one server and then explore on another, where its effects would be missing.

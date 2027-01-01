@@ -269,3 +269,12 @@ describe('jewellery sets migration', () => {
     });
   });
 });
+
+describe('road scenes migration', () => {
+  it('lets explorations and journeys bring scenes', () => {
+    expect(readNewNumbers(readMigration('20270102000000_turn_on_road_scenes'))).toEqual({
+      'EXPLORATION_CONSTANTS.SCENE_CHANCE_PER_TURN': 0.0002,
+      'EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN': 0.0005,
+    });
+  });
+});
