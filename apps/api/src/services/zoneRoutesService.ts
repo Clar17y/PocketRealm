@@ -17,6 +17,7 @@ import { getHpState, enterRecoveringState, setHp } from '../services/hpService';
 import { storePendingLoot, type PendingLootItem } from '../services/pendingLootService';
 import { serializeXpGrant, toMobTemplate, trackAchievements, calculateFleeWithGold, buildPveCombatOptions } from '../utils/routeHelpers.js';
 import { preparePlayerForCombat, buildPlayerTemplateCombatant, applyGuildCombatModifiers, processCombatVictoryRewards, buildCombatLogResult } from '../services/combatOrchestrationService';
+import { inOneGo } from '../services/playerActionService';
 import { pickWeighted } from '../utils/pickWeighted.js';
 import { degradeEquippedDurability, resolveExplorationDurabilityMultiplier } from '../services/durabilityService';
 import { deductConsumedPotions } from '../services/potionService';
@@ -176,11 +177,16 @@ interface TravelEvent {
   details?: Record<string, unknown>;
 }
 
-export async function travelToZone(input: AuthenticatedRouteServiceRequest): Promise<RouteServiceResponse> {
-  const playerId = input.player.playerId;
-  const body = travelSchema.parse(input.body);
-  const destinationId = body.zoneId;
+export async function travelToZone({ player, body }: AuthenticatedRouteServiceRequest): Promise<RouteServiceResponse> {
+  const { zoneId } = travelSchema.parse(body);
+  return inOneGo(player.playerId, (expectFights) => travel(player, zoneId, expectFights), { fightsAreRare: true });
+}
 
+async function travel(
+  { playerId, username }: AuthenticatedRouteServiceRequest['player'],
+  destinationId: string,
+  expectFights: () => void,
+): Promise<RouteServiceResponse> {
   // 1. Get player with zone info
   const player = await prisma.player.findUniqueOrThrow({
     where: { id: playerId },
@@ -268,7 +274,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
       newDiscoveries = discoveredZones;
     }
 
-    void trackProgress(playerId, 'zone_travel', 1);
+    await trackProgress(playerId, 'zone_travel', 1);
 
     const breadcrumbStateUpdates = await buildStateUpdates(playerId, ['hp', 'resources']);
     breadcrumbStateUpdates.currentZoneId = destinationZone.id;
@@ -291,6 +297,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
   // Town departure: destination's travelCost, no ambushes
   // Wild traversal: current zone's travelCost, ambushes from current zone
   const isTownDeparture = currentZone.zoneType === 'town';
+  if (!isTownDeparture) expectFights();
   const baseTravelCost: number = isTownDeparture ? destinationZone.travelCost : currentZone.travelCost;
   const [guildMods, gameNumbers] = await Promise.all([getPlayerGuildModifiers(playerId), getGameNumbers()]);
   const guildReducedCost = guildMods.travelCostReduction > 0
@@ -399,7 +406,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
 
         const combatantA = buildPlayerTemplateCombatant({
           playerId,
-          username: input.player.username,
+          username,
           playerStats,
           template: playerTemplate,
           stamina: currentStamina,
@@ -712,7 +719,7 @@ export async function travelToZone(input: AuthenticatedRouteServiceRequest): Pro
   });
   await invalidateZoneIdCache(playerId);
 
-  void trackProgress(playerId, 'zone_travel', 1);
+  await trackProgress(playerId, 'zone_travel', 1);
 
   // --- Achievement tracking (counters + derived checks) ---
   const travelCounters: Record<string, number> = {};
