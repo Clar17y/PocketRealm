@@ -311,7 +311,10 @@ describe.skipIf(!isLocal)('a work in memory', () => {
           currentDurability: one(undefined, null, { gt: 1 }), template: one(undefined, { stackable: true }), equipment: one(undefined, { some: { slot: 'main_hand' } }, { none: {} }),
         };
         const [skip, take, quantity] = [one(undefined, 1), one(undefined, 2), one<Prisma.SortOrder>('asc', 'desc')];
-        return (db) => db.item.findMany({ where, skip, take, orderBy: [{ quantity }, { createdAt: 'asc' }], include: { equipment: true } });
+        return async (db) => {
+          const items = await db.item.findMany({ where, skip, take, orderBy: [{ quantity }, { createdAt: 'asc' }], include: { equipment: true } });
+          return items.map(({ equipment, ...rest }) => ({ ...rest, equipment: unordered(equipment) }));
+        };
       },
       () => {
         const where: Prisma.ItemWhereInput = { ownerId: ann, rarity: { not: one('common', 'rare') }, currentDurability: one(undefined, { gte: 50 }) };
@@ -367,7 +370,11 @@ describe.skipIf(!isLocal)('a work in memory', () => {
           await db.guildMember.updateMany({ where: { playerId: ann }, data: { totalTurnsContributed: { increment: turns }, lastActiveAt: day(14) } }),
         ];
       },
-      () => (db) => db.playerSkill.findMany({ where: { player: { gold: { gt: 280 } }, playerId: ann, xp: { gt: 21n } }, orderBy: { xp: 'desc' }, include: { player: { select: { gold: true } } } }),
+      () => async (db) => {
+        const skills = await db.playerSkill.findMany({ where: { player: { gold: { gt: 280 } }, playerId: ann, xp: { gt: 21n } }, orderBy: { xp: 'desc' }, include: { player: { select: { gold: true } } } });
+        // Two with the same XP can come in any order.
+        return [skills.map(({ xp }) => xp), unordered(skills)];
+      },
       // Now and then the database has to answer.
       () => (upTo(3) > 0 ? (db) => db.item.count({ where: { ownerId: ann } }) : async (db) => unordered(await db.item.findMany({ where: { owner: { accountId: ann } } }))),
     ];
