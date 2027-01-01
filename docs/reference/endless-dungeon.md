@@ -47,16 +47,16 @@ All three are new. Nothing was added to an existing table, because Rattle and Bl
   `prefix` can be `null`.
 - `bonus_offer`: `["keen_edge", "mending", "safe_bag"]`, always one of the kind might, one of guard, one of fortune.
 
-`dungeon_runs`: the run of a player. Key `player_id`.
+`dungeon_runs`: the run of a player. Key `id`, which the database gives out. `player_id` is unique.
 
 - `bonuses`: ids in the order in which they were taken, repeated if taken twice. `loot`: `[{"itemTemplateId": "…", "quantity": 3}]`,
   one entry per item.
 - `fight`: `null`, or a fight by hand between two rounds. TypeScript keeps it in a form of its own, Rattle and Blood share another.
   `server` names the form: `typescript` or `rattle`. A server that doesn't know it shows the run without the fight, refuses `round`
   and `fight` with `DUNGEON_FIGHT_ELSEWHERE`, and lets the player `leave`.
-- `step` goes up by one with every change. A change or the end of a run names the step that it has read
-  (`… WHERE player_id = $1 AND step = $2`). If no row matches, another request was faster: `DUNGEON_CHANGED`, and nothing is saved.
-  The player is locked first, as everywhere.
+- `step` goes up by one with every change. A change or the end of a run names the run and the step that it has read
+  (`… WHERE id = $1 AND step = $2`). If no row matches, another request was faster: `DUNGEON_CHANGED`, and nothing is saved.
+  The player is locked first, as everywhere. Rattle and Blood read the run only after that, so there `player_id` names it as well.
 
 `dungeon_records`: the deepest floor that a player has cleared in a week, and when. Key `week`, `player_id`.
 
@@ -118,7 +118,8 @@ bonuses of the guild (`applyDungeonBonuses`). The same effect of several bonuses
   the target. A move or a target of the player's own makes the whole floor one that was fought by hand.
   A move by hand takes the place of a step, and the template goes on after it.
 - The template, the moves and the potions are read again for every round. All else stays as it was at the beginning.
-- Potions leave the backpack with the rounds that used them. Worn gear loses durability at the end, also after a defeat.
+- Potions leave the backpack with the rounds that used them. Worn gear loses durability at the end, also after a defeat and if the
+  player leaves. Only a player who leaves on another server than the one that has the fight keeps it as it was.
 - The player can have beaten the last monster with their last breath: then the floor is cleared, and the rest brings them back.
 
 A cleared floor:

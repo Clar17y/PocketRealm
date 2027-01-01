@@ -13,6 +13,7 @@ import { isUniqueViolation } from '../../utils/safeUpsert';
 import { getInventoryState } from '../inventoryService';
 import { leaderboardUtcMondayFor, leaderboardWeekKeyFor } from '../leaderboardKeys';
 import type { GrantedItemIds } from '../stateUpdateHelpers';
+import { wearGear } from './fight';
 import { getDungeonFloor } from './floors';
 import { describeDungeonLoot, grantDungeonLootTx } from './loot';
 import { getDungeonRanking } from './ranking';
@@ -86,9 +87,14 @@ export async function leaveDungeon(playerId: string): Promise<{ payout: DungeonP
   const run = await requireDungeonRun(playerId, 'ready', 'fighting', 'choosing');
   const loot = run.state === 'fighting' ? keepDungeonLootAfterDefeat(run.loot, run.bonuses) : run.loot;
   const { availableSlots } = await getInventoryState(playerId);
-  const { pendingLootSessionId, ...items } = await prisma.$transaction(async (tx) => {
+  const { pendingLootSessionId, newItemIds, updatedItemIds } = await prisma.$transaction(async (tx) => {
     await endDungeonRunTx(tx, run);
     return grantDungeonLootTx(tx, playerId, loot, availableSlots);
   });
-  return { payout: { loot: await describeDungeonLoot(loot), pendingLootSessionId }, items };
+  // Only the website where a fight began knows its hits. Whoever leaves on another one saves the gear.
+  const wornItemIds = run.fight ? await wearGear(playerId, run.fight) : [];
+  return {
+    payout: { loot: await describeDungeonLoot(loot), pendingLootSessionId },
+    items: { newItemIds, updatedItemIds: [...updatedItemIds, ...wornItemIds] },
+  };
 }

@@ -5,6 +5,7 @@ import { redis } from '../../redis';
 import { finishDungeonFight, playDungeonRound, startDungeonFight } from './fight';
 import { getDungeonFloor } from './floors';
 import { getDungeonRanking } from './ranking';
+import { endDungeonRunTx, requireDungeonRun, saveDungeonRunTx } from './run';
 import { chooseDungeonBonus, enterDungeon, getDungeonOverview, leaveDungeon } from './visit';
 
 /** These tests need a migrated database on this machine in DATABASE_URL, and leave nothing behind. */
@@ -233,6 +234,19 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       expect(await countTurns()).toBe(1000 - TURN_COST);
     });
 
+    it('leaves the next run alone if a request for the one before comes late', async () => {
+      await setFloor(1, [weakMobId]);
+      await enterDungeon(playerId);
+      const late = await requireDungeonRun(playerId, 'ready');
+      await leaveDungeon(playerId);
+      await enterDungeon(playerId);
+
+      for (const change of [endDungeonRunTx, saveDungeonRunTx]) {
+        await expect(prisma.$transaction((tx) => change(tx, late))).rejects.toMatchObject({ code: 'DUNGEON_CHANGED' });
+      }
+      expect(await requireDungeonRun(playerId, 'ready')).toMatchObject({ step: 0 });
+    });
+
     it('does not begin a fight that the player has no turns for', async () => {
       await setFloor(1, [weakMobId]);
       await enterDungeon(playerId);
@@ -307,13 +321,21 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       await expect(playDungeonRound(player(), { action: 'toString' })).rejects.toMatchObject({ statusCode: 400, code: 'UNKNOWN_ACTION' });
     });
 
-    it('costs half of the loot if the player runs away', async () => {
+    it('costs half of the loot and wears the gear if the player runs away', async () => {
+      const cap = await prisma.itemTemplate.create({ data: { name: 'Cap', seasonId, itemType: 'armor', slot: 'head' } });
+      const { id } = await prisma.item.create({ data: { ownerId: playerId, templateId: cap.id } });
+      await prisma.playerEquipment.create({ data: { playerId, slot: 'head', itemId: id } });
       await giveLoot(8);
       await startDungeonFight(player());
+      await playDungeonRound(player(), { action: 'defend' });
+      await playDungeonRound(player(), { action: 'defend' });
 
-      const { payout } = await leaveDungeon(playerId);
+      const { payout, items } = await leaveDungeon(playerId);
 
       expect(payout.loot[0]?.quantity).toBe(4);
+      expect(items.updatedItemIds).toEqual([id]);
+      const { currentDurability, maxDurability } = await prisma.item.findUniqueOrThrow({ where: { id } });
+      expect(currentDurability).toBeLessThan(maxDurability!);
     });
 
     it('can only go on where it began', async () => {

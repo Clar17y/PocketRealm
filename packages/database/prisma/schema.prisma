@@ -837,7 +837,8 @@ model DungeonFloor {
 
 // The run a player is on. It is gone once they leave or are defeated.
 model DungeonRun {
-  playerId String @id @map("player_id")
+  id       Int    @id @default(autoincrement())
+  playerId String @unique @map("player_id")
   week     String @db.VarChar(10)
   level    Int
   floor    Int    @default(1)

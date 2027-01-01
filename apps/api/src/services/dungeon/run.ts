@@ -53,6 +53,8 @@ type StoredFight = Omit<DungeonFight, 'participant'> & {
 };
 
 export interface DungeonRun {
+  /** Tells a run from the player's next one, which goes through the same steps */
+  id: number;
   playerId: string;
   week: string;
   level: number;
@@ -109,11 +111,11 @@ export async function requireDungeonRun(playerId: string, ...states: DungeonRunS
 /** Saves a run at its next step, or refuses if another request has been faster. Holds the player from here on. */
 export async function saveDungeonRunTx(
   tx: Prisma.TransactionClient,
-  { playerId, step, loot, fight, ...run }: DungeonRun,
+  { id, playerId, step, loot, fight, ...run }: DungeonRun,
 ): Promise<void> {
   await lockPlayers(tx, playerId);
   const { count } = await tx.dungeonRun.updateMany({
-    where: { playerId, step },
+    where: { id, step },
     data: {
       ...run,
       step: step + 1,
@@ -125,9 +127,9 @@ export async function saveDungeonRunTx(
 }
 
 /** Ends a run, or refuses if another request has been faster. Holds the player from here on. */
-export async function endDungeonRunTx(tx: Prisma.TransactionClient, { playerId, step }: DungeonRun): Promise<void> {
+export async function endDungeonRunTx(tx: Prisma.TransactionClient, { id, playerId, step }: DungeonRun): Promise<void> {
   await lockPlayers(tx, playerId);
-  const { count } = await tx.dungeonRun.deleteMany({ where: { playerId, step } });
+  const { count } = await tx.dungeonRun.deleteMany({ where: { id, step } });
   if (count === 0) throw runHasChanged();
 }
 

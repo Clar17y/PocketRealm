@@ -244,7 +244,8 @@ function continueRun(
   }
 }
 
-async function wearGear(playerId: string, { rounds }: DungeonFight): Promise<string[]> {
+/** What a fight that is over does to the gear. Returns the items that have suffered. */
+export async function wearGear(playerId: string, { rounds }: DungeonFight): Promise<string[]> {
   const { playerHitsLanded, mobHitsLanded } = countEncounterSiteHits(rounds.map(({ log }) => log));
   const losses = await degradeEquippedDurabilityByHits(playerId, playerHitsLanded, mobHitsLanded);
   return losses.map(({ itemId }) => itemId);

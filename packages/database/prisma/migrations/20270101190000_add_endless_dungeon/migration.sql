@@ -11,6 +11,7 @@ CREATE TABLE "dungeon_floors" (
 
 -- CreateTable
 CREATE TABLE "dungeon_runs" (
+    "id" SERIAL NOT NULL,
     "player_id" TEXT NOT NULL,
     "week" VARCHAR(10) NOT NULL,
     "level" INTEGER NOT NULL,
@@ -24,7 +25,7 @@ CREATE TABLE "dungeon_runs" (
     "fight" JSONB,
     "step" INTEGER NOT NULL DEFAULT 0,
 
-    CONSTRAINT "dungeon_runs_pkey" PRIMARY KEY ("player_id")
+    CONSTRAINT "dungeon_runs_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -39,6 +40,9 @@ CREATE TABLE "dungeon_records" (
 
 -- CreateIndex
 CREATE INDEX "dungeon_floors_mob_family_id_idx" ON "dungeon_floors"("mob_family_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "dungeon_runs_player_id_key" ON "dungeon_runs"("player_id");
 
 -- CreateIndex
 CREATE INDEX "dungeon_records_player_id_idx" ON "dungeon_records"("player_id");
