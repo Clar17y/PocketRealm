@@ -38,7 +38,7 @@ export interface DungeonFight extends RoomFight {
 type StoredFight = Omit<DungeonFight, 'participant'> & {
   server: string;
   participant: Omit<RaidParticipant, keyof Moves>;
-  /** That of the last round. As text, because the database changes the order of keys. */
+  /** What that of the last round does. As text, because the database changes the order of keys. */
   template: string;
 };
 
@@ -83,7 +83,7 @@ async function resumeFight(playerId: string, stored: StoredFight | null): Promis
     buildPotionPool(playerId, participant.maxHp),
   ]);
   // Another template in the middle of a fight is a decision of the player's own.
-  const isAnother = stored.round > 0 && JSON.stringify(playerTemplate) !== stored.template;
+  const isAnother = stored.round > 0 && toTemplateText(playerTemplate) !== stored.template;
   return {
     ...stored,
     byHand: stored.byHand || isAnother,
@@ -93,7 +93,12 @@ async function resumeFight(playerId: string, stored: StoredFight | null): Promis
 
 function storeFight({ participant, ...fight }: DungeonFight): StoredFight {
   const { template, actionDefinitions: _actions, availablePotions: _potions, ...fighter } = participant;
-  return { ...fight, server: FIGHT_FORM, participant: fighter, template: JSON.stringify(template) };
+  return { ...fight, server: FIGHT_FORM, participant: fighter, template: toTemplateText(template) };
+}
+
+/** Whoever saves a template again without a change gets new ids for its parts, and still plays the same one. */
+function toTemplateText(template: RaidParticipant['template']): string {
+  return JSON.stringify(template, (key, value: unknown) => (key === 'id' ? undefined : value));
 }
 
 /** The player's run, if it is in one of these states. */

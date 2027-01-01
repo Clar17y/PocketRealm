@@ -308,6 +308,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       await useTemplate('defend');
 
       const first = await playDungeonRound(player(), {});
+      await useTemplate('defend');
       const second = await playDungeonRound(player(), {});
       await useTemplate('light_attack');
       const rest = await finishDungeonFight(player());
