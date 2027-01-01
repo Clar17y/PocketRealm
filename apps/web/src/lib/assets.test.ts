@@ -1,6 +1,7 @@
 import { existsSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
+import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { getAllItemTemplates } from '../../../../packages/database/prisma/seed-data/items';
 import { getAllMobTemplates } from '../../../../packages/database/prisma/seed-data/mobs';
@@ -12,6 +13,7 @@ import {
   resourceImageSrc,
   itemImageSrc,
   monsterImageSrc,
+  moveImageSrc,
   heroGearSrc,
   screenBackgroundSrc,
 } from './assets';
@@ -100,6 +102,14 @@ describe('monsterImageSrc', () => {
     ]);
     const pictures = [...getAllMobTemplates(), ...expeditionMobs].map(({ name }) => ({ name, src: monsterImageSrc(name) }));
     expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+});
+
+describe('moveImageSrc', () => {
+  it('has a picture of its own for every move', () => {
+    const pictures = Object.keys(BASE_ACTION_DEFINITIONS).map((id) => ({ name: id, src: moveImageSrc(id) }));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+    expect(new Set(pictures.map(({ src }) => src)).size).toBe(pictures.length);
   });
 });
 

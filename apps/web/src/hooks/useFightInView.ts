@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 
-/** For both elements: the header and the menu at the bottom must not cover them. */
-export const CLEAR_OF_BARS = 'scroll-mt-20 scroll-mb-[calc(var(--rpg-bottom-nav-offset)_+_1rem)]';
+/** For both elements: nothing at the edges of the screen must cover them. The header scrolls away with the page. */
+export const CLEAR_OF_BARS = [
+  'scroll-mt-[calc(env(safe-area-inset-top)_+_0.5rem)]',
+  'scroll-mb-[calc(var(--rpg-bottom-nav-offset)_+_var(--rpg-docked-bar-height)_+_0.5rem)]',
+].join(' ');
 
 /**
  * Scrolls to the stage while a fight goes on and to its result once the player has to read it.

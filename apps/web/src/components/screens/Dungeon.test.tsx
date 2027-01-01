@@ -202,7 +202,7 @@ describe('Dungeon', () => {
     });
     const { onSideEffects } = await renderDungeon(overview({ run: run() }));
 
-    await click('Auto-Resolve');
+    await click(/^Auto-Resolve/);
     expect(onSideEffects).toHaveBeenCalledWith(cleared);
     expect(screen.getByText('Round 1 / 2')).toBeTruthy();
     expect(screen.queryByText('Crude Gemstone ×2')).toBeNull();
@@ -232,7 +232,7 @@ describe('Dungeon', () => {
     });
     await renderDungeon(overview({ run: run() }));
 
-    await click('Auto-Resolve');
+    await click(/^Auto-Resolve/);
     expect(caption()).toBe('Young Wolf is preparing Maul!');
     await pass(ROUND_MS);
     expect(caption()).toBe('Round 1 / 2Light AttackOld Wolf is preparing Heavy Blow!');
@@ -247,18 +247,24 @@ describe('Dungeon', () => {
     const [young, old] = wolves;
     const begun = { ...fight, telegraphs: [announces(young, 'Maul')] };
     vi.mocked(api.startDungeonFight).mockResolvedValue({ data: { run: run({ state: 'fighting', fight: begun }), turns } });
-    vi.mocked(api.playDungeonRound).mockResolvedValue({
-      data: fightResult({
-        telegraphs: begun.telegraphs,
-        run: run({ state: 'fighting', fight: { ...begun, rounds: [round(1, 15, [announces(old, 'Heavy Blow')])] } }),
-      }),
+    const rounds = [round(1, 15, [announces(old, 'Heavy Blow')]), round(2, 5)];
+    vi.mocked(api.playDungeonRound).mockImplementation(async () => {
+      const played = rounds.slice(0, vi.mocked(api.playDungeonRound).mock.calls.length);
+      return { data: fightResult({ telegraphs: begun.telegraphs, run: run({ state: 'fighting', fight: { ...begun, rounds: played } }) }) };
     });
+    const isCounterMarked = () => screen.queryByRole('button', { name: /^Counter, .*stops the announced attack$/ }) !== null;
     await renderDungeon(overview({ run: run() }));
 
-    await click('Fight Round by Round');
+    await click(/^Round by Round/);
     expect(caption()).toBe('Tap a monster to target it.Young Wolf is preparing Maul!');
+    expect(isCounterMarked()).toBe(true);
     await click('Next Round: Light Attack');
     expect(caption()).toBe('Round 1Light AttackOld Wolf is preparing Heavy Blow!');
+    expect(isCounterMarked()).toBe(true);
+    await click('Next Round: Light Attack');
+    await pass(ROUND_MS);
+    expect(caption()).toBe('Round 2Light Attack');
+    expect(isCounterMarked()).toBe(false);
   });
 
   it('sends a move of the player\'s own with its target, but not the one that the template plays anyway', async () => {
@@ -268,7 +274,7 @@ describe('Dungeon', () => {
     }));
     await renderDungeon(overview({ run: run() }));
 
-    await click('Fight Round by Round');
+    await click(/^Round by Round/);
     await click('Next Round: Light Attack');
     expect(api.playDungeonRound).toHaveBeenLastCalledWith({ action: undefined, targetMobSlot: undefined });
     expect(screen.getByText(/Your template still earns 50% more loot/)).toBeTruthy();
@@ -285,9 +291,9 @@ describe('Dungeon', () => {
     expect(screen.getByText(/began on another PocketRealm website/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Next Round/ })).toBeNull();
 
-    await click('Run Away');
+    await click('Run away');
     expect(screen.getByText(/costs 30% of your loot/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Run Away' }).at(-1)!); });
+    await click('Run Away');
     expect(screen.getByText('You Ran Away')).toBeTruthy();
     expect(screen.getByText(/You cleared 4 floors/)).toBeTruthy();
   });
@@ -297,7 +303,7 @@ describe('Dungeon', () => {
     vi.mocked(api.finishDungeonFight).mockResolvedValue({ data: fightResult({ outcome: 'defeated', payout }) });
     const { onPendingLoot } = await renderDungeon(overview({ run: run({ depth: 2 }) }));
 
-    await click('Auto-Resolve');
+    await click(/^Auto-Resolve/);
     expect(onPendingLoot).not.toHaveBeenCalled();
     expect(screen.queryByText('Defeated')).toBeNull();
 
@@ -311,7 +317,7 @@ describe('Dungeon', () => {
 
   it('waits for turns without ending the run', async () => {
     await renderDungeon(overview({ run: run() }), { turns: 99 });
-    expect(screen.getByRole('button', { name: 'Auto-Resolve' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: /^Auto-Resolve/ })).toHaveProperty('disabled', true);
     expect(screen.getByText(/You have 99 turns, and this floor costs 100/)).toBeTruthy();
   });
 
@@ -320,7 +326,7 @@ describe('Dungeon', () => {
     const { setError } = await renderDungeon(overview({ run: run() }));
     vi.mocked(api.getDungeon).mockResolvedValue({ data: overview({ run: afterFirstFloor() }) });
 
-    await click('Auto-Resolve');
+    await click(/^Auto-Resolve/);
     expect(setError).toHaveBeenLastCalledWith('Your run has changed');
     expect(screen.getByText('Take one bonus and go on')).toBeTruthy();
   });
