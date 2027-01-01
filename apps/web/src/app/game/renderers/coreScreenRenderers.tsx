@@ -17,7 +17,7 @@ import { calculateEfficiency, xpForLevel } from '@pocketrealm/game-engine';
 import { itemImageSrc, monsterImageSrc, skillIconSrc, zoneImageSrc } from '@/lib/assets';
 import { titleCaseFromSnake } from '@/lib/format';
 import { hasActivePremium } from '@/lib/premium';
-import { TUTORIAL_STEP_EXPLORE } from '@/lib/tutorial';
+import { TUTORIAL_STEP_COMBAT, TUTORIAL_STEP_EXPLORE } from '@/lib/tutorial';
 import { isMobKnown } from '../combatHelpers';
 import type { Screen } from '../gameController.types';
 import { CombatScreen } from '../screens/CombatScreen';
@@ -136,7 +136,7 @@ export function ExploreScreenRenderer({ gc }: { gc: GameControllerState }) {
       currentZone={{
         name: gc.currentZone?.name ?? 'Unknown',
         description: gc.currentZone?.description ?? 'Select a zone from Map.',
-        minLevel: Math.max(1, (gc.currentZone?.difficulty ?? 1) * 5),
+        difficulty: gc.currentZone?.difficulty ?? 1,
         imageSrc: gc.currentZone?.name && gc.currentZone.name !== '???' ? zoneImageSrc(gc.currentZone.name) : undefined,
       }}
       explorationProgress={gc.currentZone?.exploration ? {
@@ -347,6 +347,7 @@ export function CombatScreenRenderer({ gc, player }: SharedCoreRendererProps) {
       staminaState={gc.staminaState}
       manaState={gc.manaState}
       advanceTutorial={gc.advanceTutorial}
+      isFirstFight={gc.tutorialStep === TUTORIAL_STEP_COMBAT}
       activeEncounterSiteId={gc.activeEncounterSiteId}
       onActiveEncounterSiteIdChange={gc.setActiveEncounterSiteId}
     />

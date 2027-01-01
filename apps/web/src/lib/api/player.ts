@@ -286,7 +286,8 @@ export async function recoverFromKnockout() {
 }
 
 export async function claimStarterWeapon(weaponType: 'melee' | 'ranged' | 'magic') {
-  return fetchApi<{ success: true; itemId: string; weaponType: string }>(
+  // At the start of the tutorial the answer has the next step, unless the server doesn't know the first fight yet.
+  return fetchApi<{ success: true; itemId: string; weaponType: string; tutorialStep?: number }>(
     '/api/v1/player/starter-weapon',
     {
       method: 'POST',

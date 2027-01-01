@@ -47,9 +47,11 @@ import type { SkillType } from '@pocketrealm/shared';
 import { calculateEfficiency } from '@pocketrealm/game-engine';
 import {
   isTutorialActive,
+  TUTORIAL_SKIPPED,
   TUTORIAL_STEPS,
   TUTORIAL_STEP_WELCOME,
   TUTORIAL_STEP_STARTER_WEAPON,
+  TUTORIAL_STEP_COMBAT,
   TUTORIAL_STEP_DONE,
 } from '@/lib/tutorial';
 import { useGameController } from './useGameController';
@@ -255,7 +257,9 @@ export default function GamePage() {
     [activeSeason, characters],
   );
 
-  const showJoinSeasonBanner = Boolean(activeSeason && !hasCharacterInActiveSeason && player);
+  // Until a new player has fought, nothing else asks for attention or pushes the fight off a small screen.
+  const hasFought = tutorialStep === TUTORIAL_SKIPPED || tutorialStep > TUTORIAL_STEP_COMBAT;
+  const showJoinSeasonBanner = Boolean(activeSeason && !hasCharacterInActiveSeason && player && hasFought);
   const showRealmErrorBanner = Boolean(realmActionError && !showJoinSeasonBanner);
 
   const syncSession = useCallback(async (accessToken: string, refreshToken: string) => {
@@ -325,7 +329,8 @@ export default function GamePage() {
   );
   const canShowChangelog = showChangelog && !tutorialFlowActive && !blockingModalActive;
   const featureTutorialsEnabled = !tutorialFlowActive && !canShowChangelog && !blockingModalActive;
-  const canShowStarterWeaponPopup = !blockingModalActive && tutorialStep === TUTORIAL_STEP_STARTER_WEAPON;
+  const canShowStarterWeaponPopup = !blockingModalActive
+    && (tutorialStep === TUTORIAL_STEP_WELCOME || tutorialStep === TUTORIAL_STEP_STARTER_WEAPON);
   let activePinnedMessage = chat.pinnedZone;
   if (chat.activeChannel === 'casino') {
     activePinnedMessage = null;
@@ -422,7 +427,7 @@ export default function GamePage() {
           </button>
         )}
 
-        {player && <VerificationBanner emailVerified={player.emailVerified} />}
+        {player && hasFought && <VerificationBanner emailVerified={player.emailVerified} />}
 
         <TutorialBanner tutorialStep={tutorialStep} onSkip={skipTutorial} />
 
@@ -472,7 +477,7 @@ export default function GamePage() {
           />
         )}
 
-        {activeTab === 'combat' && (
+        {activeTab === 'combat' && hasFought && (
           <SubNav
             tabs={[
               { id: 'combat', label: 'Combat' },
@@ -601,13 +606,7 @@ export default function GamePage() {
       <TutorialDialog
         tutorialStep={tutorialStep}
         disabled={blockingModalActive}
-        onDismiss={() => {
-          if (tutorialStep === TUTORIAL_STEP_WELCOME) {
-            advanceTutorial(TUTORIAL_STEP_WELCOME);
-          } else if (tutorialStep === TUTORIAL_STEP_DONE) {
-            advanceTutorial(TUTORIAL_STEP_DONE);
-          }
-        }}
+        onDismiss={() => void advanceTutorial(TUTORIAL_STEP_DONE)}
       />
       {canShowStarterWeaponPopup && (
         <StarterWeaponPopup onSelect={handleClaimStarterWeapon} />

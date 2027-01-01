@@ -7,10 +7,11 @@ import { TurnPlayback } from '@/components/playback/TurnPlayback';
 import { PlaybackSurface } from '@/components/playback/PlaybackSurface';
 import type { ActivityLogEntry, BestiarySkipEntry } from '@/app/game/gameController.types';
 import type { CombatLogPrefetch } from '@/hooks/useCombatLogPrefetch';
-import { MapPin, Star, Hourglass, Lock, Home } from 'lucide-react';
+import { MapPin, Hourglass, Lock, Home } from 'lucide-react';
 import { inflateCost } from '@/lib/taxCalc';
 import { buildZoneAdjacency, findShortestZonePath } from '@/lib/zoneRoutes';
 import { CollapsibleLoreSection } from '../common/CollapsibleLoreSection';
+import { DifficultyStars } from '../common/DifficultyStars';
 import { FeatureTutorial } from '@/components/common/FeatureTutorial';
 import { NpcDialogueBanner } from '@/components/common/NpcDialogueBanner';
 import { useNpcDialogue } from '@/hooks/useNpcDialogue';
@@ -361,9 +362,7 @@ export function ZoneMap({
                   )}
                 </h3>
                 <div className="flex items-center gap-1">
-                  {Array.from({ length: Math.min(selectedZone.difficulty, 5) }).map((_, idx) => (
-                    <Star key={idx} size={12} fill="var(--rpg-gold)" color="var(--rpg-gold)" />
-                  ))}
+                  <DifficultyStars difficulty={selectedZone.difficulty} size={12} />
                 </div>
               </div>
 
@@ -682,14 +681,7 @@ export function ZoneMap({
                     {/* Difficulty stars */}
                     {!isUndiscovered && (
                       <div style={{ display: 'flex', gap: 1, marginTop: 2 }}>
-                        {Array.from({ length: Math.min(zone.difficulty, 5) }).map((_, idx) => (
-                          <Star
-                            key={idx}
-                            size={9}
-                            fill="var(--rpg-gold)"
-                            color="var(--rpg-gold)"
-                          />
-                        ))}
+                        <DifficultyStars difficulty={zone.difficulty} size={9} />
                       </div>
                     )}
 

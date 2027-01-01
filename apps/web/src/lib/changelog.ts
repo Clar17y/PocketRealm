@@ -7,18 +7,25 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.84',
+    version: '0.85',
     date: '2027-01-01',
     title: 'The Endless Dungeon',
     summary:
       'A dungeon without a last floor has opened in the Combat menu. Its monsters match your level and get stronger with every floor. After each floor you take one of three bonuses and go deeper, or leave with your loot. A defeat costs half of it. Let your template fight for 50% more loot, or play round by round: you see its next move and can replace it with one of your own. Everybody meets the same monsters for a week, and a ranking shows who got deepest. A new dungeon opens every Monday.',
   },
   {
-    version: '0.83',
+    version: '0.84',
     date: '2027-01-01',
     title: 'The Fight Stage',
     summary:
       'Fights now happen on a large stage in front of the place where you meet your enemies. Your character stands there in the armour you wear, with your own weapon and shield, and opponents in the Arena and in sparring show what they wear. Every hit, miss, block and heal appears right at the figure it belongs to, in camps, ambushes, the Arena, sparring and training. Sparring with friends works again, and the Training Grounds always list their opponents.',
+  },
+  {
+    version: '0.83',
+    date: '2027-01-01',
+    title: 'Straight into the Fight',
+    summary:
+      'New characters now start with a fight. Kessa hands over a weapon and a ready-made combat plan, and a nest of vermin is waiting right outside. Equipment, talents and templates are explained afterwards, when there is something to use them for, and steps with nothing left to do pass by themselves. The Explore screen shows how hard a zone is in stars, as the map does, instead of a minimum level that was never right.',
   },
   {
     version: '0.82',

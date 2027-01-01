@@ -3,7 +3,6 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { AttributeType, ResourceState } from '@pocketrealm/shared';
 import { trackEvent } from '@/lib/analytics';
 import { allocatePlayerAttribute, getHpState, getResources, rest, restEstimate } from '@/lib/api';
-import { TUTORIAL_STEP_ATTRIBUTE_POINTS } from '@/lib/tutorial';
 import { applyStateUpdates, type StateSetters } from '../applyStateUpdates';
 import type { ActivityLogEntry, CharacterProgression, HpState } from '../gameController.types';
 import { nowStamp } from './useActivityLog';
@@ -28,7 +27,6 @@ interface UseResourceActionsParams {
   manaState: Pick<ResourceState, 'current' | 'max' | 'restHealPerTurn'>;
   turns: number;
   quickRestHealPercent: number;
-  tutorialStep: number;
   runAction: RunAction;
   pushLog: (...entries: ActivityLogEntry[]) => void;
   setTurns: (turns: number) => void;
@@ -36,7 +34,6 @@ interface UseResourceActionsParams {
   setCharacterProgression: Dispatch<SetStateAction<CharacterProgression>>;
   setHpState: Dispatch<SetStateAction<HpState>>;
   stateSetters: StateSetters;
-  advanceTutorial: (fromStep: number) => void | Promise<void>;
 }
 
 export function useResourceActions({
@@ -45,7 +42,6 @@ export function useResourceActions({
   manaState,
   turns,
   quickRestHealPercent,
-  tutorialStep,
   runAction,
   pushLog,
   setTurns,
@@ -53,7 +49,6 @@ export function useResourceActions({
   setCharacterProgression,
   setHpState,
   stateSetters,
-  advanceTutorial,
 }: UseResourceActionsParams) {
   const handleAllocateAttribute = useCallback(async (attribute: AttributeType, points = 1) => {
     await runAction('allocate_attribute', async () => {
@@ -71,19 +66,13 @@ export function useResourceActions({
         stateSetters.setStaminaState(resourcesRes.data.stamina);
         stateSetters.setManaState(resourcesRes.data.mana);
       }
-
-      if (tutorialStep === TUTORIAL_STEP_ATTRIBUTE_POINTS && res.data.attributePoints === 0) {
-        await advanceTutorial(TUTORIAL_STEP_ATTRIBUTE_POINTS);
-      }
     });
   }, [
-    advanceTutorial,
     runAction,
     setActionError,
     setCharacterProgression,
     setHpState,
     stateSetters,
-    tutorialStep,
   ]);
 
   const handleQuickRest = useCallback(async () => {

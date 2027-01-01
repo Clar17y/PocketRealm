@@ -59,6 +59,8 @@ export interface EncounterSiteCombatViewProps {
   setError: (msg: string | null) => void;
   /** If true, probe for an existing combat session on mount and auto-resume */
   resumeSession?: boolean;
+  /** A new player's first fight has nothing to choose yet. */
+  isFirstFight?: boolean;
 }
 
 function parseMobSlot(mobId: string): number {
@@ -426,7 +428,9 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
           )}
           <CombatActionButtons
             loading={loading}
-            actions={[
+            actions={props.isFirstFight ? [
+              { key: 'auto', label: 'Fight!', subtext: 'Your plan makes every move. Sit back and watch.', onClick: handleAutoResolve },
+            ] : [
               { key: 'auto', label: 'Auto-Resolve', subtext: 'Uses active template — bonus loot chance', onClick: handleAutoResolve },
               { key: 'manual', label: 'Fight Manually', subtext: 'Control each round — switch templates mid-fight', onClick: handleStartManual },
               { key: 'abandon', label: 'Abandon', onClick: handleAbandon, variant: 'danger' },

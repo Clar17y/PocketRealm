@@ -71,6 +71,24 @@ export const STARTER_LOADOUT = {
     ranged: 'starter_training_bow',
     magic: 'starter_training_staff',
   },
+  /**
+   * In the bag next to the weapon, for the lesson about equipment. By name, because seeded items have random ids.
+   * All servers hand out the same headgear, plan and first fight. Change them here only together with the other servers.
+   */
+  headgearNames: {
+    melee: 'Copper Helm',
+    ranged: 'Boar Leather Cap',
+    magic: 'Silk Hood',
+  },
+  /** The template that comes with the weapon, so that nobody has to write one before the first fight. */
+  plan: {
+    name: 'First Strike',
+    purpose: 'Opens with your hardest blow, then keeps up the pressure.',
+    tradeoff: 'It never blocks, and a long fight wears you out.',
+    actionIds: ['heavy_attack', 'normal_attack', 'normal_attack', 'light_attack'],
+  },
+  /** With this plan a new player wins at least 997 of 1,000 such fights, with a half to three quarters of the health left. */
+  firstFightMobNames: ['Field Mouse', 'Field Mouse', 'Forest Rat'],
 } as const;
 
 export const CRIT_STAT_CONSTANTS = {

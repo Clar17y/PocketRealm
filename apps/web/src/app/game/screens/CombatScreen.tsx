@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackEvent, trackOnce } from '@/lib/analytics';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { KnockoutBanner } from '@/components/KnockoutBanner';
@@ -109,6 +109,8 @@ interface CombatScreenProps {
   activeEncounterSiteId?: string | null;
   onActiveEncounterSiteIdChange?: (id: string | null) => void;
   advanceTutorial?: (step: number) => void;
+  /** A new player has not fought yet: the fight opens by itself, with a single button. */
+  isFirstFight?: boolean;
 }
 
 export function CombatScreen({
@@ -159,6 +161,7 @@ export function CombatScreen({
   activeEncounterSiteId: externalActiveEncounterSiteId,
   onActiveEncounterSiteIdChange,
   advanceTutorial,
+  isFirstFight,
 }: CombatScreenProps) {
   const [activeView, setActiveView] = useState<'encounters' | 'history' | 'bossHistory'>('encounters');
   const [lowHpPendingSite, setLowHpPendingSite] = useState<PendingEncounter | null>(null);
@@ -188,6 +191,24 @@ export function CombatScreen({
       }
     }
   }, [externalActiveEncounterSiteId, pendingEncounters]);
+
+  // Until the list has been loaded on this visit, it can be the one of another character.
+  const [hasLoadedSites, setHasLoadedSites] = useState(false);
+  const wasLoadingRef = useRef(false);
+  useEffect(() => {
+    if (wasLoadingRef.current && !pendingEncountersLoading) setHasLoadedSites(true);
+    wasLoadingRef.current = pendingEncountersLoading;
+  }, [pendingEncountersLoading]);
+
+  // The first fight opens by itself. If everything has decayed before the player came back, there is none.
+  useEffect(() => {
+    if (!isFirstFight || !hasLoadedSites || activeSiteCombat || pendingEncountersError) return;
+    if (pendingEncounters[0]) {
+      enterEncounterCombat(pendingEncounters[0]);
+    } else {
+      advanceTutorial?.(TUTORIAL_STEP_COMBAT);
+    }
+  }, [isFirstFight, hasLoadedSites]);
 
   useEffect(() => {
     setLastCombatFightIndex(lastCombat?.fights ? lastCombat.fights.length - 1 : 0);
@@ -318,16 +339,18 @@ export function CombatScreen({
         />
       )}
 
-      <SubNav
-        tabs={[
-          { id: 'encounters', label: 'Encounters' },
-          { id: 'history', label: 'History' },
-          { id: 'bossHistory', label: 'Boss History' },
-        ]}
-        activeId={activeView}
-        onSelect={setActiveView}
-        ariaLabel="Combat navigation"
-      />
+      {!isFirstFight && (
+        <SubNav
+          tabs={[
+            { id: 'encounters', label: 'Encounters' },
+            { id: 'history', label: 'History' },
+            { id: 'bossHistory', label: 'Boss History' },
+          ]}
+          activeId={activeView}
+          onSelect={setActiveView}
+          ariaLabel="Combat navigation"
+        />
+      )}
 
       {activeView === 'bossHistory' ? (
         <BossHistory />
@@ -414,13 +437,12 @@ export function CombatScreen({
               setActiveSiteCombat(null);
               onActiveEncounterSiteIdChange?.(null);
               refreshPendingEncounters?.();
-              if (combatOutcome === 'cleared') {
-                advanceTutorial?.(TUTORIAL_STEP_COMBAT);
-              }
+              advanceTutorial?.(TUTORIAL_STEP_COMBAT);
             }}
             onActivateTemplate={onActivateTemplate ?? (() => {})}
             setError={setError ?? (() => {})}
             resumeSession={activeSiteCombat.resumeSession}
+            isFirstFight={isFirstFight}
           />
         ) : (
         <>
