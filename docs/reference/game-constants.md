@@ -32,6 +32,7 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 | `PVP_CONSTANTS` | ELO, matchmaking, cooldowns |
 | `BOSS_ENCOUNTER_CONSTANTS` | Boss HP scaling, round timing |
 | `EXPEDITION_SET_CONSTANTS` | Bonuses for two and four pieces of a raid set |
+| `JEWELLERY_SET_CONSTANTS` | Bonuses for two and three pieces of a jewellery set |
 | `DUNGEON_CONSTANTS` / `DUNGEON_BONUSES` | Strength of the floors, rest, loot and ranking of the [Endless Dungeon](endless-dungeon.md), its twelve bonuses |
 | `WORLD_EVENT_CONSTANTS` | Event durations, modifiers |
 | `LEADERBOARD_CONSTANTS` | Refresh intervals, categories |
@@ -57,6 +58,7 @@ Some of these values are read from the `game_numbers` table while the server run
 | `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | 15, 16, 23 | whole numbers from 1 to 95 |
 | `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0.75, 0.5 | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
 | `EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT`, `SHARPSHOOTER_CRIT_CHANCE_PERCENT`, `SHARPSHOOTER_DOUBLE_HIT_PERCENT`, `ARCANIST_MANA_REGEN_PERCENT`, `ARCANIST_HEAL_SPLASH_PERCENT` | 10, 10, 15, 15, 30 | whole percentages from 0 to 100 |
+| `JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS`, `MIGHT_BIG_BONUS` (Attack, Ranged Power and Magic Power), the same for `STONE` (health), `WIND` (dodge) and `FORTUNE` (Luck) | 2, 6, then 6, 20, then 1, 4, then 2, 8. Originally all 0, which means no sets. Rattle and Blood don't have them yet | whole numbers from 0 to 100 |
 | The fourteen numbers under [Stat rules](#stat-rules) | see there | see there |
 
 Change one with SQL. Every server on the database uses it within ten seconds. The website asks when a page with such a number opens, at most once a minute, so a page that is already open keeps the old one:

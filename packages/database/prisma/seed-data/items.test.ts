@@ -5,6 +5,7 @@ vi.mock('@pocketrealm/shared', async () => import('../../../shared/src/index'));
 import { calculateHitChance } from '../../../game-engine/src/combat/damageCalculator';
 import { FAMILY_REWARD_ITEMS } from '../../../shared/src/constants/achievementDefinitions';
 import { EXPEDITION_SHOP_ITEMS } from '../../../shared/src/constants/expeditionDefinitions';
+import { JEWELLERY_SETS } from '../../../shared/src/utils/jewellerySets';
 import { getAllItemTemplates } from './items';
 import { PVP_TARGETS, validateItemTemplates } from './validation';
 
@@ -113,6 +114,14 @@ describe('item seed combat data', () => {
     for (const { name, baseStats } of jewellery) {
       expect(baseStats.rangedPower, name).toBe(baseStats.attack);
       expect(baseStats.magicPower, name).toBe(baseStats.attack);
+    }
+  });
+
+  it('has every piece of the jewellery sets, and each set has a ring, a necklace and a charm', () => {
+    const slots = new Map(getAllItemTemplates().map((item) => [item.name, item.slot]));
+
+    for (const set of JEWELLERY_SETS) {
+      expect(new Set(set.pieces.map((name) => slots.get(name))), set.name).toEqual(new Set(['ring', 'neck', 'charm']));
     }
   });
 

@@ -77,6 +77,7 @@ export const wikiNavigation: WikiNavSection[] = [
       { label: 'Rarity System', href: '/wiki/items/rarity' },
       { label: 'Drop Tables', href: '/wiki/items/drops' },
       { label: 'Forge & Upgrades', href: '/wiki/items/forge' },
+      { label: 'Jewellery Sets', href: '/wiki/items/jewellery-sets', aliases: ['set bonus', 'jewelry', 'ring', 'necklace', 'charm'] },
       { label: 'Durability & Selling', href: '/wiki/items/durability' },
       { label: 'Inventory', href: '/wiki/items/inventory' },
     ],

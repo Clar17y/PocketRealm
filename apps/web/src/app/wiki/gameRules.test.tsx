@@ -9,6 +9,7 @@ import HitChancePage from './combat/hit-chance/page';
 import CraftingCritsPage from './crafting/crits/page';
 import GatheringPage from './crafting/gathering/page';
 import ProbabilityPage from './exploration/probability/page';
+import JewellerySetsPage from './items/jewellery-sets/page';
 import HealthPage from './resources/health/page';
 import ManaPage from './resources/mana/page';
 import StaminaPage from './resources/stamina/page';
@@ -31,6 +32,8 @@ const RULES_ON = {
   'EXPLORATION_CONSTANTS.TRAVEL_SCENE_CHANCE_PER_TURN': 0.0005,
   'COMBAT_CONSTANTS.GLANCING_BLOW_DAMAGE': 0.5,
   'WORLD_EVENT_CONSTANTS.BOSS_ATTACKS_CAN_MISS': 1,
+  'JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS': 2,
+  'JEWELLERY_SET_CONSTANTS.MIGHT_BIG_BONUS': 6,
 };
 
 function pageText(Page: () => React.ReactNode, numbers: typeof ORIGINAL_GAME_NUMBERS): string {
@@ -74,6 +77,7 @@ describe('wiki text about rules that a number switches on', () => {
     [ProbabilityPage, 'raises the chances of encounter sites, resource nodes and hidden caches by 3%, up to 60%.'],
     [ProbabilityPage, 'Each turn of an exploration has a 0.02% chance to bring one, each turn of a journey 0.05%.'],
     [ProbabilityPage, 'World EventRoad Scene100'],
+    [JewellerySetsPage, "Might+2 Power+6 PowerWarlord's Signet, Death Knight's Ring, Wolf Fang Necklace"],
   ])('%o leaves out a rule that is switched off', (Page, rule) => {
     expect(pageText(Page, RULES_ON)).toContain(rule);
     cleanup();

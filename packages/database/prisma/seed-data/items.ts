@@ -339,6 +339,7 @@ const weapons = [
   // Tier 5
   weapon(IDS.wep.mithrilBlade, 'Mithril Blade', 5, 'melee', 30, { attack: 30 }),
   weapon(IDS.wep.ancientBow, 'Ancient Bow', 5, 'ranged', 30, { rangedPower: 35 }),
+  weapon(IDS.wep.ancientStaff, 'Ancient Staff', 5, 'magic', 30, { magicPower: 32 }),
   weapon(IDS.wep.lichStaff, 'Lich Staff', 5, 'magic', 30, { magicPower: 34, critChance: 0.03 }),
 ];
 
@@ -454,6 +455,31 @@ function generateArmor() {
   return items;
 }
 
+// ── Off-hands ────────────────────────────────────────────────────────────────
+
+function offHand(id: string, name: string, tier: number, weightClass: WeightClass, requiredLevel: number, baseStats: Record<string, number>) {
+  return it({
+    id,
+    name,
+    itemType: 'armor',
+    slot: 'off_hand',
+    tier,
+    weightClass,
+    requiredLevel,
+    baseStats,
+    maxDurability: 60 + tier * 20,
+    sellPrice: tier * 8,
+  });
+}
+
+const offHands = [
+  offHand(IDS.offHand.faeOrb, 'Fae Orb', 3, 'light', 12, { magicPower: 4, magicDefence: 4, health: 5 }),
+  offHand(IDS.offHand.cursedGrimoire, 'Cursed Grimoire', 4, 'light', 20, { magicPower: 5, magicDefence: 6, health: 5 }),
+  offHand(IDS.offHand.mithrilBulwark, 'Mithril Bulwark', 5, 'heavy', 30, { accuracy: 6, armor: 16, health: 10 }),
+  offHand(IDS.offHand.nagaScaleBuckler, 'Naga Scale Buckler', 5, 'medium', 30, { accuracy: 14, armor: 10, health: 8 }),
+  offHand(IDS.offHand.spectralGrimoire, 'Spectral Grimoire', 5, 'light', 30, { magicPower: 6, magicDefence: 8, health: 6 }),
+];
+
 // ── Advanced (Soulbound) Gear ────────────────────────────────────────────────
 
 const advancedGear = [
@@ -486,6 +512,9 @@ const advancedGear = [
   it({ id: IDS.adv.stormCrystalCharm, name: 'Storm Crystal Charm', itemType: 'armor', slot: 'charm', tier: 4, requiredLevel: 20, baseStats: { ...power(6), critDamage: 0.15 }, maxDurability: 120, sellPrice: 0 }),
   it({ id: IDS.adv.diamondGolemBelt, name: 'Diamond Golem Belt', itemType: 'armor', slot: 'belt', tier: 4, weightClass: 'heavy', requiredLevel: 20, baseStats: { armor: 10, magicDefence: 5, health: 5 }, maxDurability: 120, sellPrice: 0 }),
   it({ id: IDS.adv.goblinKingsCrown, name: "Goblin King's Crown", itemType: 'armor', slot: 'head', tier: 4, weightClass: 'medium', requiredLevel: 20, baseStats: { rangedPower: 5, luck: 4, health: 6 }, maxDurability: 120, sellPrice: 0 }),
+  it({ id: IDS.adv.golemBand, name: 'Golem Band', itemType: 'armor', slot: 'ring', tier: 4, requiredLevel: 20, baseStats: { health: 12 }, maxDurability: 120, sellPrice: 0 }),
+  it({ id: IDS.adv.windsongNecklace, name: 'Windsong Necklace', itemType: 'armor', slot: 'neck', tier: 4, requiredLevel: 20, baseStats: { dodge: 3, health: 4 }, maxDurability: 120, sellPrice: 0 }),
+  it({ id: IDS.adv.cloverPendant, name: 'Clover Pendant', itemType: 'armor', slot: 'neck', tier: 4, requiredLevel: 20, baseStats: { luck: 5, health: 8 }, maxDurability: 120, sellPrice: 0 }),
 ];
 
 // ── Backpacks ───────────────────────────────────────────────────────────────
@@ -593,6 +622,7 @@ export function getAllItemTemplates() {
     ...consumables,
     ...weapons,
     ...generateArmor(),
+    ...offHands,
     ...rawGems,
     ...cutGems,
     ...jewellery,

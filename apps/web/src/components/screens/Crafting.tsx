@@ -15,6 +15,7 @@ import type { ActivityLogEntry } from '@/app/game/gameController.types';
 import { statEntries, prettyStatName, formatStatValue } from '@/lib/statFormat';
 import type { CraftingConsumableEffect } from '@/lib/api';
 import { ItemIcon } from '@/components/common/ItemIcon';
+import { JewellerySet } from '@/components/common/JewellerySet';
 import { SkillHeader } from '@/components/common/SkillHeader';
 import { ScreenContainer } from '../common/ScreenContainer';
 import { DockedActionBar } from '../common/DockedActionBar';
@@ -379,6 +380,7 @@ export function Crafting({ skillType, skillName, skillLevel, xpRate, recipes, on
                 </div>
               ))
             )}
+            <JewellerySet itemName={selectedRecipe.name} />
           </div>
 
           {/* Required Materials */}

@@ -7,6 +7,7 @@ import {
   EXPLORATION_CONSTANTS,
   GATHERING_CONSTANTS,
   HP_CONSTANTS,
+  JEWELLERY_SET_CONSTANTS,
   PVP_CONSTANTS,
   SPAR_CONSTANTS,
   WORLD_EVENT_CONSTANTS,
@@ -32,6 +33,8 @@ const POOL_PER_POINT_RULE = { lowest: 0, highest: 20, whole: true } as const;
 const BONUS_PER_POINT_RULE = { lowest: 0, highest: 2, whole: false } as const;
 const CHANCE_PER_POINT_RULE = { lowest: 0, highest: 0.05, whole: false } as const;
 const SHARE_RULE = { lowest: 0, highest: 1, whole: false } as const;
+/** What a jewellery set adds to one stat. */
+const SET_BONUS_RULE = { lowest: 0, highest: 100, whole: true } as const;
 
 /**
  * Numbers that servers read from the `game_numbers` table while they run, so changing one needs no deploy.
@@ -210,6 +213,38 @@ export const GAME_NUMBER_RULES = {
   'CHARACTER_CONSTANTS.MAX_FIND_BONUS': {
     original: CHARACTER_CONSTANTS.MAX_FIND_BONUS,
     ...SHARE_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.MIGHT_BIG_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.MIGHT_BIG_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.STONE_SMALL_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.STONE_SMALL_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.STONE_BIG_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.STONE_BIG_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.WIND_SMALL_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.WIND_SMALL_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.WIND_BIG_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.WIND_BIG_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.FORTUNE_SMALL_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.FORTUNE_SMALL_BONUS,
+    ...SET_BONUS_RULE,
+  },
+  'JEWELLERY_SET_CONSTANTS.FORTUNE_BIG_BONUS': {
+    original: JEWELLERY_SET_CONSTANTS.FORTUNE_BIG_BONUS,
+    ...SET_BONUS_RULE,
   },
   /** Not a number of the game. Database triggers raise it with every change of zones, monsters, items, loot or recipes. */
   STATIC_DATA_REVISION: { original: 0, lowest: 0, highest: Number.MAX_SAFE_INTEGER, whole: true },
