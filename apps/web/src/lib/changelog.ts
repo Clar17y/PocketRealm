@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.96',
+    date: '2027-01-02',
+    title: 'Raids in Motion',
+    summary:
+      'Raids for one player now come to life like camps. Your whole party stands on the stage, and everybody runs up, shoots, casts, heals and gets hit in turn, with the animations of their moves. The six companions have figures of their own, and you already see them where you hire them: Torvin behind a shield, Tamsin with a bow, Ragna with a great axe. When you fight a room in one go, you watch it round by round, or skip to the end. To choose whom everybody attacks and who gets the heals, tap the figure. And in every fight, health now falls with each single blow, and a hero who is defeated lies on the ground.',
+  },
+  {
     version: '0.95',
     date: '2027-01-02',
     title: 'Roads With Decisions',

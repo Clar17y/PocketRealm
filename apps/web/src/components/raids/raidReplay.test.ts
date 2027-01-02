@@ -97,7 +97,9 @@ describe('replayFight', () => {
         playerAttacks: [hit('me', 'wolf', 55), hit('torvin', 'boar', 10)],
         mobActions: [act('boar', 'bite', { me: 12 })],
         healing: [heal('torvin', 'me', 5)],
-        effectTicks: [{ targetType: 'mob', targetId: 'boar', targetName: 'x', effectName: 'Bleed', damage: 4 }],
+        effectTicks: [{
+          targetType: 'mob', targetId: 'boar', targetName: 'x', effectName: 'Bleed', damage: 4, damageType: 'physical', hpAfter: 26,
+        }],
       }),
       round(3, { playerAttacks: [hit('me', 'boar', 20)] }),
     ];
