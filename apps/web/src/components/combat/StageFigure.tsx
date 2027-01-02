@@ -100,7 +100,7 @@ export function StageFigure({
   const answers = beat?.moves.filter(({ by, actionId, isAnswer }) => !isHeroSide(by) && (actionId || isAnswer)) ?? [];
   const shownWarning = useDelayedValue(warning, Math.max(0, ...answers.map(({ startsAt }) => startsAt)) * pace);
   const currentWarning = isFallen ? undefined : shownWarning;
-  const shownEffects = useDelayedValue(effects, (effectsLandAt(beat, id) ?? 0) * pace) ?? [];
+  const shownEffects = useDelayedValue(effects, (effectsLandAt(beat, id, effects) ?? 0) * pace) ?? [];
   const ownMove = imageSrc ? undefined : beat?.moves.find(({ by, actionId }) => by === id && isPlayerMove(actionId));
   const numberPx = hasSmallNumbers ? SMALL_NUMBER_PX : NUMBER_PX;
 

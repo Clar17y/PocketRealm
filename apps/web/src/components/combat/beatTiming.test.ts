@@ -122,6 +122,17 @@ describe('effectsLandAt', () => {
     expect(effectsLandAt(undefined, 'wolf')).toBeUndefined();
   });
 
+  it('waits for the move of the party that brings the effect', () => {
+    const beat = timeBeat(beatOf(
+      moveOf(STAGE_HERO, hurt('wolf', 20)), moveOf(ALLY, hurt('wolf', 30), { actionId: 'frost_nova' }), moveOf('wolf', hurt(ALLY, 5), isAnswer),
+    ), landsIn(300));
+    const [first, nova] = beat.moves.map(({ landsAt }) => landsAt);
+
+    expect(effectsLandAt(beat, 'wolf', [{ name: 'Frozen' }])).toBe(nova);
+    // It bleeds since an earlier round.
+    expect(effectsLandAt(beat, 'wolf', [{ name: 'Bleed' }])).toBe(first);
+  });
+
   it('waits for the own move of a monster that aims at nobody, or at which nobody aims', () => {
     const beat = timeBeat(beatOf(
       moveOf(STAGE_HERO, hurt('wolf', 20)), moveOf('wolf', [], isAnswer), moveOf('boar', hurt(STAGE_HERO, 5), isAnswer),

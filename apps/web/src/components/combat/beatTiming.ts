@@ -1,3 +1,4 @@
+import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import type { Look } from './animations/animations.types';
 import { isHeroSide } from './fightStageUtils';
 import type { StageBeat, StageMove } from './fightStageUtils';
@@ -126,12 +127,20 @@ export function flashesAt(beat: TimedBeat, id: string): number | undefined {
 }
 
 /**
- * When the effects on a figure change: with the first move that is aimed at it. A monster that aims at nobody does
- * something to itself. And where nobody aims at a monster, it is its own attack that was countered.
+ * When the effects on a figure change: with the move that brings them, or else with the first one that is aimed at it.
+ * A monster that aims at nobody does something to itself. And where nobody aims at a monster, it is its own attack
+ * that was countered.
  */
-export function effectsLandAt(beat: TimedBeat | undefined, id: string): number | undefined {
-  const moves = beat?.moves.filter(({ actionId }) => actionId) ?? [];
+export function effectsLandAt(
+  beat: TimedBeat | undefined, id: string, effects: { name: string }[] = [],
+): number | undefined {
+  const moves = beat?.moves.filter(({ actionId, isSecondHit }) => actionId && !isSecondHit) ?? [];
   const own = moves.find(({ by, isAnswer }) => by === id && isAnswer);
-  const aimed = moves.find(({ targets }) => targets.some((target) => target.id === id));
-  return (own?.targets.length === 0 ? own : aimed ?? own)?.landsAt;
+  if (own?.targets.length === 0) return own.landsAt;
+
+  const aimed = moves.filter(({ targets }) => targets.some((target) => target.id === id));
+  const bringing = aimed.filter(({ actionId = '' }) => (
+    effects.some(({ name }) => name === BASE_ACTION_DEFINITIONS[actionId]?.effect?.name)
+  ));
+  return bringing.length > 0 ? lastLandingOf(bringing) : (aimed[0] ?? own)?.landsAt;
 }
