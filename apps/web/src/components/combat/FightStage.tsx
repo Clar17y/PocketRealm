@@ -63,6 +63,9 @@ const NUMBER_PLACES_PX = [[0, 0], [-46, 8], [46, 8], [-24, 32], [24, 32]];
 const NUMBERS_PER_ROW = 3;
 const ROW_PX = 32;
 
+/** Each of two opponents may fill its half of the stage up to the edge, so that nothing of a wide monster is cut off. */
+const DUEL_SIZE = 'aspect-square w-48 max-w-[calc(100%_+_1.5rem)]';
+
 /** A faster playback would flash more than three times a second, which can trigger seizures. */
 const MIN_FLASH_PACE = 0.42;
 
@@ -338,7 +341,7 @@ export function FightStage({
               effects={hero.effects}
               isFallen={heroHp <= 0}
               className={cn(
-                isGroup ? 'size-32 @2xl:size-48' : 'size-48',
+                isGroup ? 'size-32 @2xl:size-48' : DUEL_SIZE,
                 isTight && 'max-sm:[@media(max-height:800px)]:size-24',
               )}
             />
@@ -378,7 +381,7 @@ export function FightStage({
                     warning={foe.warning}
                     isLast={index % perRow === perRow - 1 || index === foes.length - 1}
                     className={cn(
-                      isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : 'size-48',
+                      isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : DUEL_SIZE,
                       isTight && 'max-sm:[@media(max-height:800px)]:size-16',
                     )}
                   />

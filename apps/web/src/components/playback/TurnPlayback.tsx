@@ -332,7 +332,11 @@ export function TurnPlayback({
     <CombatPlayback
       key={combatEvent?.turn}
       mobDisplayName={(combatEvent?.details?.mobDisplayName as string) ?? 'Unknown'}
-      mobImageSrc={combatEvent?.details?.mobName ? monsterImageSrc(combatEvent.details.mobName as string) : undefined}
+      mobImageSrc={
+        combatEvent?.details?.mobName
+          ? monsterImageSrc(combatEvent.details.mobName as string, combatEvent.details.mobPrefix as string | null | undefined)
+          : undefined
+      }
       backgroundSrc={combatBackgroundSrc}
       outcome={
         (combatEvent?.details?.fleeResult as { outcome?: string } | undefined)?.outcome === 'fled'

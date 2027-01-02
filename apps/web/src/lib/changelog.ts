@@ -7,11 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: '0.91',
-    date: '2027-01-01',
+    version: '0.92',
+    date: '2027-01-02',
     title: 'Open the Chest',
     summary:
       'When the last monster of a camp has fallen, the chest it was guarding drops onto the stage: a wooden one in camps with one or two rooms, a golden one in larger camps. Open it, and everything in it turns up one piece after the other, with its picture and with a recipe if you are lucky. The loot no longer shows before the fight is over. If your backpack has no room for all of it, you choose what to keep after you have seen the chest. Long names of attacks and characters no longer run off the screen of a phone.',
+  },
+  {
+    version: '0.91',
+    date: '2027-01-02',
+    title: 'Every Monster Redrawn',
+    summary:
+      'All 134 monsters have new pictures, livelier, clearer and each with a shape of its own. And now you see at a glance what you are up against: a Gigantic Woodland Bandit carries a whole pine tree, a Tough Skeleton fights from inside a treasure chest, a Swift Cursed Villager comes riding on a pig, and everything Spectral is a ghost. Each of the ten prefixes changes the look of every monster in camps, ambushes, training and the Endless Dungeon. The bestiary collects the variants that you have met. In the raids, all monsters are larger, and the four bosses have twice the detail. The 15 pieces of the Vanguard, Sharpshooter and Arcanist sets have pictures of their own instead of borrowed ones, and your hero wears them in fights. Every combat move has its own picture too, from the nova of Frost Nova to the blades in Whirlwind.',
   },
   {
     version: '0.90',

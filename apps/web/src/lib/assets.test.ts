@@ -2,6 +2,7 @@ import { existsSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
+import { getAllMobPrefixes } from '@pocketrealm/shared';
 import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { getAllItemTemplates } from '../../../../packages/database/prisma/seed-data/items';
 import { getAllMobTemplates } from '../../../../packages/database/prisma/seed-data/mobs';
@@ -95,6 +96,7 @@ describe('itemImageSrc', () => {
 describe('monsterImageSrc', () => {
   it('slugifies monster name', () => {
     expect(monsterImageSrc('Forest Spider')).toBe('/assets/monsters/monster_forest_spider-pixelated-128.webp');
+    expect(monsterImageSrc('Goblin', 'shaman')).toBe('/assets/monsters/shaman/monster_goblin-pixelated-128.webp');
   });
 
   it('has a picture for every monster, also those of the guild expeditions', () => {
@@ -102,6 +104,14 @@ describe('monsterImageSrc', () => {
       ...theme.trash, ...theme.elites, theme.miniBoss, ...theme.miniBossAdds, theme.casterAdd, theme.finalBoss.mob, theme.regularAdd,
     ]);
     const pictures = [...getAllMobTemplates(), ...expeditionMobs].map(({ name }) => ({ name, src: monsterImageSrc(name) }));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+
+  it('has a picture of every monster with every affix, which those of the guild expeditions never have', () => {
+    const pictures = getAllMobTemplates().filter(({ isExpeditionMob }) => !isExpeditionMob).flatMap(({ name }) => (
+      getAllMobPrefixes().map(({ key, displayName }) => ({ name: `${displayName} ${name}`, src: monsterImageSrc(name, key) }))
+    ));
+    // scripts/monster-art/texts.py writes the orders for missing ones.
     expect(namesWithoutPicture(pictures)).toEqual([]);
   });
 });

@@ -74,6 +74,7 @@ interface CombatScreenProps {
   onPendingEncounterSortChange: (sort: 'recent' | 'danger') => void;
   combatPlaybackData?: {
     mobName: string;
+    mobPrefix: string | null;
     mobDisplayName: string;
     outcome: string;
     combatantAMaxHp: number;
@@ -478,7 +479,7 @@ export function CombatScreen({
                 <CombatPlayback
                   key={fightProgress ? fightProgress.current : 0}
                   mobDisplayName={combatPlaybackData.mobDisplayName}
-                  mobImageSrc={monsterImageSrc(combatPlaybackData.mobName)}
+                  mobImageSrc={monsterImageSrc(combatPlaybackData.mobName, combatPlaybackData.mobPrefix)}
                   outcome={combatPlaybackData.outcome}
                   playerMaxHp={combatPlaybackData.combatantAMaxHp}
                   playerStartHp={combatPlaybackData.playerStartHp}
@@ -525,7 +526,7 @@ export function CombatScreen({
               >
                 <div className="flex items-center gap-2 text-[var(--rpg-text-primary)] font-semibold">
                   <img
-                    src={monsterImageSrc(displayedFight?.mobName ?? lastCombat.mobName)}
+                    src={monsterImageSrc((displayedFight ?? lastCombat).mobName, (displayedFight ?? lastCombat).mobPrefix)}
                     alt={displayedFight?.mobDisplayName ?? lastCombat.mobDisplayName}
                     className="w-8 h-8 rounded object-cover"
                   />
@@ -656,7 +657,7 @@ export function CombatScreen({
                       <div className="flex items-center gap-3">
                         {e.nextMobName && (
                           <img
-                            src={monsterImageSrc(e.nextMobName)}
+                            src={monsterImageSrc(e.nextMobName, e.nextMobPrefix)}
                             alt={e.nextMobName}
                             className="w-10 h-10 rounded object-cover shrink-0"
                           />

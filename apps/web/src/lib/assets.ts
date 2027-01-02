@@ -1,4 +1,3 @@
-import { MOVE_IMAGES } from './moveImages.constants';
 import { rarityMeetsThreshold, type Rarity } from './rarity';
 
 function slugify(value: string): string {
@@ -50,21 +49,6 @@ const itemNameOverrides: Record<string, string> = {
   'kessas_training_sword': 'wooden_sword',
   'kessas_training_bow': 'oak_shortbow',
   'kessas_training_staff': 'oak_staff',
-  'vanguard_helm': 'dark_iron_helm',
-  'vanguard_cuirass': 'dark_iron_platemail',
-  'vanguard_gauntlets': 'dark_iron_gauntlets',
-  'vanguard_greaves': 'dark_iron_greaves',
-  'vanguard_sabatons': 'dark_iron_boots',
-  'sharpshooter_hood': 'croc_scale_cap',
-  'sharpshooter_vest': 'croc_scale_vest',
-  'sharpshooter_bracers': 'croc_scale_gloves',
-  'sharpshooter_leggings': 'croc_scale_leggings',
-  'sharpshooter_treads': 'croc_scale_boots',
-  'arcanist_circlet': 'cursed_hood',
-  'arcanist_robes': 'cursed_garb',
-  'arcanist_wraps': 'cursed_gloves',
-  'arcanist_trousers': 'cursed_pants',
-  'arcanist_slippers': 'cursed_slippers',
   'goblin_hoarders_crown': 'goblin_kings_crown',
 };
 
@@ -84,13 +68,25 @@ export function itemImageSrc(itemName: string, itemType: string): string {
   return `/assets/items/item_${key}-pixelated-128.webp`;
 }
 
-export function monsterImageSrc(monsterName: string): string {
-  const key = slugify(monsterName);
-  return `/assets/monsters/monster_${key}-pixelated-128.webp`;
+/** Every affix has a folder with a picture of each monster, because "goblin_shaman" is also a monster of its own. */
+export function monsterImageSrc(monsterName: string, prefix?: string | null): string {
+  const folder = prefix ? `${prefix}/` : '';
+  return `/assets/monsters/${folder}monster_${slugify(monsterName)}-pixelated-128.webp`;
 }
 
+/** The combat moves that use up an item, and so look like it */
+const POTION_MOVES: Record<string, string> = {
+  use_hp_potion: 'Health Potion',
+  use_stamina_potion: 'Stamina Potion',
+  use_mana_potion: 'Mana Potion',
+  use_cleanse_potion: 'Antivenom Potion',
+  use_resist_potion: 'Resist Potion',
+  use_elixir_of_power: 'Elixir of Power',
+};
+
 export function moveImageSrc(actionId: string): string {
-  return `/assets/${MOVE_IMAGES[actionId] ?? 'ui/ui_attack'}-pixelated-128.webp`;
+  const potion = POTION_MOVES[actionId];
+  return potion ? itemImageSrc(potion, 'consumable') : `/assets/moves/move_${actionId}-pixelated-128.webp`;
 }
 
 /** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */

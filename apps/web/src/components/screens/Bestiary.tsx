@@ -5,7 +5,7 @@ import { BookOpen, MapPin, Sword, Shield, Heart, Lock } from 'lucide-react';
 import Image from 'next/image';
 import { monsterImageSrc, uiIconSrc } from '@/lib/assets';
 import { RARITY_COLORS, type Rarity } from '@/lib/rarity';
-import { getMobPrefixDefinition, getTierName, BESTIARY_UNLOCK_CONSTANTS } from '@pocketrealm/shared';
+import { getAllMobPrefixes, getMobPrefixDefinition, getTierName, BESTIARY_UNLOCK_CONSTANTS } from '@pocketrealm/shared';
 import type { ExpeditionBestiaryTheme, WorldBossEntry } from '@/app/game/hooks/useBestiary';
 import { StatBar } from '@/components/StatBar';
 import { FeatureTutorial } from '@/components/common/FeatureTutorial';
@@ -68,38 +68,38 @@ interface BestiaryProps {
   showBestiaryLore?: boolean;
 }
 
-const PREFIX_ORDER = ['weak', 'frail', 'tough', 'gigantic', 'swift', 'ferocious', 'shaman', 'venomous', 'ancient', 'spectral'];
-const TOTAL_PREFIXES = PREFIX_ORDER.length;
-
-function PrefixPipRow({ encountered }: { encountered: string[] }) {
-  const encounteredSet = new Set(encountered);
-  const count = encounteredSet.size;
-  const mastered = count === TOTAL_PREFIXES;
+/** What a monster looks like with each prefix. Those that the player has not met yet stay hidden. */
+function PrefixGallery({ monsterName, encountered }: { monsterName: string; encountered: string[] }) {
+  const prefixes = getAllMobPrefixes();
+  const count = prefixes.filter(({ key }) => encountered.includes(key)).length;
+  const mastered = count === prefixes.length;
 
   return (
-    <div className="flex items-center gap-1.5">
-      <div className="flex gap-0.5">
-        {PREFIX_ORDER.map((prefix) => {
-          const found = encounteredSet.has(prefix);
+    <div className="mb-4">
+      <h4 className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-[var(--rpg-text-primary)]">
+        Prefix Variants
+        <span className={`text-[8px] font-pixel font-normal ${mastered ? 'text-[var(--rpg-gold)]' : 'text-[var(--rpg-text-secondary)]'}`}>
+          {count}/{prefixes.length}{mastered && ' Mastered'}
+        </span>
+      </h4>
+      <ul className="grid grid-cols-5 gap-1.5 text-center text-[10px] leading-tight text-[var(--rpg-text-secondary)]">
+        {prefixes.map(({ key, displayName }) => {
+          const found = encountered.includes(key);
           return (
-            <div
-              key={prefix}
-              title={found ? prefix.charAt(0).toUpperCase() + prefix.slice(1) : '???'}
-              className={`w-2 h-2 rounded-full ${
-                mastered
-                  ? 'bg-[var(--rpg-gold)]'
-                  : found
-                    ? 'bg-[var(--rpg-blue-light)]'
-                    : 'bg-[var(--rpg-border)]'
-              }`}
-            />
+            <li key={key} className={`min-w-0 rounded border bg-[var(--rpg-background)] py-1 ${mastered ? 'border-[var(--rpg-gold)]' : 'border-[var(--rpg-border)]'}`}>
+              <div className="mx-auto flex size-12 items-center justify-center">
+                {found ? (
+                  // More than a thousand pictures of 3 KB each: not worth a resized copy on the server
+                  <Image src={monsterImageSrc(monsterName, key)} alt="" width={48} height={48} unoptimized />
+                ) : (
+                  <Lock size={14} className="opacity-50" />
+                )}
+              </div>
+              {found ? displayName : '???'}
+            </li>
           );
         })}
-      </div>
-      <span className={`text-[8px] font-pixel ${mastered ? 'text-[var(--rpg-gold)]' : 'text-[var(--rpg-text-secondary)]'}`}>
-        {count}/{TOTAL_PREFIXES}
-      </span>
-      {mastered && <span className="text-[10px] text-[var(--rpg-gold)] font-bold">Mastered</span>}
+      </ul>
     </div>
   );
 }
@@ -773,10 +773,7 @@ export function Bestiary({ monsters, prefixSummary, expeditionThemes, worldBosse
 
               {/* Prefix Completion */}
               {selectedMonster.killCount > 0 && (
-                <div className="mb-4">
-                  <h4 className="font-semibold text-[var(--rpg-text-primary)] text-sm mb-2">Prefix Variants</h4>
-                  <PrefixPipRow encountered={selectedMonster.prefixesEncountered} />
-                </div>
+                <PrefixGallery monsterName={selectedMonster.name} encountered={selectedMonster.prefixesEncountered} />
               )}
             </BestiaryModalShell>
           )}
