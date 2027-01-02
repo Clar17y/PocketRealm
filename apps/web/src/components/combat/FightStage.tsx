@@ -111,7 +111,7 @@ function StageOpponent({
         gear={foe.gear}
         beats={beats}
         pace={pace}
-        reach={isGroup ? '-20px 16px' : '-28px 6px'}
+        isDuel={!isGroup}
         effects={foe.effects}
         isFallen={isFallen}
         warning={foe.warning}
@@ -225,7 +225,7 @@ export function FightStage({
               gear={heroGear}
               beats={timedBeats}
               pace={pace}
-              reach={isGroup ? undefined : '28px -6px'}
+              isDuel={!isGroup}
               effects={hero.effects}
               isFallen={heroHp <= 0}
               className={cn(

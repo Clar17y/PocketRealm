@@ -73,8 +73,7 @@ interface StageFigureProps {
   gear?: WornGear;
   beats: TimedBeat[];
   pace: number;
-  /** Where an attack goes, as x and y. Without it the figure runs up to its target. */
-  reach?: string;
+  isDuel: boolean;
   effects?: BossActiveEffect[];
   isFallen: boolean;
   warning?: StageWarning;
@@ -84,7 +83,7 @@ interface StageFigureProps {
 }
 
 export function StageFigure({
-  id, imageSrc, gear = {}, beats, pace, reach, effects = [], isFallen, warning, isLast, className,
+  id, imageSrc, gear = {}, beats, pace, isDuel, effects = [], isFallen, warning, isLast, className,
 }: StageFigureProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -101,7 +100,7 @@ export function StageFigure({
   useEffect(() => {
     if (!beat || !rootRef.current) return;
     const parts = { root: rootRef.current, body: bodyRef.current, figure: figureRef.current, pose: poseRef.current };
-    act(parts, beat.moves.filter(({ by }) => by === id), reach, pace);
+    act(parts, beat.moves.filter(({ by }) => by === id), isDuel, pace);
     react(parts, id, beat.moves, pace);
 
     const hitAt = damageLandsAt(beat, id);
@@ -150,7 +149,7 @@ export function StageFigure({
       {ownMove?.actionId && (
         <div
           key={`${beat?.key}-move`}
-          className="stage-sign pointer-events-none absolute bottom-[94%] left-1/2 z-20 size-[21%] min-h-8 min-w-8 -translate-x-1/2 rounded border border-[var(--rpg-gold)] bg-[#1a1420]/90 p-0.5"
+          className="stage-sign pointer-events-none absolute bottom-[98%] left-1/2 z-20 size-[21%] min-h-8 min-w-8 -translate-x-1/2 rounded border border-[var(--rpg-gold)] bg-[#1a1420]/90 p-0.5"
           style={{ animationDuration: `${SIGN_MS * pace}ms` }}
         >
           <MoveImage actionId={ownMove.actionId} className="size-full" />

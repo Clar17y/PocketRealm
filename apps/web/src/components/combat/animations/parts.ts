@@ -16,6 +16,8 @@ const MIDDLE = 0.42;
 const GROUND = 0.05;
 /** Circles on the ground are seen from the side. */
 const FLAT = 0.3;
+/** How steeply an arrow can lie on the string, up or down. */
+const MAX_TILT = 0.9;
 /** How far a missed shot flies past. */
 const MISSED_BY = 44;
 
@@ -43,6 +45,10 @@ function between(from: Point, to: Point, share: number): Point {
 
 function away(from: Point, angle: number, distance: number): Point {
   return { x: from.x + Math.cos(angle) * distance, y: from.y + Math.sin(angle) * distance };
+}
+
+function angleTo(from: Point, to: Point): number {
+  return Math.atan2(to.y - from.y, to.x - from.x);
 }
 
 /** From -0.5 to 0.5, evenly spread and never in order. */
@@ -103,17 +109,21 @@ export function swing(
   });
 }
 
-/** A straight thrust through the target. */
-export function stab(colours: Ramp, width = 6, length = 44): Part {
-  return on('targets', (canvas, figure, share, direction) => {
-    const end = spot(figure, 0.5 + direction * 0.25);
-    const start = { x: end.x - direction * length, y: end.y - 3 };
-    canvas.streak(
-      between(start, end, clamp((share - 0.3) / 0.7)),
-      between(start, end, easeOut(share / 0.4)),
-      width, colours, 0.75, fading(share, 0.5),
-    );
-  });
+/** A straight thrust through the target. A blade comes from the side, an arrow goes on in its direction. */
+export function stab(colours: Ramp, width = 6, length = 44, isArrow = false): Part {
+  return (canvas, { muzzle, direction, targets }, share) => {
+    for (const target of targets) {
+      const middle = spot(target);
+      const angle = isArrow ? angleTo(muzzle, middle) : Math.atan2(3, direction * length);
+      const end = away(middle, angle, target.size * 0.25);
+      const start = away(end, angle, -length);
+      canvas.streak(
+        between(start, end, clamp((share - 0.3) / 0.7)),
+        between(start, end, easeOut(share / 0.4)),
+        width, colours, 0.75, fading(share, 0.5),
+      );
+    }
+  };
 }
 
 /** Parallel scratches. */
@@ -195,17 +205,19 @@ export function shot(flyer: Flyer, { trail, trailWidth = 3, aside = 0, up = MIDD
         : { x: aim.x, y: aim.y + aside };
       const at = between(muzzle, end, share);
       if (trail) canvas.streak(between(muzzle, end, Math.max(0, share - 0.5)), at, trailWidth, trail, 0.9, 0.8);
-      flyer(canvas, at, Math.atan2(end.y - muzzle.y, end.x - muzzle.x), Math.floor(ms / TICK_MS));
+      flyer(canvas, at, angleTo(muzzle, end), Math.floor(ms / TICK_MS));
     }
   };
 }
 
-/** An arrow on the string, drawn back. */
+/** An arrow on the string, drawn back. A target above the archer doesn't turn it out of the bow. */
 export function nocked(sprite: Sprite): Part {
   return (canvas, { muzzle, direction, targets: [target] }, share) => {
-    const aim = target ? spot(target) : { x: muzzle.x + direction, y: muzzle.y };
-    const angle = Math.atan2(aim.y - muzzle.y, aim.x - muzzle.x);
-    canvas.sprite(sprite, away(muzzle, angle + Math.PI, 5 + 5 * easeOut(share)), { angle });
+    const aim = target ? spot(target) : muzzle;
+    const steepness = Math.atan2(aim.y - muzzle.y, Math.abs(aim.x - muzzle.x));
+    const tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, steepness));
+    const angle = direction === 1 ? tilt : Math.PI - tilt;
+    canvas.sprite(sprite, away(muzzle, angle, -5 - 5 * easeOut(share)), { angle });
   };
 }
 
@@ -216,7 +228,7 @@ export function stuck(sprite: Sprite, { aside = 0, up = MIDDLE }: ShotOptions = 
     for (const target of figuresAt(scene, 'hits')) {
       const aim = spot(target, 0.5, up);
       const at = { x: aim.x, y: aim.y + aside };
-      const angle = Math.atan2(at.y - scene.muzzle.y, at.x - scene.muzzle.x);
+      const angle = angleTo(scene.muzzle, at);
       const quiver = Math.sin(share * 30) * 0.16 * (1 - share) ** 2;
       canvas.sprite(rear, away(at, angle + Math.PI, 6), { angle: angle + quiver, density: fading(share, 0.75) });
     }

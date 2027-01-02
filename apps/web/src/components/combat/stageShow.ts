@@ -5,25 +5,65 @@ import type { TimedMove } from './fightStageUtils';
 
 /** The pictures of all fighters are so wide, in art pixels. */
 export const FIGURE_PX = 64;
-/** An archer needs room for the arrow between two fighters that stand close together. */
-export const STEP_BACK_PX = 12;
+/** In a single fight a figure jumps at its opponent at least so far, and an archer steps back: the arrow needs room. */
+const LUNGE_PX = 9;
+const STEP_BACK_PX = 12;
 /** Pixel art needs no more than thirty pictures a second. */
 const FRAME_MS = 30;
 /** Where the spells of monsters begin: in front of the middle of their bodies. */
 const MONSTER_MUZZLE: NonNullable<Look['muzzle']> = [0.78, 0.5];
+/** How far a monster reaches, as a share of its picture. That of a player depends on the weapon. */
+const MONSTER_REACH = 1.3;
+/** Shares of the hero's picture: here his body ends, so far he may leave the stage, so far below a monster he stays. */
+const BODY = 0.9;
+const EDGE = 0.1;
+const BELOW = 0.8;
 
-/** Where everybody stands who has to do with a move. */
+export function directionOf({ by }: TimedMove): 1 | -1 {
+  return by === STAGE_HERO ? 1 : -1;
+}
+
+/**
+ * Where a figure makes its move. In a group the hero runs so far that the tip of his weapon reaches the
+ * target. Without room at its left, or with several targets, he comes from below, so that he doesn't
+ * hide what he hits. A monster of a group stays where it is.
+ */
+export function placeOf(move: TimedMove, home: Figure, targets: Figure[], isDuel: boolean): Figure {
+  const { look: { stance, muzzle } } = move;
+  const { x, y, size } = home;
+  const direction = directionOf(move);
+  if (isDuel && stance === 'aim') return { ...home, x: x - direction * STEP_BACK_PX };
+  if (stance !== 'charge' || targets.length === 0 || (!isDuel && direction === -1)) return home;
+
+  const middle = (Math.min(...targets.map((target) => target.x)) + Math.max(...targets.map((target) => target.x + target.size))) / 2;
+  const [reach, up] = muzzle ?? [MONSTER_REACH, 0.5];
+  if (isDuel) {
+    const way = direction * (middle - x - size / 2) - (reach - 0.5) * size;
+    return { ...home, x: x + direction * Math.max(LUNGE_PX, way), y: y - direction * 2 };
+  }
+  const ground = Math.max(...targets.map((target) => target.y + target.size));
+  const left = Math.max(-EDGE * size, middle - reach * size);
+  if (targets.length === 1 && left + BODY * size <= middle) {
+    return { size, x: left, y: ground - targets[0].size / 2 - (1 - up) * size };
+  }
+  return { size, x: middle - size / 2, y: Math.min(y, ground - (1 - BELOW) * size) };
+}
+
+/** Where everybody is who has to do with a move. */
 export function sceneOf(
-  { by, targets, look }: TimedMove,
+  move: TimedMove,
   figureOf: (id: string) => Figure | undefined,
   isDuel: boolean,
 ): Scene | undefined {
-  const place = figureOf(by);
-  if (!place) return undefined;
-  const direction = by === STAGE_HERO ? 1 : -1;
-  const back = isDuel && look.stance === 'aim' ? STEP_BACK_PX : 0;
-  const attacker = { ...place, x: place.x - back * direction };
-  const [forward, up] = look.muzzle ?? MONSTER_MUZZLE;
+  const home = figureOf(move.by);
+  if (!home) return undefined;
+  const targets = move.targets.flatMap(({ id, outcome }) => {
+    const figure = figureOf(id);
+    return figure ? [{ ...figure, outcome }] : [];
+  });
+  const direction = directionOf(move);
+  const attacker = placeOf(move, home, targets, isDuel);
+  const [forward, up] = move.look.muzzle ?? MONSTER_MUZZLE;
   return {
     attacker,
     direction,
@@ -31,10 +71,7 @@ export function sceneOf(
       x: attacker.x + attacker.size * (direction === 1 ? forward : 1 - forward),
       y: attacker.y + attacker.size * (1 - up),
     },
-    targets: targets.flatMap(({ id, outcome }) => {
-      const figure = figureOf(id);
-      return figure ? [{ ...figure, outcome }] : [];
-    }),
+    targets,
   };
 }
 

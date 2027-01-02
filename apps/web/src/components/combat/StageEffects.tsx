@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { Figure } from './animations/animations.types';
-import { canAnimate } from './figureMotion';
+import { canAnimate, placeIn } from './figureMotion';
 import { STAGE_HERO } from './fightStageUtils';
 import type { TimedBeat } from './fightStageUtils';
 import { FIGURE_PX, sceneOf, StageShow } from './stageShow';
@@ -24,18 +23,14 @@ export function StageEffects({ beat, pace, isDuel }: StageEffectsProps) {
     const stage = canvas?.parentElement;
     if (!beat || !stage || !canAnimate(canvas)) return;
 
+    const figures = new Map([...stage.querySelectorAll<HTMLElement>('[data-figure]')]
+      .map((element) => [element.dataset.figure, element]));
     const area = stage.getBoundingClientRect();
-    const places = new Map([...stage.querySelectorAll<HTMLElement>('[data-figure]')]
-      .map((element) => [element.dataset.figure, element.getBoundingClientRect()]));
-    const pixelSize = (places.get(STAGE_HERO)?.width ?? 0) / FIGURE_PX;
+    const pixelSize = (figures.get(STAGE_HERO)?.clientWidth ?? 0) / FIGURE_PX;
     if (pixelSize === 0) return;
-    const figureOf = (id: string): Figure | undefined => {
-      const place = places.get(id);
-      return place && {
-        x: (place.left - area.left) / pixelSize,
-        y: (place.top - area.top) / pixelSize,
-        size: place.width / pixelSize,
-      };
+    const figureOf = (id: string) => {
+      const element = figures.get(id);
+      return element && placeIn(stage, element, pixelSize);
     };
 
     const show = (showRef.current ??= new StageShow(canvas));

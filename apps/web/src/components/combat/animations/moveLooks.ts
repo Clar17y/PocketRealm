@@ -330,7 +330,7 @@ const MOVE_LOOKS: Record<string, Look> = {
     stance: 'charge',
     landsMs: 200,
     parts: [
-      [0, 640, tornado(steel)],
+      [0, 480, tornado(steel)],
       [120, 430, swing(steel, { width: 9, radius: 33, arc: [-200, 110], squash: 0.5 })],
       [200, 420, burst(steel, 12)],
       [200, 540, sparks(steel, 14, 26)],
@@ -385,7 +385,7 @@ const MOVE_LOOKS: Record<string, Look> = {
       [0, 160, glow(ice, 5)],
       [0, 160, nocked(SPRITES.arrow)],
       [150, 300, shot(flying(SPRITES.arrow), { trail: ice, trailWidth: 6 })],
-      [260, 560, stab(ice, 7, 50)],
+      [260, 560, stab(ice, 7, 50, true)],
       [300, 520, burst(ice, 15)],
       [300, 660, debris([SPRITES.shard, SPRITES.pebble], 5, 30, { up: 0.4 })],
     ],
@@ -578,14 +578,18 @@ const WEAPON_NAMES: [words: RegExp, kind: WeaponKind][] = [
   [/dagger/i, 'dagger'],
 ];
 
+/** How far short weapons reach in an attack, as a share of the figure. */
+const TIPS: Partial<Record<WeaponKind, number>> = { fist: 1, dagger: 1.25, bow: 1, crossbow: 1.28 };
+
 export function weaponKind(weapon?: string): WeaponKind {
   if (!weapon) return 'fist';
   return WEAPON_NAMES.find(([words]) => words.test(weapon))?.[1] ?? 'sword';
 }
 
-/** The string of a bow, the end of a raised staff, or the free hand. */
+/** Where a move leaves the figure: the string of a bow, the end of a raised staff or the free hand, the tip of a blade. */
 function muzzleOf(stance: Stance, weapon: WeaponKind): Look['muzzle'] {
   if (stance === 'cast') return weapon === 'staff' ? [0.93, 1.1] : [0.74, 0.72];
+  if (stance === 'charge') return [TIPS[weapon] ?? 1.43, 0.53];
   return weapon === 'crossbow' ? [1.28, 0.48] : [0.95, 0.48];
 }
 

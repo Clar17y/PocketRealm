@@ -1,14 +1,14 @@
-import type { Look } from './animations/animations.types';
+import type { Figure, Look } from './animations/animations.types';
 import { STAGE_HERO } from './fightStageUtils';
 import type { TimedMove } from './fightStageUtils';
 import { posePosition } from './HeroFigure';
 import type { HeroPose } from './HeroFigure';
-import { FIGURE_PX, STEP_BACK_PX } from './stageShow';
+import { FIGURE_PX, placeOf } from './stageShow';
 
+/** A monster of a group only jumps a little forward. */
+const SIGN_OF_ATTACK = '-20px 16px';
 /** So long the hero runs to a monster in a group, before the attack itself begins. */
 const RUN_MS = 130;
-/** How near the hero comes to it, as a share of his own picture. */
-const ARM = 0.6;
 
 /** When a figure leaves its place, arrives somewhere, leaves again and is back, in milliseconds after the beat. */
 type Times = [startsAt: number, arrivesAt: number, leavesAt: number, returnsAt: number];
@@ -48,17 +48,11 @@ function hold(element: Element | null, pose: HeroPose, from: number, to: number,
   play(element, [frame, frame], { duration: (to - from) * pace, delay: from * pace });
 }
 
-/** The way to the middle of all targets, an arm's length short of it. */
-function wayTo(targets: Element[], from: Element): string {
-  const start = from.getBoundingClientRect();
-  const places = targets.map((target) => target.getBoundingClientRect());
-  const mean = (valueOf: (place: DOMRect) => number) => (
-    places.reduce((sum, place) => sum + valueOf(place), 0) / places.length
-  );
-  const across = mean(({ left, width }) => left + width / 2) - (start.left + start.width / 2);
-  const down = mean(({ bottom }) => bottom) - start.bottom;
-  const share = Math.max(0, 1 - (ARM * start.width) / Math.hypot(across, down));
-  return `${across * share}px ${down * share}px`;
+/** Where a figure stands on the stage, in pixels of this size. */
+export function placeIn(stage: Element, figure: Element, pixelSize: number): Figure {
+  const area = stage.getBoundingClientRect();
+  const { left, top, width } = figure.getBoundingClientRect();
+  return { x: (left - area.left) / pixelSize, y: (top - area.top) / pixelSize, size: width / pixelSize };
 }
 
 interface FigureParts {
@@ -70,31 +64,38 @@ interface FigureParts {
 }
 
 /** Lets a figure make its own moves of a beat: it runs up, steps back to shoot, or raises its staff. */
-export function act({ root, body, pose }: FigureParts, own: TimedMove[], reach: string | undefined, pace: number): void {
+export function act({ root, body, pose }: FigureParts, own: TimedMove[], isDuel: boolean, pace: number): void {
+  const wayOf = (move: TimedMove) => {
+    const stage = root.closest('.fight-stage') ?? root;
+    const pixelSize = root.clientWidth / FIGURE_PX;
+    const targets = move.targets.flatMap(({ id }) => stage.querySelector(`[data-figure="${CSS.escape(id)}"]`) ?? []);
+    const home = placeIn(stage, root, pixelSize);
+    const { x, y } = placeOf(move, home, targets.map((target) => placeIn(stage, target, pixelSize)), isDuel);
+    return `${(x - home.x) * pixelSize}px ${(y - home.y) * pixelSize}px`;
+  };
+
   const [charge, ...further] = own.filter(({ look }) => look.stance === 'charge');
   if (charge) {
-    const { startsAt, landsAt } = charge;
-    const stage = root.closest('.fight-stage');
-    const targets = charge.targets.flatMap(({ id }) => stage?.querySelector(`[data-figure="${CSS.escape(id)}"]`) ?? []);
+    const { by, startsAt, landsAt } = charge;
     // A second hit lands before the figure goes back.
     const leavesAt = (further.at(-1)?.landsAt ?? landsAt) + 30;
-    const times: Times = reach || targets.length === 0
-      ? [startsAt, landsAt - 10, leavesAt, leavesAt + 180]
-      : [startsAt, startsAt + RUN_MS + 20, leavesAt + 70, leavesAt + 260];
-    goAndReturn(body, reach ?? (targets.length > 0 ? wayTo(targets, root) : '0'), times, pace);
+    const isHeroInGroup = !isDuel && by === STAGE_HERO;
+    const times: Times = isHeroInGroup
+      ? [startsAt, startsAt + RUN_MS + 20, leavesAt + 70, leavesAt + 260]
+      : [startsAt, landsAt - 10, leavesAt, leavesAt + 180];
+    goAndReturn(body, isDuel || isHeroInGroup ? wayOf(charge) : SIGN_OF_ATTACK, times, pace);
     hold(pose, 'strike', startsAt, times[3], pace);
   }
 
-  for (const { by, look: { stance }, startsAt, landsAt } of own) {
+  for (const move of own) {
+    const { look: { stance }, startsAt, landsAt } = move;
     if (stance !== 'aim' && stance !== 'cast') continue;
     hold(pose, stance === 'aim' ? 'strike' : 'guard', startsAt, landsAt + 160, pace);
-    const back = by === STAGE_HERO ? -1 : 1;
     if (!pose) {
       // A monster leans back before it spits or throws.
-      goAndReturn(body, `${back * 8}px -2px`, [startsAt, startsAt + 90, landsAt - 170, landsAt - 60], pace);
-    } else if (reach && stance === 'aim') {
-      const step = `${(back * STEP_BACK_PX * 100) / FIGURE_PX}%`;
-      goAndReturn(body, step, [startsAt, startsAt + 60, landsAt + 80, landsAt + 240], pace);
+      goAndReturn(body, '8px -2px', [startsAt, startsAt + 90, landsAt - 170, landsAt - 60], pace);
+    } else if (isDuel && stance === 'aim') {
+      goAndReturn(body, wayOf(move), [startsAt, startsAt + 60, landsAt + 80, landsAt + 240], pace);
     }
   }
 }
