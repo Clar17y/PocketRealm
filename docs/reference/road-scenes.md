@@ -114,7 +114,7 @@ export const nest: Staging = {
 
 - `cast` says where everybody is at first. People who don't appear before an option is chosen wait outside, at `LEFT` or `RIGHT`. A picture is one of `SCENE_PICTURES` or `PAINTED`, a monster by its name, or `resource:Iron Ore`.
 - `opening` ends where the text of the scene begins, after five seconds at most.
-- `ends` has one act for an option with one outcome. An option with several has one for each kind of result. The first of `hurt`, `healed`, `gold`, `turns`, `cache`, `camp`, `effect` and `nothing` that fits the result and has an act is played. It lasts eight seconds at most.
+- `ends` has one act for an option with one outcome. An option with several has one for each, under a kind that tells it from the others. The first of `hurt`, `healed`, `gold`, `turns`, `cache`, `camp`, `effect` and `nothing` that fits the outcome and has an act is played. It lasts eight seconds at most.
 - An act is a function of the time. For each frame the stage is built anew and every act runs from its beginning. So an act starts from where everybody is at that moment, and nothing has to be put back.
 - Everything that a result brings needs its sign. The signs take their numbers from the result, so a staging never names one.
 - Words are in capital letters and short, because the window tells the story. A `/` begins a new line.

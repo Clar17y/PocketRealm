@@ -1,4 +1,4 @@
-import type { RoadSceneOption, RoadSceneResult, WorldEventEffectType } from '@pocketrealm/shared';
+import type { RoadSceneOption, RoadSceneOutcome, RoadSceneResult, WorldEventEffectType } from '@pocketrealm/shared';
 import { aura, burst, rising, sparks } from '../combat/animations/parts';
 import { pick } from '../combat/animations/pixelCanvas';
 import type { Ramp, Sprite } from '../combat/animations/pixelCanvas';
@@ -15,26 +15,40 @@ const NUMBER_MS = 1400;
 const RED = COLOURS.blood;
 const BLUE = COLOURS.ice;
 
-/** What tells that a result is of a kind. The first kind counts that fits and that the option has. */
-const KINDS: Record<Kind, (result: RoadSceneResult) => boolean> = {
-  hurt: ({ health }) => health < 0,
-  healed: ({ health }) => health > 0,
-  gold: ({ gold }) => gold > 0,
-  turns: ({ turnsWon }) => turnsWon > 0,
-  cache: ({ cache }) => cache !== null,
-  camp: ({ camp }) => camp !== null,
-  effect: ({ effect: change }) => change !== null,
+/** What tells that an outcome is of a kind. The first kind counts that fits and that the option has. */
+const KINDS: Record<Kind, (outcome: RoadSceneOutcome) => boolean> = {
+  hurt: ({ health = 0 }) => health < 0,
+  healed: ({ health = 0 }) => health > 0,
+  gold: ({ gold }) => Boolean(gold),
+  turns: ({ turns }) => Boolean(turns),
+  cache: ({ cache }) => Boolean(cache),
+  camp: ({ camp }) => Boolean(camp),
+  effect: ({ effect: change }) => Boolean(change),
   nothing: () => true,
 };
+
+/**
+ * Whether this outcome can have led to the result, which doesn't name it. Turns are lost when the bank is full, and no health changes
+ * for who is healthy or nearly dead. Then only how the player is afterwards tells what had been promised.
+ */
+function canLeadTo({ gold, turns = 0, health = 0, cache, camp, effect: change }: RoadSceneOutcome, result: RoadSceneResult): boolean {
+  const { hp } = result.stateUpdates;
+  const isHealthy = !hp || hp.currentHp > hp.maxHp / 2;
+  return Boolean(gold) === result.gold > 0
+    && (result.turnsWon > 0 ? turns > 0 : turns === 0 || result.turns.timeToCapMs === null)
+    && (result.health !== 0 ? health * result.health > 0 : health === 0 || (health > 0) === isHealthy)
+    && Boolean(cache) === (result.cache !== null)
+    && Boolean(camp) === (result.camp !== null)
+    && change?.title === result.effect?.title;
+}
 
 /** How an option ended, as the result tells. Undefined if nobody has thought of such an end. */
 export function endOf({ ends }: Staging, { key, outcomes }: RoadSceneOption, result: RoadSceneResult): Act | undefined {
   const end = ends[key];
   if (!end || 'run' in end) return end;
-  const fits = (Object.keys(KINDS) as Kind[]).find((kind) => end[kind] && KINDS[kind](result));
-  if (fits) return end[fits];
-  // Who is as healthy as can be gets nothing back, and who is nearly dead loses nothing.
-  return outcomes.some(({ health = 0 }) => health > 0) ? end.healed : end.hurt;
+  const outcome = outcomes.find((one) => canLeadTo(one, result));
+  const kind = outcome && (Object.keys(KINDS) as Kind[]).find((one) => end[one] && KINDS[one](outcome));
+  return kind && end[kind];
 }
 
 /** A number that rises over somebody's head, with a small picture in front of it. */

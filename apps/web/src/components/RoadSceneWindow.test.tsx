@@ -89,7 +89,10 @@ describe('in a browser that can draw', () => {
   const text = 'You climb out of the pit with most of your skin.';
   const end = {
     option: shortcut.options[0]!,
-    result: { text, gold: 0, turnsWon: 0, health: -40, cache: null, camp: null, effect: null } as RoadSceneResult,
+    result: {
+      text, gold: 0, turnsWon: 0, health: -40, cache: null, camp: null, effect: null,
+      turns: { currentTurns: 0, timeToCapMs: 1000, lastRegenAt: '' }, tax: null, stateUpdates: {},
+    } satisfies RoadSceneResult,
   };
   const isMotionReduced = vi.fn(() => false);
 

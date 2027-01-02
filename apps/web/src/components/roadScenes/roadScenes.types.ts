@@ -103,8 +103,8 @@ export interface Staging {
   /** Until everybody is where the text says. */
   opening: Act;
   /**
-   * What comes of every option, by its key. With several outcomes the first kind that fits the result is played,
-   * and the last one if none does.
+   * What comes of every option, by its key. An option with several outcomes has one act for each, under a kind
+   * that tells it from the others.
    */
   ends: Record<string, Act | Partial<Record<Kind, Act>>>;
 }

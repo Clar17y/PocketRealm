@@ -15,7 +15,7 @@ import { STAGINGS } from '.';
 
 interface Scene {
   key: string;
-  options: Array<RoadSceneOption & { outcomes: Array<RoadSceneOutcome & { text: string }> }>;
+  options: Array<Omit<RoadSceneOption, 'outcomes'> & { outcomes: Array<RoadSceneOutcome & { text: string }> }>;
 }
 
 const MIGRATIONS = resolve(__dirname, '../../../../../../packages/database/prisma/migrations');
@@ -29,13 +29,18 @@ const scenes = new Map(
     .map((scene) => [scene.key, scene]),
 );
 
-/** What the server answers after such an outcome. */
-function resultOf({ text, gold = 0, turns = 0, health = 0, cache, camp, effect }: RoadSceneOutcome & { text: string }): RoadSceneResult {
+/** What the server answers after such an outcome. At the limit the bank is full, and no health can be won or lost any more. */
+function resultOf(
+  { text, gold = 0, turns = 0, health = 0, cache, camp, effect }: RoadSceneOutcome & { text: string },
+  isAtLimit = false,
+): RoadSceneResult {
   return {
-    text, gold, turnsWon: turns, health: health * 100,
+    text, gold, turnsWon: isAtLimit ? 0 : turns, health: isAtLimit ? 0 : health * 100,
     cache: cache ? { materials: [{ itemTemplateId: 'iron', name: 'Iron Ore', quantity: 2 }], soulboundItem: null } : null,
     camp: camp ? { siteName: `Camp of ${camp}`, totalMobs: 5 } : null,
     effect: effect ? { title: effect.title, effectType: effect.type, effectValue: effect.value } : null,
+    turns: { timeToCapMs: isAtLimit && turns ? null : 1000 },
+    stateUpdates: { hp: { currentHp: isAtLimit && health < 0 ? 1 : 100, maxHp: 100 } },
   } as RoadSceneResult;
 }
 
@@ -97,9 +102,11 @@ describe.each([...scenes])('%s', (key, { options }) => {
   });
 
   it.each(options.map((option) => [option.key, option] as const))('shows what "%s" brings', (_key, option) => {
-    const results = option.outcomes.map(resultOf);
+    const results = option.outcomes.map((outcome) => resultOf(outcome));
     const acts = results.map((result) => endOf(staging, option, result));
     expect(new Set(acts).size, 'an end of its own for every outcome').toBe(results.length);
+    const atLimit = option.outcomes.map((outcome) => endOf(staging, option, resultOf(outcome, true)));
+    expect(atLimit.every((act, index) => act === acts[index]), 'the same ends when turns and health stay as they are').toBe(true);
     for (const [index, result] of results.entries()) {
       const act = acts[index]!;
       const { signs, seen } = play(staging, { act, result });
