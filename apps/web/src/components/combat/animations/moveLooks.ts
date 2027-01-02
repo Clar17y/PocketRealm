@@ -33,30 +33,30 @@ function shooting(sprite: Sprite): Record<string, Look> {
   return {
     light_attack: {
       stance: 'aim',
-      landsMs: 260,
+      landsMs: 290,
       parts: [
-        ...arrow(sprite, 120, 260, { trail: steel, trailWidth: 2 }),
-        [260, 460, sparks(steel, 8, 14)],
+        ...arrow(sprite, 110, 290, { trail: steel, trailWidth: 2 }),
+        [290, 490, sparks(steel, 8, 14)],
       ],
     },
     normal_attack: {
       stance: 'aim',
-      landsMs: 290,
+      landsMs: 320,
       parts: [
-        ...arrow(sprite, 150, 290, { trail: steel, trailWidth: 4 }),
-        [290, 470, burst(steel, 10)],
-        [290, 540, sparks(steel, 12, 20)],
+        ...arrow(sprite, 150, 320, { trail: steel, trailWidth: 4 }),
+        [320, 500, burst(steel, 10)],
+        [320, 570, sparks(steel, 12, 20)],
       ],
     },
     heavy_attack: {
       stance: 'aim',
-      landsMs: 360,
+      landsMs: 380,
       parts: [
         [0, 240, glow(gold, 7)],
-        ...arrow(sprite, 220, 360, { trail: gold, trailWidth: 9 }),
-        [360, 600, burst(gold, 18)],
-        [360, 660, sparks(gold, 20, 30)],
-        [360, 640, rings(gold, 6, 27, { where: 'hits' })],
+        ...arrow(sprite, 220, 380, { trail: gold, trailWidth: 9 }),
+        [380, 620, burst(gold, 18)],
+        [380, 680, sparks(gold, 20, 30)],
+        [380, 660, rings(gold, 6, 27, { where: 'hits' })],
       ],
     },
   };

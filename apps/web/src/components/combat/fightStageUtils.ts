@@ -51,6 +51,10 @@ export interface TimedMove extends StageMove {
   landsAt: number;
 }
 
+export interface TimedBeat extends StageBeat {
+  moves: TimedMove[];
+}
+
 /** An attack that a monster has announced and not made yet. */
 export type StageWarning = Pick<MobTelegraphEntry, 'actionLabel' | 'damageType' | 'expectedDamage'>;
 
@@ -69,7 +73,7 @@ function missPop(target: string): StagePop {
   return notePop(target, target === STAGE_HERO ? 'Dodged' : 'Miss');
 }
 
-export function isDamage({ tone }: StagePop): boolean {
+function isDamage({ tone }: StagePop): boolean {
   return tone === 'damage' || tone === 'critical';
 }
 
@@ -260,16 +264,26 @@ export function beatsOfRounds(logs: readonly ExpeditionRoundLog[]): StageBeat[] 
   return logs.slice(-SHOWN_ROUNDS).map(beatOfRound);
 }
 
-/** Lets each move of a beat begin when it is its turn: the hero, a second hit, then the monsters one after the other. */
-export function timeMoves(moves: StageMove[], lookOf: (move: StageMove) => Look): TimedMove[] {
+/** Lets each move begin when it is its turn: the player, a second hit, then the monsters one after the other. */
+export function timeBeat(beat: StageBeat, lookOf: (move: StageMove) => Look): TimedBeat {
   const begin = (move: StageMove, startsAt: number): TimedMove => {
     const look = lookOf(move);
     return { ...move, look, startsAt, landsAt: startsAt + look.landsMs };
   };
-  const own = moves.filter(({ isAnswer }) => !isAnswer)
+  const own = beat.moves.filter(({ isAnswer }) => !isAnswer)
     .map((move) => begin(move, move.isSecondHit ? SECOND_HIT_DELAY_MS : 0));
-  const answers = moves.filter(({ isAnswer }) => isAnswer);
+  const answers = beat.moves.filter(({ isAnswer }) => isAnswer);
   const firstAt = Math.max(ANSWER_DELAY_MS, ...own.map(({ landsAt }) => landsAt + ANSWER_PAUSE_MS));
   const gap = Math.min(ANSWER_GAP_MS, ANSWERS_MS / Math.max(1, answers.length - 1));
-  return [...own, ...answers.map((move, index) => begin(move, firstAt + index * gap))];
+  return { ...beat, moves: [...own, ...answers.map((move, index) => begin(move, firstAt + index * gap))] };
+}
+
+/** When a figure is first hurt in a beat. */
+export function damageLandsAt(beat: TimedBeat | undefined, id: string): number | undefined {
+  return beat?.moves.find(({ pops }) => pops.some((pop) => pop.target === id && isDamage(pop)))?.landsAt;
+}
+
+/** The moves of players have a picture, those of monsters have none. */
+export function isPlayerMove(actionId?: string): boolean {
+  return actionId !== undefined && actionId in BASE_ACTION_DEFINITIONS;
 }

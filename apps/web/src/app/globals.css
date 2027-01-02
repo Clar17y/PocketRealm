@@ -118,6 +118,17 @@ body {
   text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000;
   animation: stage-pop 0.95s ease-out both;
 }
+/* The picture of the move that a player makes, beside their head */
+@keyframes stage-sign {
+  0% { opacity: 0; transform: translateY(8px) scale(0.6); }
+  12% { opacity: 1; transform: translateY(-2px) scale(1.1); }
+  22% { transform: none; }
+  80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+.stage-sign {
+  animation: stage-sign 0.8s ease-out both;
+}
 /* The chest of a camp: it falls onto the stage, and shines once it is open */
 @keyframes chest-drop {
   from { opacity: 0; transform: translateY(-160px); }
@@ -407,6 +418,7 @@ body:has(.fight-stage) .page-picture {
   .stage-idle,
   .stage-preparing,
   .stage-pop,
+  .stage-sign,
   .chest-drop,
   .chest-shine {
     animation: none !important;

@@ -1,16 +1,27 @@
-import { posePosition } from './HeroFigure';
-import type { HeroPose } from './HeroFigure';
+import type { Look } from './animations/animations.types';
 import { STAGE_HERO } from './fightStageUtils';
 import type { TimedMove } from './fightStageUtils';
+import { posePosition } from './HeroFigure';
+import type { HeroPose } from './HeroFigure';
 import { FIGURE_PX, STEP_BACK_PX } from './stageShow';
 
 /** So long the hero runs to a monster in a group, before the attack itself begins. */
-export const RUN_MS = 130;
+const RUN_MS = 130;
 /** How near the hero comes to it, as a share of his own picture. */
 const ARM = 0.6;
 
 /** When a figure leaves its place, arrives somewhere, leaves again and is back, in milliseconds after the beat. */
 type Times = [startsAt: number, arrivesAt: number, leavesAt: number, returnsAt: number];
+
+/** In a group the hero has to run up first, if it is an attack with a weapon in the hand. */
+export function afterRun(look: Look): Look {
+  if (look.stance !== 'charge') return look;
+  return {
+    ...look,
+    landsMs: look.landsMs + RUN_MS,
+    parts: look.parts.map(([from, to, part]) => [from + RUN_MS, to + RUN_MS, part]),
+  };
+}
 
 /** Not in tests, where nothing can move, and not for players who want less motion. */
 export function canAnimate(element: Element | null): element is Element {

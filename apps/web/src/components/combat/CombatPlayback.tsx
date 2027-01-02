@@ -6,9 +6,11 @@ import type { CombatActiveEvent } from '@/lib/api';
 import { CombatLogEntry } from '@/components/combat/CombatLogEntry';
 import { CombatRewardsSummary } from '@/components/combat/CombatRewardsSummary';
 import { FightStage } from '@/components/combat/FightStage';
-import { beatOfLogEntry, STAGE_FOE, warningAt } from '@/components/combat/fightStageUtils';
+import { beatOfLogEntry, isPlayerMove, STAGE_FOE, warningAt } from '@/components/combat/fightStageUtils';
+import { MoveImage } from '@/components/combat/MoveImage';
 import { EventBadges } from '@/components/common/EventBadge';
 import { PixelButton } from '@/components/PixelButton';
+import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
 import { screenBackgroundSrc } from '@/lib/assets';
 import { cn } from '@/lib/utils';
@@ -22,6 +24,8 @@ type Phase = 'playing' | 'finished-auto' | 'finished-manual';
 const NORMAL_SPEED_MS = 800;
 /** So many numbers can still be rising at the highest speed. */
 const SHOWN_BEATS = 10;
+/** When an attack is the last line, it lands before the outcome appears. */
+const LAST_ATTACK_MS = 700;
 
 /** Any other outcome is a defeat. */
 const OUTCOME_LABEL: Record<string, string> = { victory: 'Victory!', fled: 'Fled!', draw: 'Draw!' };
@@ -87,7 +91,7 @@ function ActionCaption({ entry }: { entry?: LastCombatLogEntry }) {
     const rt = entry.healResourceType;
     const color = rt === 'stamina' ? 'text-teal-400' : rt === 'mana' ? 'text-[var(--rpg-blue-light)]' : 'text-[var(--rpg-green-light)]';
     const label = rt === 'stamina' ? 'STA' : rt === 'mana' ? 'MP' : 'HP';
-    return <span className={color}>🧪 {displayLabel ?? 'Potion'}: +{entry.healAmount} {label}</span>;
+    return <span className={color}>{displayLabel ?? 'Potion'}: +{entry.healAmount} {label}</span>;
   }
   if (entry.isCritical) return <span className="text-[var(--rpg-gold)] font-bold">Critical Hit! <span className="font-pixel font-normal text-[12px]">{entry.damage}</span> dmg</span>;
   if (entry.damage && entry.damage > 0 && entry.healAmount && entry.healAmount > 0) {
@@ -151,6 +155,8 @@ export function CombatPlayback({
 
   // Ensure minimum 2s total playback so short fights don't flash by after API delay
   const effectiveSpeedMs = log.length > 0 ? Math.max(speedMs, 2000 / log.length) : speedMs;
+  const pace = Math.min(1, effectiveSpeedMs / NORMAL_SPEED_MS);
+  const isOver = useDelayedValue(revealedCount >= log.length, log.at(-1)?.roll === undefined ? 0 : LAST_ATTACK_MS * pace);
 
   // Auto-skip if the player has already seen this mob+prefix
   useEffect(() => {
@@ -180,7 +186,7 @@ export function CombatPlayback({
 
   // Transition to finished phase when all entries revealed
   useEffect(() => {
-    if (phase !== 'playing' || revealedCount < log.length) return;
+    if (phase !== 'playing' || !isOver) return;
 
     if (outcome === 'victory') {
       setPhase('finished-auto');
@@ -188,7 +194,7 @@ export function CombatPlayback({
     } else {
       setPhase('finished-manual');
     }
-  }, [phase, revealedCount, log.length, outcome, onComplete]);
+  }, [phase, isOver, outcome, onComplete]);
 
   // Auto-scroll combat log to bottom as entries are revealed
   useEffect(() => {
@@ -242,6 +248,7 @@ export function CombatPlayback({
   }
 
   const firstBeat = Math.max(0, revealedCount - SHOWN_BEATS);
+  const lastEntry = log[revealedCount - 1];
   const events = activeEvents ?? [];
 
   return (
@@ -277,9 +284,14 @@ export function CombatPlayback({
             badges: <CombatEventBadges events={events.filter(e => e.appliedToThisMob && !isPlayerEvent(e))} />,
           }]}
           beats={log.slice(firstBeat, revealedCount).map((_, i) => beatOfLogEntry(log, firstBeat + i))}
-          pace={Math.min(1, effectiveSpeedMs / NORMAL_SPEED_MS)}
+          pace={pace}
           caption={phase === 'playing' ? (
-            <ActionCaption entry={log[revealedCount - 1]} />
+            <>
+              {lastEntry?.actionId && isPlayerMove(lastEntry.actionId) && (
+                <MoveImage actionId={lastEntry.actionId} className="size-8" />
+              )}
+              <ActionCaption entry={lastEntry} />
+            </>
           ) : (
             <span className={cn(
               'font-almendra text-2xl font-bold',

@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { Sparkles, Swords } from 'lucide-react';
 import type { BossActiveEffect, EncounterMobRole, WornGear } from '@pocketrealm/shared';
-import { EffectPill, HpBar, MobRolePill } from '@/components/common/combat';
+import { HpBar, MobRolePill } from '@/components/common/combat';
+import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { cn } from '@/lib/utils';
-import { STAGE_HERO } from './fightStageUtils';
-import type { StageBeat, StagePop, StageWarning } from './fightStageUtils';
-import { HeroFigure, useHeroGear } from './HeroFigure';
-import { measureGround } from './spriteGround';
-import type { SpriteGround } from './spriteGround';
+import { lookOf } from './animations/looks';
+import { afterRun, play } from './figureMotion';
+import { damageLandsAt, STAGE_HERO, timeBeat } from './fightStageUtils';
+import type { StageBeat, StageMove, StageWarning, TimedBeat } from './fightStageUtils';
+import { useHeroGear } from './HeroFigure';
+import { StageEffects } from './StageEffects';
+import { MIN_FLASH_PACE, StageFigure } from './StageFigure';
 
 export interface StageFighter {
   name: string;
@@ -50,59 +52,8 @@ export interface FightStageProps {
   onSetTarget?: (foeId: string | null) => void;
 }
 
-const POP_TONE: Record<StagePop['tone'], string> = {
-  damage: 'text-2xl text-white',
-  critical: 'text-2xl text-[#ffd76a]',
-  heal: 'text-2xl text-[#8fe07a]',
-  // Small, so it needs a dark ground in front of light clothes. A long name takes a second line.
-  note: 'w-max max-w-full whitespace-normal rounded bg-black/70 px-1 py-0.5 text-center text-sm leading-none text-[#8fd3e8]',
-};
-
-/** Where numbers that rise at the same time start, right and down from the middle of the figure. */
-const NUMBER_PLACES_PX = [[0, 0], [-46, 8], [46, 8], [-24, 32], [24, 32]];
-const NUMBERS_PER_ROW = 3;
-const ROW_PX = 32;
-
 /** Each of two opponents may fill its half of the stage up to the edge, so that nothing of a wide monster is cut off. */
 const DUEL_SIZE = 'aspect-square w-48 max-w-[calc(100%_+_1.5rem)]';
-
-/** A faster playback would flash more than three times a second, which can trigger seizures. */
-const MIN_FLASH_PACE = 0.42;
-
-/** Where the shadow of a dressed figure lies. That of a monster follows from its picture. */
-const HERO_GROUND: SpriteGround = { left: 0.14, right: 0.14, bottom: 0.06 };
-
-function percent(share: number): string {
-  return `${share * 100}%`;
-}
-
-function isDamage({ tone }: StagePop): boolean {
-  return tone === 'damage' || tone === 'critical';
-}
-
-/** Words are too wide to stand side by side. Each has a row of its own, below the numbers. */
-function placeOf(pop: StagePop, pops: StagePop[]): number[] {
-  const numbers = pops.filter(({ tone }) => tone !== 'note');
-  if (pop.tone !== 'note') return NUMBER_PLACES_PX[numbers.indexOf(pop) % NUMBER_PLACES_PX.length];
-  const words = pops.filter(({ tone }) => tone === 'note');
-  return [0, ROW_PX * (Math.ceil(numbers.length / NUMBERS_PER_ROW) + words.indexOf(pop))];
-}
-
-function play(element: Element | null, keyframes: Keyframe[], timing: KeyframeAnimationOptions): void {
-  // jsdom has no animations.
-  if (!element?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  element.animate(keyframes, timing);
-}
-
-/** Keeps the old value for a moment. What the monsters' answer changes must not change when the round begins. */
-function useDelayedValue<T>(value: T, delayMs: number): T {
-  const [shown, setShown] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return delayMs === 0 ? value : shown;
-}
 
 function StagePlate({ fighter, role }: { fighter: StageFighter; role?: EncounterMobRole | null }) {
   const { name, hp, maxHp, stamina = 0, maxStamina = 0, mana = 0, maxMana = 0, badges } = fighter;
@@ -125,140 +76,57 @@ function StagePlate({ fighter, role }: { fighter: StageFighter; role?: Encounter
   );
 }
 
-/** The attack that is coming, above the head of the monster that makes it. */
-function WarningSign({ warning: { actionLabel, damageType, expectedDamage } }: { warning: StageWarning }) {
-  const Icon = damageType === 'magic' ? Sparkles : Swords;
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center">
-      <div className="rounded border border-[var(--rpg-red-light)] bg-[#4a1414] px-1.5 py-0.5 text-center text-xs font-semibold leading-tight text-white">
-        {actionLabel}
-        {expectedDamage !== undefined && (
-          <div className="flex items-center justify-center gap-1 font-pixel text-[10px]">
-            <Icon size={12} aria-label={damageType} />{expectedDamage}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-interface StageFigureProps {
-  id: string;
-  imageSrc?: string;
-  gear?: WornGear;
-  beats: StageBeat[];
+interface StageOpponentProps {
+  foe: StageFoe;
+  beats: TimedBeat[];
   pace: number;
-  /** Where an attack goes, as x and y. */
-  reach: string;
-  effects?: BossActiveEffect[];
-  isFallen: boolean;
-  warning?: StageWarning;
+  isGroup: boolean;
   /** Stands at the right edge of the stage. */
-  isLast?: boolean;
+  isLast: boolean;
+  isTarget: boolean;
+  onSetTarget?: (foeId: string | null) => void;
   className: string;
+  figureClassName: string;
 }
 
-function StageFigure({
-  id, imageSrc, gear = {}, beats, pace, reach, effects = [], isFallen, warning, isLast, className,
-}: StageFigureProps) {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const figureRef = useRef<HTMLDivElement>(null);
-  const restRef = useRef<HTMLDivElement>(null);
-  const strikeRef = useRef<HTMLDivElement>(null);
-  const [ground, setGround] = useState(HERO_GROUND);
-  const beat = beats.at(-1);
-  const answers = beat?.strikes.filter(({ by }) => by !== STAGE_HERO) ?? [];
-  const shownWarning = useDelayedValue(warning, Math.max(0, ...answers.map(({ delayMs }) => delayMs)) * pace);
-  const currentWarning = isFallen ? undefined : shownWarning;
-
-  useEffect(() => {
-    if (!beat) return;
-    for (const { by, delayMs } of beat.strikes) {
-      if (by !== id) continue;
-      const timing = { duration: 340 * pace, delay: delayMs * pace };
-      play(bodyRef.current, [{ translate: '0' }, { translate: reach, offset: 0.35 }, { translate: '0' }], timing);
-      play(restRef.current, [{ opacity: 0 }, { opacity: 0 }], timing);
-      play(strikeRef.current, [{ opacity: 1 }, { opacity: 1 }], timing);
-    }
-    const hit = beat.pops.find((pop) => pop.target === id && isDamage(pop));
-    if (hit && pace >= MIN_FLASH_PACE) {
-      play(
-        figureRef.current,
-        [{ filter: 'brightness(0) invert(1)' }, { filter: 'brightness(0) invert(1)' }],
-        { duration: 110 * pace, delay: hit.delayMs * pace },
-      );
-    }
-    // A beat plays once, when it arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beat?.key]);
-
+function StageOpponent({
+  foe, beats, pace, isGroup, isLast, isTarget, onSetTarget, className, figureClassName,
+}: StageOpponentProps) {
+  const hp = useDelayedValue(foe.hp, (damageLandsAt(beats.at(-1), foe.id) ?? 0) * pace);
+  const isFallen = hp <= 0;
   return (
-    <div className={cn('relative shrink-0', className)}>
-      <div
-        ref={bodyRef}
-        className={cn('absolute inset-0 transition-opacity duration-500', isFallen && 'opacity-0 delay-200')}
-      >
-        <div
-          className="absolute h-[8%] rounded-[50%] bg-black/60"
-          style={{ left: percent(ground.left), right: percent(ground.right), bottom: percent(ground.bottom - 0.03) }}
-        />
-        <div ref={figureRef} className={cn('stage-idle absolute inset-0', currentWarning && 'stage-preparing')}>
-          {imageSrc ? (
-            <img
-              src={imageSrc}
-              alt=""
-              onLoad={({ currentTarget }) => setGround(measureGround(currentTarget) ?? HERO_GROUND)}
-              className="absolute inset-0 size-full image-rendering-pixelated"
-            />
-          ) : (
-            <div className={cn('absolute inset-0', id !== STAGE_HERO && '-scale-x-100')}>
-              <HeroFigure ref={restRef} gear={gear} pose={id === STAGE_HERO && beat?.isHeroGuarding ? 'guard' : 'stand'} />
-              <HeroFigure ref={strikeRef} gear={gear} pose="strike" className="opacity-0" />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {currentWarning && <WarningSign warning={currentWarning} />}
-
-      {/* On top of the feet, so that the stage keeps still when an effect begins or ends. */}
-      {effects.length > 0 && !isFallen && (
-        <div className="absolute inset-x-0 bottom-0 z-30 flex flex-wrap-reverse justify-center gap-1 *:flex *:rounded *:bg-black/70">
-          {effects.map((effect, index) => (
-            <EffectPill
-              key={index}
-              effect={effect}
-              isDebuff={id !== STAGE_HERO || undefined}
-              align={isLast ? 'right' : 'left'}
-            />
-          ))}
-        </div>
+    <div
+      className={cn(
+        'relative flex flex-col items-center justify-between rounded',
+        className,
+        isTarget && 'border-[var(--rpg-gold)] bg-[var(--rpg-gold)]/15',
       )}
-
-      {beats.flatMap(({ key, pops }) => pops
-        .filter(({ target }) => target === id)
-        .map((pop, index, ownPops) => {
-          const { text, tone, delayMs } = pop;
-          const [right, down] = placeOf(pop, ownPops);
-          return (
-            <span
-              key={`${key}-${index}`}
-              aria-hidden
-              className={cn(
-                'stage-pop pointer-events-none absolute z-10 whitespace-nowrap font-pixel leading-none',
-                POP_TONE[tone],
-                key !== beat?.key && 'stage-pop-past',
-              )}
-              style={{
-                left: `calc(50% + ${right}px)`,
-                top: `calc(25% + ${down}px)`,
-                animationDelay: `${delayMs * pace}ms`,
-              }}
-            >
-              {text}
-            </span>
-          );
-        }))}
+    >
+      <div className={cn('relative z-[16] w-full', isFallen && 'opacity-50')}>
+        <StagePlate fighter={{ ...foe, hp }} role={foe.role} />
+      </div>
+      <StageFigure
+        id={foe.id}
+        imageSrc={foe.imageSrc}
+        gear={foe.gear}
+        beats={beats}
+        pace={pace}
+        reach={isGroup ? '-20px 16px' : '-28px 6px'}
+        effects={foe.effects}
+        isFallen={isFallen}
+        warning={foe.warning}
+        isLast={isLast}
+        className={figureClassName}
+      />
+      {onSetTarget && foe.hp > 0 && (
+        <button
+          type="button"
+          aria-label={`Target ${foe.name}`}
+          aria-pressed={isTarget}
+          onClick={() => onSetTarget(isTarget ? null : foe.id)}
+          className="absolute inset-0 z-20 rounded"
+        />
+      )}
     </div>
   );
 }
@@ -287,8 +155,32 @@ export function FightStage({
   const perRow = isCrowd && foes.length !== 4 ? 3 : isGroup ? 2 : 1;
   // On most phones two rows would otherwise push the hero behind the controls.
   const isTight = foes.length > perRow;
-  const landsAt = beats.at(-1)?.pops.find((pop) => pop.target === STAGE_HERO && isDamage(pop))?.delayMs ?? 0;
-  const heroHp = useDelayedValue(hero.hp, landsAt * pace);
+
+  const lookOfMove = (move: StageMove) => {
+    if (move.by === STAGE_HERO) {
+      const look = lookOf(move, { name: hero.name, gear: heroGear });
+      return isGroup ? afterRun(look) : look;
+    }
+    const foe = foes.find(({ id }) => id === move.by);
+    // Only another player has no picture.
+    return lookOf(move, { name: foe?.name ?? '', gear: foe?.imageSrc ? undefined : foe?.gear ?? {} });
+  };
+  const timedBeats = beats.map((beat) => timeBeat(beat, lookOfMove));
+  const beat = timedBeats.at(-1);
+  const heroHp = useDelayedValue(hero.hp, (damageLandsAt(beat, STAGE_HERO) ?? 0) * pace);
+
+  const sceneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const quake = beat?.moves.find(({ look, targets }) => look.isQuake && targets.some(({ outcome }) => outcome === 'hit'));
+    if (!quake || pace < MIN_FLASH_PACE) return;
+    play(
+      sceneRef.current,
+      [{ translate: '0' }, { translate: '0 4px' }, { translate: '0 -3px' }, { translate: '0 2px' }, { translate: '0' }],
+      { duration: 260 * pace, delay: quake.landsAt * pace },
+    );
+    // A beat plays once, when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beat?.key]);
 
   return (
     <section
@@ -299,7 +191,7 @@ export function FightStage({
         <div className="border-b border-black/60 bg-[var(--rpg-surface)]/90 px-3 py-2">{header}</div>
       )}
 
-      <div className="relative">
+      <div ref={sceneRef} className="relative">
         {backgroundSrc && (
           <div
             className="absolute inset-0 -z-10 bg-cover bg-[center_85%]"
@@ -326,18 +218,14 @@ export function FightStage({
           </div>
 
           <div
-            className={cn(
-              // In front of the monsters, so that a weapon reaches them.
-              'relative z-10 flex items-end self-end',
-              isGroup ? 'order-2' : 'col-start-1 row-start-2 justify-center',
-            )}
+            className={cn('flex items-end self-end', isGroup ? 'order-2' : 'col-start-1 row-start-2 justify-center')}
           >
             <StageFigure
               id={STAGE_HERO}
               gear={heroGear}
-              beats={beats}
+              beats={timedBeats}
               pace={pace}
-              reach={isGroup ? '26px -16px' : '28px -6px'}
+              reach={isGroup ? undefined : '28px -6px'}
               effects={hero.effects}
               isFallen={heroHp <= 0}
               className={cn(
@@ -355,51 +243,28 @@ export function FightStage({
                 : 'col-start-2 row-span-2 row-start-1',
             )}
           >
-            {foes.map((foe, index) => {
-              const isFallen = foe.hp <= 0;
-              const isTarget = !isFallen && foe.id === targetId;
-              return (
-                <div
-                  key={foe.id}
-                  className={cn(
-                    'relative flex flex-col items-center justify-between rounded',
-                    isGroup ? cn('border border-transparent p-1', perRow === 3 ? 'w-[31%]' : 'w-[47%]') : 'w-full',
-                    isTarget && 'border-[var(--rpg-gold)] bg-[var(--rpg-gold)]/15',
-                    isFallen && 'opacity-50',
-                  )}
-                >
-                  <StagePlate fighter={foe} role={foe.role} />
-                  <StageFigure
-                    id={foe.id}
-                    imageSrc={foe.imageSrc}
-                    gear={foe.gear}
-                    beats={beats}
-                    pace={pace}
-                    reach={isGroup ? '-20px 16px' : '-28px 6px'}
-                    effects={foe.effects}
-                    isFallen={isFallen}
-                    warning={foe.warning}
-                    isLast={index % perRow === perRow - 1 || index === foes.length - 1}
-                    className={cn(
-                      isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : DUEL_SIZE,
-                      isTight && 'max-sm:[@media(max-height:800px)]:size-16',
-                    )}
-                  />
-                  {onSetTarget && !isFallen && (
-                    <button
-                      type="button"
-                      aria-label={`Target ${foe.name}`}
-                      aria-pressed={isTarget}
-                      onClick={() => onSetTarget(isTarget ? null : foe.id)}
-                      className="absolute inset-0 z-20 rounded"
-                    />
-                  )}
-                </div>
-              );
-            })}
+            {foes.map((foe, index) => (
+              <StageOpponent
+                key={foe.id}
+                foe={foe}
+                beats={timedBeats}
+                pace={pace}
+                isGroup={isGroup}
+                isLast={index % perRow === perRow - 1 || index === foes.length - 1}
+                isTarget={foe.hp > 0 && foe.id === targetId}
+                onSetTarget={onSetTarget}
+                className={isGroup ? cn('border border-transparent p-1', perRow === 3 ? 'w-[31%]' : 'w-[47%]') : 'w-full'}
+                figureClassName={cn(
+                  isCrowd ? 'size-24 @2xl:size-32' : isGroup ? 'size-32 @2xl:size-48' : DUEL_SIZE,
+                  isTight && 'max-sm:[@media(max-height:800px)]:size-16',
+                )}
+              />
+            ))}
             {prize}
           </div>
         </div>
+
+        <StageEffects beat={beat} pace={pace} isDuel={!isGroup} />
       </div>
 
       {caption && (
