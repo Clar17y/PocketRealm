@@ -16,8 +16,8 @@ another. This page says what all three have to do alike. The numbers are in `DUN
 | Types of the answers | `packages/shared/src/types/dungeon.types.ts` |
 | Website, the same for all three | `apps/web/src/components/dungeon/`, `apps/web/src/components/screens/Dungeon.tsx` |
 
-The website says that the dungeon is closed if a server answers `GET /dungeon` with 404 and `NOT_FOUND`, as Rattle and Blood do for
-a route that they don't know.
+The website says that the dungeon is closed if a server answers `GET /dungeon` with 404 and `NOT_FOUND`, as one without the dungeon
+does. Rattle and Blood have had it since 2 January 2027.
 
 ## A run
 

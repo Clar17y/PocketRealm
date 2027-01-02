@@ -58,7 +58,7 @@ Some of these values are read from the `game_numbers` table while the server run
 | `EXPEDITION_CONSTANTS.LEVEL_REQUIREMENT_BY_TIER.1`, `.2`, `.3` (tier 1 to 3) | 15, 16, 23 | whole numbers from 1 to 95 |
 | `EQUIPMENT_CONSTANTS.ARMOR_ATTRIBUTE_PER_LEVEL`, `WEAPON_ATTRIBUTE_PER_LEVEL` | 0.75, 0.5 | 0 to 1. At exactly 1 even the tutorial's weapon needs a point |
 | `EXPEDITION_SET_CONSTANTS.VANGUARD_MAX_HP_PERCENT`, `SHARPSHOOTER_CRIT_CHANCE_PERCENT`, `SHARPSHOOTER_DOUBLE_HIT_PERCENT`, `ARCANIST_MANA_REGEN_PERCENT`, `ARCANIST_HEAL_SPLASH_PERCENT` | 10, 10, 15, 15, 30 | whole percentages from 0 to 100 |
-| `JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS`, `MIGHT_BIG_BONUS` (Attack, Ranged Power and Magic Power), the same for `STONE` (health), `WIND` (dodge) and `FORTUNE` (Luck) | 2, 6, then 6, 20, then 1, 4, then 2, 8. Originally all 0, which means no sets. Rattle and Blood don't have them yet | whole numbers from 0 to 100 |
+| `JEWELLERY_SET_CONSTANTS.MIGHT_SMALL_BONUS`, `MIGHT_BIG_BONUS` (Attack, Ranged Power and Magic Power), the same for `STONE` (health), `WIND` (dodge) and `FORTUNE` (Luck) | 2, 6, then 6, 20, then 1, 4, then 2, 8. Originally all 0, which means no sets | whole numbers from 0 to 100 |
 | The fourteen numbers under [Stat rules](#stat-rules) | see there | see there |
 
 Change one with SQL. Every server on the database uses it within ten seconds. The website asks when a page with such a number opens, at most once a minute, so a page that is already open keeps the old one:
@@ -78,7 +78,7 @@ Zones, monsters, items, loot and recipes are rows too. The API keeps copies of t
 
 The first eight numbers make every attribute worth a point, the other six add Spirit, Speed and Perception. The values belong together, because they were simulated together. With the original values the game has its old rules, and the three new attributes disappear from the website.
 
-Rattle and Blood don't have these rules yet. They ignore the numbers, so their websites, and the boss and raid rounds that they play, still follow the old rules. They save a player with the six attributes that they know. The database trigger `keep_other_attributes` keeps the points in the others.
+Rattle and Blood have followed these numbers since 2 January 2027. Their earlier versions save a player with six attributes only. The database trigger `keep_other_attributes` then keeps the points in the other three, so leave it in place for the day when one of them has to go back to an earlier version.
 
 | Key | Original | After all migrations | Allowed | Rule |
 |---|---|---|---|---|
