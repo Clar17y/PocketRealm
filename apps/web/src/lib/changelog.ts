@@ -14,6 +14,13 @@ export const changelog: ChangelogEntry[] = [
       'You no longer have to craft and forge every piece by hand to get a good one. Tap Order next to Craft, say how many rare, epic or legendary pieces you want, and crafting and forging go on until they are done. Before you order, you see what it takes on average, what you have, and how likely you are to get it with the number of crafts that you allow. The odds and the turns are the same as by hand, and the pieces that you already have stay untouched. Everything you craft or order can also go straight into your stash, even if your backpack is full.',
   },
   {
+    version: '0.97',
+    date: '2027-01-02',
+    title: 'The Road Comes to Life',
+    summary:
+      'The scenes on the road now play out before your eyes. Your hero walks up in the gear that you wear, and the others are there too: the ferryman in his boat, the goblin at his barrier, the courier on her horse. You can choose at once or watch first. After that you see what comes of your choice before you read it: coins fly, a bridge holds or breaks, a coffin opens, and a camp that you find comes into view with everybody who lives there. Tap the picture if you would rather read on.',
+  },
+  {
     version: '0.96',
     date: '2027-01-02',
     title: 'Raids in Motion',
