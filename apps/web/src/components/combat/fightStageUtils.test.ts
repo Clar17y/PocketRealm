@@ -263,11 +263,11 @@ describe('timeBeat', () => {
     for (const stance of ['charge', 'aim'] as const) {
       const { moves } = timeBeat(beatOf(
         moveOf('wolf', { isAnswer: true }), moveOf('boar', { isAnswer: true }), moveOf(STAGE_HERO), moveOf(STAGE_HERO, { isSecondHit: true }),
-      ), landsIn(300, stance));
+      ), landsIn(200, stance));
 
       expect(moves.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf', 'boar']);
       const [first, second, wolf, boar] = moves;
-      expect(first).toMatchObject({ startsAt: 0, landsAt: 300 });
+      expect(first).toMatchObject({ startsAt: 0, landsAt: 200 });
       // One sword can't strike twice at once. A second arrow flies while the first still does.
       if (stance === 'charge') expect(second.startsAt).toBeGreaterThan(first.landsAt);
       else expect(second.startsAt).toBeLessThan(first.landsAt);
@@ -275,13 +275,6 @@ describe('timeBeat', () => {
       expect(wolf.startsAt).toBeGreaterThan(second.landsAt);
       expect(boar.startsAt).toBeGreaterThan(wolf.startsAt);
     }
-  });
-
-  it('keeps a round short, however many monsters answer', () => {
-    const answers = Array.from({ length: 5 }, (_, index) => moveOf(`mob ${index}`, { isAnswer: true }));
-    const { moves } = timeBeat(beatOf(moveOf(STAGE_HERO), ...answers), landsIn(200));
-
-    expect(moves.at(-1)?.startsAt).toBeLessThan(1000);
   });
 
   it('knows when the health of a figure changes: a wound that bleeds on does not wait for it', () => {

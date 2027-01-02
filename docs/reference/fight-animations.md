@@ -37,7 +37,7 @@ ice_lance: {
 
 ## Rules
 
-- A blow lands within 450 ms, only Meteor Strike takes longer. A round has 1200 ms, and up to five monsters answer in it. A line of a single fight has 800.
+- A blow lands within 450 ms, only Meteor Strike takes longer. A round has 1200 ms (`ROUND_MS`), and up to five monsters answer in it. All of them land when the player is back in place and before the round ends, so after a slow attack they begin earlier and follow each other faster. A line of a single fight has 800.
 - At most three flashes a second, because more can trigger seizures. So nothing flashes when a player has chosen a high speed.
 - Nothing moves for players whose device asks for less motion. They see the picture of the move, the numbers and the bars.
 - An animation that the browser refuses takes the whole fight off the screen. `figureMotion.test.ts` checks that none is.

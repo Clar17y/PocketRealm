@@ -5,6 +5,7 @@ import { getDungeonLootLoss } from '@pocketrealm/game-engine';
 import type { CombatTemplateData, DungeonRunView } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
 import { FightModeBar } from '@/components/combat/FightModeBar';
+import { ROUND_MS } from '@/components/combat/fightStageUtils';
 import { MoveBar } from '@/components/combat/MoveBar';
 import { TemplateBonusNote } from '@/components/combat/TemplateBonusNote';
 import { CombatRoundLog, TemplateQuickSwitch } from '@/components/common/combat';
@@ -20,8 +21,6 @@ import { DungeonChoice } from './DungeonChoice';
 import { DungeonEnd } from './DungeonEnd';
 import { DungeonStage } from './DungeonStage';
 import type { DungeonControls, StagedFloor } from './useDungeon';
-
-const ROUND_MS = 1200;
 
 export interface DungeonRunProps {
   dungeon: DungeonControls;

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { getAllItemTemplates } from '../../../../../../packages/database/prisma/seed-data/items';
 import { getAllMobTemplates } from '../../../../../../packages/database/prisma/seed-data/mobs';
-import { STAGE_FOE, STAGE_HERO, timeBeat } from '../fightStageUtils';
+import { RETURN_MS, ROUND_MS, STAGE_FOE, STAGE_HERO, STAY_MS, timeBeat } from '../fightStageUtils';
 import type { StageMove } from '../fightStageUtils';
+import { afterRun } from '../figureMotion';
 import { drawLook, sceneOf } from '../stageShow';
 import type { Look, Outcome } from './animations.types';
 import { lookOf } from './looks';
@@ -20,10 +21,12 @@ function pixelsOf(move: StageMove, look: Look): number[] {
   const scene = sceneOf(timed, (id) => FIGURES[id as keyof typeof FIGURES], true);
   if (!scene) throw new Error('Nobody stands on the stage');
   const lastsMs = Math.max(...look.parts.map(([, to]) => to));
+  // A whole pixel at a time: byte by byte takes seconds for all monsters.
+  const pixels = new Uint32Array(canvas.bytes.buffer);
   return Array.from({ length: Math.ceil(lastsMs / 90) + 1 }, (_, index) => {
     canvas.clear();
     drawLook(canvas, scene, look, index * 90);
-    return canvas.bytes.filter((value, byte) => byte % 4 === 3 && value > 0).length;
+    return pixels.reduce((count, pixel) => (pixel === 0 ? count : count + 1), 0);
   });
 }
 
@@ -89,6 +92,35 @@ describe('the animations', () => {
       }
     }
     expect(broken).toEqual([]);
+  });
+});
+
+describe('a round in a room', () => {
+  it('has time for five answers, even after two slow blows', () => {
+    const wrong: string[] = [];
+    for (const actionId of Object.keys(BASE_ACTION_DEFINITIONS)) {
+      for (const weapon of ['Iron Longsword', 'Boar Tusk Mace', 'Maple Longbow', 'Oak Staff']) {
+        const own = move(STAGE_HERO, actionId, 'mob 0', 'hit');
+        // A bite is quick, a burst of magic is slow.
+        const answers = ['trash_attack', 'trash_magic_burst', 'trash_attack', 'trash_magic_burst', 'trash_magic_burst']
+          .map((id, index) => ({ ...move(`mob ${index}`, id, STAGE_HERO, 'hit'), isAnswer: true }));
+        const { moves: [, secondHit, ...timed] } = timeBeat(
+          { key: 1, moves: [own, { ...own, isSecondHit: true }, ...answers], isHeroGuarding: false },
+          (each) => {
+            if (each.by !== STAGE_HERO) return lookOf(each, { name: 'Forest Wolf' });
+            const look = lookOf(each, { name: 'Ragnar', gear: { main_hand: weapon } });
+            return each.isSecondHit ? look : afterRun(look);
+          },
+        );
+        const landings = timed.map(({ landsAt }) => landsAt);
+        // Whoever ran to the monster is back before something hits them.
+        const readyAt = secondHit.landsAt + (secondHit.look.stance === 'charge' ? STAY_MS + RETURN_MS : 0);
+        if (Math.min(...landings) < readyAt || Math.max(...landings) >= ROUND_MS) {
+          wrong.push(`${actionId} ${weapon}: ready at ${readyAt}, hit at ${landings.join(' ')}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
 

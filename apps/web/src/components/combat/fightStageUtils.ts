@@ -7,6 +7,9 @@ export const STAGE_HERO = 'hero';
 /** The only opponent of a single fight. In a room every monster goes by its own id. */
 export const STAGE_FOE = 'foe';
 
+/** So long the stage shows a round in a room before the next one comes. */
+export const ROUND_MS = 1200;
+
 /** A second blow begins when the first has landed. A second arrow flies right behind the first. */
 const SECOND_BLOW_PAUSE_MS = 90;
 const SECOND_SHOT_MS = 150;
@@ -14,8 +17,13 @@ const SECOND_SHOT_MS = 150;
 const ANSWER_DELAY_MS = 480;
 const ANSWER_PAUSE_MS = 160;
 const ANSWER_GAP_MS = 160;
-/** However many they are, the last one begins so long after the first: the next round comes after 1200 ms. */
+/** However many they are, the last one begins so long after the first. */
 const ANSWERS_MS = 300;
+/** Then the last answer has landed, so that its number and the health bar still belong to this round. */
+const LAST_LANDING_MS = ROUND_MS - 100;
+/** After its last blow in a room the hero stays a moment with the monster, and then runs back. */
+export const STAY_MS = 100;
+export const RETURN_MS = 190;
 
 /** A number or a word that rises from a figure. */
 export interface StagePop {
@@ -280,8 +288,18 @@ export function timeBeat(beat: StageBeat, lookOf: (move: StageMove) => Look): Ti
   }));
   const answers = beat.moves.filter(({ isAnswer }) => isAnswer);
   const firstAt = Math.max(ANSWER_DELAY_MS, lastLandingOf(own) + ANSWER_PAUSE_MS);
-  const gap = Math.min(ANSWER_GAP_MS, ANSWERS_MS / Math.max(1, answers.length - 1));
-  return { ...beat, moves: [...own, ...answers.map((move, index) => begin(move, firstAt + index * gap))] };
+  // Nothing hits the place of a hero who is still on the way back.
+  const isAway = own.some(({ look }) => look.stance === 'charge');
+  const backAt = isAway ? lastLandingOf(own) + STAY_MS + RETURN_MS : 0;
+  const gap = Math.min(ANSWER_GAP_MS, Math.min(ANSWERS_MS, LAST_LANDING_MS - backAt) / Math.max(1, answers.length - 1));
+  return {
+    ...beat,
+    moves: [...own, ...answers.map((move, index) => {
+      // After a slow attack time is short. The answers then begin while it is still on its way, and land after it.
+      const latestAt = LAST_LANDING_MS - (answers.length - 1 - index) * gap - lookOf(move).landsMs;
+      return begin(move, Math.min(firstAt + index * gap, latestAt));
+    })],
+  };
 }
 
 /** When the health of a figure changes: with the first attack that hurts it, or else with a wound that bleeds on. */

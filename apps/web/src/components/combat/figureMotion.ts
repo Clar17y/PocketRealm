@@ -1,5 +1,5 @@
 import type { Figure, Look } from './animations/animations.types';
-import { STAGE_HERO } from './fightStageUtils';
+import { RETURN_MS, STAGE_HERO, STAY_MS } from './fightStageUtils';
 import type { TimedMove } from './fightStageUtils';
 import { posePosition } from './HeroFigure';
 import type { HeroPose } from './HeroFigure';
@@ -89,7 +89,7 @@ export function act({ root, body, pose }: FigureParts, own: TimedMove[], isDuel:
     // A second hit lands before the figure goes back.
     const strikes = (further.at(-1)?.landsAt ?? landsAt) - startsAt;
     const going = isHeroInGroup ? RUN_MS + 20 : landsAt - startsAt - 10;
-    const trip: Trip = isHeroInGroup ? [going, strikes + 100 - going, 190] : [going, strikes + 30 - going, 180];
+    const trip: Trip = isHeroInGroup ? [going, strikes + STAY_MS - going, RETURN_MS] : [going, strikes + 30 - going, 180];
     goAndReturn(body, isDuel || isHeroInGroup ? wayOf(charge) : SIGN_OF_ATTACK, startsAt, trip, pace);
     hold(pose, 'strike', startsAt, startsAt + trip[0] + trip[1] + trip[2], pace);
   }
