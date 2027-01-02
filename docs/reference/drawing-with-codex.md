@@ -28,7 +28,7 @@ codex exec --ignore-user-config --skip-git-repo-check --sandbox read-only -C EMP
 ```
 
 It prints a `thread_id`, and the picture is then in `~/.codex/generated_images/<thread_id>/`. Without `OPENAI_API_KEY` and
-`CODEX_API_KEY` in the environment Codex uses the plan it is signed in with. 353 sheets cost two percent of a week.
+`CODEX_API_KEY` in the environment Codex uses the plan it is signed in with. 500 sheets cost four percent of a week.
 
 Codex only draws in the right style if it gets real pictures as references: without them its pixels are half as large.
 The first reference is the creature itself, cut out of its first sheet, so that all affixes keep one face and one set of
@@ -40,6 +40,25 @@ background, because no monster has that colour.
 A new monster needs a line in `MONSTERS` of `texts.py`: its kind of body, what it looks like, and what an affix looks like
 where the general text does not fit. Only mention body parts that it has: a harpy has no hands, and a naga no legs. Describe
 a small creature as an animal or a plant, "as big as a cat", never as a child.
+
+## Monsters that look like people
+
+The first set had one bandit in many clothes: he was the style picture of every human, and all humanoids shared ten affix
+texts, so every swift one wore a scarf and held two knives. Since then:
+
+- The style pictures are a wolf and a mushroom. Codex copies the face, the pose and the weapon of any person it sees.
+- Each has an idea of its own for each affix, in `people.py`. Only the colours of an affix are the same for all, because
+  players tell the affixes by them: grey iron is tough, bright blue is swift, violet with bright green is venomous.
+- The line in `MONSTERS` names a build, an age, a headgear, a weapon and one strong colour that no other has.
+- Their sheets b, c and d (`PEOPLE_SHEETS`) show four variants without the word "same", so that they get other poses. The
+  last two figures of sheet d are second tries. To take one, name it in `BETTER` of `sprites.py`.
+- "Small and thin" gives a child. A weak one is "a haggard grown man of about fifty", with stubble or a lined face.
+- Leave out what belongs to a real people or faith. A mage who hovers became a yogi with a turban and a third eye. A pale
+  goblin with a long nose and a sack of gems comes close to a hateful caricature, so goblins stay green. `GREENER` in
+  `sprites.py` does that for the Gem Hunter, who got human skin on three sheets.
+- After cutting, lay all figures with one affix side by side. Two with the same outline are one too many.
+- 19 of the 38 kept their first sheet a. Its lower half shows the weak and the frail one of the first set, not second tries.
+- `mobFlavorText.ts` describes clothes and weapons. A new look needs a new text there, and a migration for the live rows.
 
 ## What goes wrong
 
