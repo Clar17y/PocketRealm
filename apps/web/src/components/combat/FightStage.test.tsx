@@ -138,9 +138,12 @@ describe('FightStage', () => {
     expect(signs(container)).toEqual(['/assets/moves/move_power_strike-pixelated-128.webp']);
     cleanup();
 
-    const rival: StageFoe = { id: STAGE_FOE, name: 'Valkyr', hp: 10, maxHp: 10, gear: {} };
-    const duel = render(<FightStage hero={hero} foes={[rival]} beats={[beat(move(STAGE_FOE, 'fire_bolt', STAGE_HERO))]} />);
-    expect(signs(duel.container)).toEqual(['/assets/moves/move_fire_bolt-pixelated-128.webp']);
+    const rival: StageFoe = { id: STAGE_FOE, name: 'Valkyr', hp: 10, maxHp: 10, gear: { main_hand: 'Maple Longbow' } };
+    for (const [actionId, picture] of [['fire_bolt', 'fire_bolt'], ['light_attack', 'light_attack_bow']]) {
+      const duel = render(<FightStage hero={hero} foes={[rival]} beats={[beat(move(STAGE_FOE, actionId, STAGE_HERO))]} />);
+      expect(signs(duel.container)).toEqual([`/assets/moves/move_${picture}-pixelated-128.webp`]);
+      cleanup();
+    }
   });
 
   it('takes health away and shows a new effect only when the attack lands', () => {

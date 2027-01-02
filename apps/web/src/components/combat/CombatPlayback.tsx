@@ -288,7 +288,11 @@ export function CombatPlayback({
           caption={phase === 'playing' ? (
             <>
               {lastEntry?.actionId && isPlayerMove(lastEntry.actionId) && (
-                <MoveImage actionId={lastEntry.actionId} className="size-8" />
+                <MoveImage
+                  actionId={lastEntry.actionId}
+                  gear={lastEntry.actor === 'combatantB' ? opponentGear : undefined}
+                  className="size-8"
+                />
               )}
               <ActionCaption entry={lastEntry} />
             </>

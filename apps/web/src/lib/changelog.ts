@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.94',
+    date: '2027-01-02',
+    title: 'Arrows, Bolts and Blades',
+    summary:
+      'Every attack is animated now, and looks like the weapon in your hand. With a bow you shoot arrows, with a staff you throw magic bolts, and with a sword, a dagger or a mace you run up and strike. All other moves have animations of their own: Meteor Strike brings down a meteor, Blizzard a storm of ice, and Frost Nova freezes the ground. The monsters answer in their own way: wolves bite, golems smash, shamans throw fire, and archers shoot back. The picture of your move appears above your head and next to its name, and Light, Normal and Heavy Attack have pictures of their own for bows and staffs. Damage, health and effects change when the blow lands. You see all this in camps, ambushes, training, the arena and the Endless Dungeon.',
+  },
+  {
     version: '0.93',
     date: '2027-01-02',
     title: 'Spoils of the Dungeon',

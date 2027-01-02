@@ -155,7 +155,7 @@ export function StageFigure({
           className="stage-sign pointer-events-none absolute bottom-[98%] left-1/2 z-20 size-[21%] min-h-8 min-w-8 -translate-x-1/2 rounded border border-[var(--rpg-gold)] bg-[#1a1420]/90 p-0.5"
           style={{ animationDuration: `${SIGN_MS * pace}ms` }}
         >
-          <MoveImage actionId={ownMove.actionId} className="size-full" />
+          <MoveImage actionId={ownMove.actionId} gear={gear} className="size-full" />
         </div>
       )}
 

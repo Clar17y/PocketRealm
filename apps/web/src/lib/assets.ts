@@ -84,9 +84,14 @@ const POTION_MOVES: Record<string, string> = {
   use_elixir_of_power: 'Elixir of Power',
 };
 
-export function moveImageSrc(actionId: string): string {
+/** They are drawn with a blade, and once more with an arrow and with a magic bolt. */
+const WEAPON_ATTACKS = ['light_attack', 'normal_attack', 'heavy_attack'];
+
+export function moveImageSrc(actionId: string, weapon?: 'bow' | 'staff'): string {
   const potion = POTION_MOVES[actionId];
-  return potion ? itemImageSrc(potion, 'consumable') : `/assets/moves/move_${actionId}-pixelated-128.webp`;
+  if (potion) return itemImageSrc(potion, 'consumable');
+  const version = weapon && WEAPON_ATTACKS.includes(actionId) ? `_${weapon}` : '';
+  return `/assets/moves/move_${actionId}${version}-pixelated-128.webp`;
 }
 
 /** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */
