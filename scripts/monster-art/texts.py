@@ -199,13 +199,13 @@ MONSTERS = [
     ('Goblin', 'humanoid', 'a green goblin with long pointed ears and a long nose, in a brown loincloth and leather straps, with a spiked wooden club', {}),
     ('Goblin Archer', 'humanoid', 'a thin green goblin with long ears in a ragged brown hood, with a crooked shortbow tied together with twine and a quiver, aiming an arrow to the left', {
         'attack': 'shooting: the bow fully bent, the arrow just leaving to the left'}),
-    ('Goblin Warrior', 'humanoid', 'a stocky green goblin in scavenged iron plates on a leather harness, with a notched sword and a dented round iron shield', {}),
+    ('Goblin Warrior', 'humanoid', 'a stocky green goblin with long ears and a long nose in scavenged iron plates on a leather harness, with a notched sword and, as its shield, a looted rectangular iron oven door with a handle and a small window with bars', {}),
     ('Goblin Shaman', 'humanoid', 'a green goblin in a patchwork robe of stolen cloth and moss, hung with small bones, with glowing green eyes, a gnarled staff with a small skull, and green fire in its free hand', {}),
     ('Goblin Miner', 'humanoid', 'a muscular green goblin covered in grey dust, in a dented iron miner helmet that is too large and carries a burning candle, with a pickaxe in both hands', {}),
     ('Goblin Sapper', 'humanoid', 'a wiry green goblin with a mad grin and singed eyebrows, a belt of round black bombs across its chest, holding a bomb with a burning fuse', {}),
     ('Goblin Foreman', 'humanoid', 'a fat and strong green goblin in a leather coat with an iron badge and a miner helmet, swinging a long brown whip', {}),
     ('Goblin Chieftain', 'humanoid', 'a large muscular green goblin in dark iron armour with a fur collar, a crown of bent iron nails and a huge two-handed axe', {}),
-    ('Goblin Gem Hunter', 'humanoid', 'a pale green goblin with dark round goggles, a short curved blade in one hand and a bulging sack on its back from which coloured gems look out', {}),
+    ('Goblin Gem Hunter', 'humanoid', 'a pale green goblin with dark round goggles and leather boots, a short curved blade in one hand and a bulging brown sack full of coloured gems', {}),
     ('Goblin Tunneler', 'humanoid', 'a short stout green goblin with thick boots and a leather cap, a big drill machine with brass pipes strapped to one arm, a little steam coming out', {}),
     ('Goblin Artificer', 'humanoid', 'a green goblin inventor in a long leather coat, several round magnifying lenses on a brass headband, a tool belt, holding a brass gun that gives off sparks', {}),
     ('Goblin King', 'humanoid', 'the king of the goblins, tall and heavy, with a hammered golden crown with rough gems, plate armour with golden edges, a red cape with white fur and a large golden mace with a gem, standing, without a throne', {}),
@@ -255,7 +255,7 @@ MONSTERS = [
         'venomous': 'the seven tiny pixies in violet with bright green boils, throwing bright green drops', 'shaman': 'the seven tiny pixies around a horned skull with feathers, with cyan flames in their hands',
         'ancient': 'the seven tiny pixies with long white beards and golden rings, riding on red mushrooms', 'spectral': 'the seven tiny pixies as ghosts, only in pale ice blue and white with a dark blue outline, ending in thick curling wisps'}),
     ('Thorn Fairy', 'humanoid', 'a fairy as big as a cat with dark skin like a rose stem, black thorns on arms and back, a short dress of dark green leaves, wings like stained glass in teal and pink, red eyes and a long thorn as a spear', {}),
-    ('Fae Knight', 'humanoid', 'a slim, proud fae knight with silver hair, armour of living brown bark with blue crystals, a long shining sword and large angular turquoise wings', {}),
+    ('Fae Knight', 'humanoid', 'a tall slim fae man with silver hair, armour of living brown bark with blue crystals, large angular wings of turquoise crystal and a long shining sword', {}),
     ('Fae Queen', 'humanoid', 'the queen of the fae, tall and slender, in a long gown of leaves and light, with a crown of crystal branches, huge wings with a pattern in pale gold, rose and turquoise, and a glowing wand', {}),
     # Golems
     ('Clay Golem', 'golem', 'a squat round golem of reddish brown clay, unfinished, with finger marks all over, two holes pressed in as eyes and a few glowing specks', {}),
@@ -287,13 +287,13 @@ MONSTERS = [
     ('Swamp Hydra', 'swamp beast', 'a hydra with three snake heads on thick necks, dark green and black scales, a pale yellow belly, and a heavy body on four short legs, every head looks in another direction', {}),
     ('Ancient Crocodile', 'swamp beast', 'a gigantic old crocodile with a dark green-brown hide crusted with mud, algae and stones, jaws wide open with broken teeth and small yellow eyes', {}),
     # Undead
-    ('Skeleton', 'humanoid', 'a yellowish skeleton with a faint green shimmer between the ribs, a torn brown loincloth, a rusty sword and a round wooden shield', {}),
+    ('Skeleton', 'humanoid', 'a skeleton of old yellowish bones with a faint green shimmer at the joints, a torn brown loincloth and a long, rusty, notched sword, without a shield', {}),
     ('Zombie', 'humanoid', 'a waterlogged zombie with swollen grey-green skin, torn brown rags, water plants hanging from its shoulders, dull white eyes and both arms stretched out', {}),
     ('Wraith', 'legless', 'a floating wraith: a ragged black and dark grey hooded robe without legs, two cold white eyes in the dark hood, and long thin pale hands', {}),
     ('Death Knight', 'humanoid', 'a death knight in full plate armour, blackened and corroded, with a closed visor behind which a cold green light glows, a torn dark cape and a greatsword with a glowing green edge', {}),
-    ('Drowned Sailor', 'humanoid', 'a drowned sailor with blue-grey swollen skin in a torn navy blue jacket with a rope belt, seaweed and barnacles on him, and a rusty cutlass', {}),
-    ('Skeletal Knight', 'humanoid', 'a clean white skeleton in complete dark steel armour with an open helmet and a faded red plume, a tall shield with a simple crest and a straight sword, standing like a soldier', {}),
-    ('Spectral Captain', 'legless', 'the ghost of a sea captain in glowing teal: a long uniform coat with a high collar, a three-cornered hat, a drawn sabre, legs that fade into mist', {}),
+    ('Drowned Sailor', 'humanoid', 'a swollen drowned man with blue-grey skin and milky eyes, hair of green seaweed, a torn navy blue jacket with a rope belt, white barnacles on the shoulders, big brown sea boots and a rusty cutlass', {}),
+    ('Skeletal Knight', 'humanoid', 'a clean white skeleton in complete dark steel armour with an open helmet and a long faded red plume, a long straight sword and a tall plain dark steel shield', {}),
+    ('Spectral Captain', 'legless', 'the glowing teal ghost of a sea captain with a full beard, a three-cornered hat with an anchor, a long dark uniform coat with golden edges, legs of mist, a curved sabre and a long brass telescope', {}),
     ('Lich', 'humanoid', 'a lich: a skeleton mage in an ancient violet robe with golden edges, a tall golden crown, green flames in the eye sockets, a staff with a green crystal and a floating open book', {}),
     # Witches
     ('Cursed Villager', 'humanoid', 'a plump farmer with grey skin and milky white eyes, a wide straw hat with holes, a faded blue smock, wooden clogs and a pitchfork, standing stiff and crooked', {
@@ -306,7 +306,7 @@ MONSTERS = [
     # Serpents
     ('Marsh Viper', 'serpent', 'a short thick viper with a triangular head and mottled brown and green scales, coiled, head raised, showing its fangs', {}),
     ('Sea Snake', 'serpent', 'a sleek sea snake with bands of dark grey and blue-green, a narrow head, a tail like a flat fin, raised in the shape of an S', {}),
-    ('Naga Warrior', 'legless', 'a naga warrior: a human upper body in bronze scale armour with cold yellow snake eyes, a strong shining green snake tail instead of legs, with a trident and a small round shield', {}),
+    ('Naga Warrior', 'legless', 'a naga warrior: the upper body of a grown woman in closed bronze scale armour, long black hair, cold yellow snake eyes, a strong shining green snake tail instead of legs, with a long trident and a pointed shield of large green scales', {}),
     ('Naga Queen', 'legless', 'the queen of the naga: sapphire blue scales with golden edges all over the body like armour, a golden crown and a wide golden collar, a very long coiled snake tail instead of legs, and a golden sceptre with a white pearl', {}),
     # Abominations
     ('Ooze', 'spirit', 'a translucent green slime as big as a barrel, shaped like a mound, with a skull and a few bones floating inside', {
@@ -416,8 +416,8 @@ def text_of(name: str, kind: str, look: str, own: dict[str, str], sheet: str) ->
         f'Draw it exactly in the pixel art style of the {style}: the same large square pixels, a black outline one pixel wide, muted colours, light from the top left, strong contrast and clear shapes, so that it stays readable when it is small.',
         'No figure except a gigantic one is more than 56 art pixels wide or high, and none touches another figure or the edge of its quarter.',
         'Everything is opaque, in solid colours, without speed lines and without blood.',
-        'Nobody wears a scarf.' if name in PEOPLE else '',
-        'The background is flat magenta (#FF00FF) everywhere, also between arms and legs, without ground, shadow, glow, frame, grid lines, letters or text.',
+        'Nobody wears a scarf. Everybody is clearly grown up, and the dress or armour of women is closed up to the neck.' if name in PEOPLE else '',
+        'The background is flat magenta (#FF00FF) everywhere, also between arms and legs, without ground, shadow, glow, frame, grid lines, letters, runes, signs or text.',
     ]))
 
 
