@@ -2,6 +2,8 @@
 UPDATE "mob_templates" AS "mob"
 SET "flavor_appearance" = "new"."text"
 FROM (VALUES
+  ('Goblin', 'Small, green-skinned, and wiry, with pointed ears, yellow eyes, and a permanent expression of low-level hostility. Dressed in scraps of leather and stolen cloth, carrying a spiked club that was probably a table leg in a previous life.'),
+  ('Goblin Warrior', 'Stockier than its kin, armoured in scavenged iron plates bolted onto a leather harness that does not fit and was never meant to. Carries a notched sword and an iron oven door that has been promoted to shield, both clearly looted and maintained with aggressive indifference.'),
   ('Woodland Bandit', 'Built like someone who felled trees for a living until it stopped paying: a ginger beard large enough to keep provisions in, a badger fur cap, and a checked shirt with the sleeves rolled up. Armed with a long felling axe that has seen better days but is maintained well enough to kill with. They look like someone who made a series of poor decisions and decided to commit to the last one.'),
   ('Bandit Scout', 'Lighter gear than the woodland bandit, built for speed: soft boots, a short green tunic that blends into the undergrowth, and a feathered cap that does not. Carries a leather sling for you and a brass horn for everyone else in the camp. Thin, quick, and difficult to pin down.'),
   ('Bandit Enforcer', 'Broad enough to be mistaken for a door, bald, and tattooed with blue waves from the neck down. Wears a black leather apron and swings a spiked iron ball on a chain that is less "weapon" and more "detached piece of infrastructure." Scarred knuckles. Patient eyes. The kind of person whose job description includes the phrase "and whatever else needs doing."'),

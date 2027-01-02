@@ -209,7 +209,7 @@ export const MOB_FLAVOR_TEXT: Record<string, { appearance: string; behavior: str
 
   // ── Goblins (Cave Entrance) ──────────────────────────────────────────────────
   'Goblin': {
-    appearance: 'Small, green-skinned, and wiry, with pointed ears, yellow eyes, and a permanent expression of low-level hostility. Dressed in scraps of leather and stolen cloth, carrying a crude blade that was probably a kitchen knife in a previous life.',
+    appearance: 'Small, green-skinned, and wiry, with pointed ears, yellow eyes, and a permanent expression of low-level hostility. Dressed in scraps of leather and stolen cloth, carrying a spiked club that was probably a table leg in a previous life.',
     behavior: 'The common goblin operates on two principles: take what is not guarded, and run from what fights back. They patrol the upper warrens in small groups, picking through abandoned mining supplies and arguing over ownership in voices that echo through the tunnels like angry cats in a barrel.',
     lore: 'Nobody is entirely sure where the goblins came from. They were not here when Holloway Mining Co. was operational, and they were firmly established by the time anyone thought to check. The prevailing theory in Millbrook is that they came up from deeper underground. The goblins\' own origin stories mostly involve a disagreement about a turnip.',
   },
@@ -219,7 +219,7 @@ export const MOB_FLAVOR_TEXT: Record<string, { appearance: string; behavior: str
     lore: 'The goblins learned archery from watching Millbrook\'s hunters, which means their technique is stolen, improvised, and exactly as effective as it needs to be. Kessa Ironweld once examined a goblin shortbow and declared it "an insult to the concept of tensile strength." It still puts arrows where they are aimed.',
   },
   'Goblin Warrior': {
-    appearance: 'Stockier than its kin, armoured in scavenged iron plates bolted onto a leather harness that does not fit and was never meant to. Carries a notched sword and a battered shield, both clearly looted and maintained with aggressive indifference.',
+    appearance: 'Stockier than its kin, armoured in scavenged iron plates bolted onto a leather harness that does not fit and was never meant to. Carries a notched sword and an iron oven door that has been promoted to shield, both clearly looted and maintained with aggressive indifference.',
     behavior: 'Goblin warriors are the warrens\' enforcers. They hold chokepoints, guard supply caches, and keep the lesser goblins from deserting. They fight with a disciplined stubbornness that belies their scruffy appearance, blocking attacks and retaliating with measured, heavy strokes.',
     lore: 'Warrior goblins earn their position through a combination of combat skill and the ability to shout louder than everyone else. The shouting is considered the more important qualification.',
   },

@@ -28,7 +28,21 @@ NAMES = {key_of(name): name for name in [*DONE, *(name for name, *_ in MONSTERS)
 # The game shows the ordinary monster in the middle of its attack, but these stand there proud or look better that way
 STANDING = [*LEADERS, 'Goblin Archer']
 # Where the second of two drawings is the better one
-BETTER: dict[str, list[str]] = {}
+BETTER = {
+    'Cursed Villager': ['normal'], 'Goblin Warrior': ['attack'], 'Bog Witch': ['normal', 'attack', 'tough'],
+    'Bandit Scout': ['swift', 'tough'], 'Bandit Lieutenant': ['swift', 'tough'], 'Bandit Enforcer': ['swift'],
+    'Bandit Archer': ['swift', 'tough'], 'Bandit Warlord': ['swift'], 'Hag Servant': ['swift', 'tough'],
+    'Coven Mother': ['swift', 'tough'], 'Goblin': ['tough'], 'Goblin Archer': ['swift', 'tough'],
+    'Goblin Shaman': ['swift', 'tough'], 'Goblin Sapper': ['tough'], 'Goblin Gem Hunter': ['swift', 'tough'],
+    'Goblin Tunneler': ['tough'], 'Goblin Artificer': ['tough'], 'Goblin King': ['tough'], 'Fae Knight': ['swift', 'tough'],
+    'Fae Queen': ['tough'], 'Dryad': ['swift', 'tough'], 'Zombie': ['tough'], 'Skeleton': ['swift', 'tough'],
+    'Skeletal Knight': ['swift', 'tough'], 'Death Knight': ['swift', 'tough'], 'Wraith': ['swift', 'tough'],
+    'Naga Warrior': ['swift'],
+}
+# Something thrown that lies nearer to another figure: a point of it on the sheet, and the number of its own figure
+THROWN = {'bog_witch-a': (594, 894, 3)}
+# Codex gave them the skin of a human. With a long nose and a sack of gems that comes too close to a hateful caricature
+GREENER = ['Goblin Gem Hunter']
 
 
 # ---------------------------------------------------------------- pictures in general
@@ -115,6 +129,9 @@ def figures(path, cols=2, rows=2, step=4):
             middle = places[g].mean(0)
             away = [np.abs(places[main] - middle).sum(1).min() if size[main] >= 0.03 * size.max() else np.inf for main in large]
             owner[g] = int(np.argmin(away))
+    if path.stem in THROWN:
+        x, y, cell = THROWN[path.stem]
+        owner[groups[y // step, x // step]] = cell
     out = []
     for cell in range(cols * rows):
         other = np.zeros((h, w), bool)
@@ -245,16 +262,25 @@ def spark(lab, solid, size):
     return np.clip(np.maximum(light / 0.35, more / 0.16), 0, 1) ** 1.5
 
 
+def stroke(lab, solid, size):
+    """0 to 1: how much darker a pixel is than the light art pixels around it, such as an eyebrow, but not the outline."""
+    r = round(size * 1.6)
+    around = box(lab[..., 0] * solid, r) / (box(solid.astype(float), r) + 1e-6)
+    inside = box(solid.astype(float), round(size * 1.2)) > 0.97
+    return np.clip((around - lab[..., 0]) / 0.3, 0, 1) ** 1.5 * (inside & (around > 0.45))
+
+
 def body_of(fig):
     """The size of a body whatever its pose, in pixels of the sheet."""
     return (spill(fig) < 120).sum() ** 0.5
 
 
-def paint(fig, scale, ghost=False):
+def paint(fig, scale, ghost=False, face=False):
     """A figure of the sheet in art pixels (RGBA). `scale` is the number of art pixels for one pixel of the sheet.
 
     Every pixel of the sheet gets one of the figure's own colours. Then the colours vote in every art pixel, and rare
-    colours have more say, so that eyes, teeth and drops survive although they cover only a part of it."""
+    colours have more say, so that eyes, teeth and drops survive although they cover only a part of it. A human `face`
+    lives from its eyebrows and mouth, so dark strokes have more say there too."""
     size = 1 / scale
     h, w = (max(1, round(side * scale)) for side in fig.shape[:2])
     back, stained = split(fig, size)
@@ -288,7 +314,8 @@ def paint(fig, scale, ghost=False):
         weight[np.clip(at, 0, fig.shape[0] - 1)] = 0.3
     for at in (xs[1:-1], xs[1:-1] - 1):
         weight[:, np.clip(at, 0, fig.shape[1] - 1)] = 0.3
-    loud = weight * (1 + 2 * spark(lab, solid, size))
+    notable = np.maximum(spark(lab, solid, size), stroke(lab, solid, size) if face else 0)
+    loud = weight * (1 + 2 * notable)
     votes = solid & ~stained
     total = np.bincount(who[votes], minlength=n) / max(1, votes.sum())
     say = np.clip((total / total.max() + 1e-9) ** -0.3, 1, 3)
@@ -326,7 +353,7 @@ def tidy(best, shown, colours):
 
 
 def without_strays(art):
-    """Drops loose art pixels beside the figure, which would lift it off the ground."""
+    """Drops loose art pixels beside the figure, which would lift it off the ground, and the last specks of a thin string."""
     groups, n = label(art[..., 3] > 0)
     sizes = np.bincount(groups.ravel())[1:]
     ys, xs = np.where(groups == sizes.argmax() + 1)
@@ -334,8 +361,18 @@ def without_strays(art):
     for g in range(1, n + 1):
         ys, xs = np.where(groups == g)
         outside = ys.min() < top or ys.max() > bottom or xs.min() < left or xs.max() > right
-        if sizes[g - 1] < 4 and outside:
+        speck = sizes[g - 1] < 5 and brightness(art[groups == g]).max() < 60
+        if speck or (sizes[g - 1] < 4 and outside):
             art[groups == g] = 0
+    return art
+
+
+def greener(art):
+    """The pale skin of a goblin becomes green: red and green change places."""
+    r, g, b = (art[..., i].astype(float) for i in range(3))
+    tone, depth = (g - b) / (np.abs(r - b) + 1e-6), 1 - b / (r + 1e-6)
+    pale = (r > 97) & (tone > 0.47) & (tone < 0.73) & (depth > 0.33) & (depth < 0.5)
+    art[pale, :2] = art[pale, 1::-1]
     return art
 
 
@@ -375,7 +412,7 @@ def cut(job):
     monster, sheets, out = job
     name, file = NAMES[monster], f'monster_{monster}-pixelated-128.webp'
     full = size_of(name) + 6    # Codex draws finer than it was asked to, so there is enough detail for a little more
-    notes, body = [], 0
+    notes, body, ordinary = [], 0, {}
     for sheet, affixes in sheets_of(name).items():
         path = sheets / f'{monster}-{sheet}.webp'
         if not path.exists():
@@ -392,7 +429,10 @@ def cut(job):
             wish = together or (body * GROWTH.get(affix, 1) / body_of(fig) if body else full / max(fig.shape[:2]))
             scale = min(wish, (SIDE - GROUND) / fig.shape[0], SIDE / fig.shape[1])
             body = body or body_of(fig) * scale
-            art = place(trim(without_strays(paint(fig, scale, ghost=affix == 'spectral'))), GROUND)
+            ghost = affix == 'spectral'
+            art = paint(fig, scale, ghost, face=name in PEOPLE and not ghost)
+            art = greener(art) if name in GREENER and sheet != 'a' else art
+            art = place(trim(without_strays(art)), GROUND)
             notes += [f'{monster} {affix}{second}: {doubt}' for doubt in doubts(art)]
             if bool(second) != (affix in BETTER.get(name, [])):
                 save(art, out / f'{affix}-spare' / file)
@@ -400,7 +440,9 @@ def cut(job):
             save(art, out / affix / file)
             # A long lunge to the left would make some figures too small
             if affix == 'normal' or (affix == 'attack' and name not in STANDING and scale > 0.94 * wish):
-                save(art, out / file)
+                ordinary[affix] = art
+    if ordinary:
+        save(ordinary.get('attack', ordinary.get('normal')), out / file)
     return notes
 
 
