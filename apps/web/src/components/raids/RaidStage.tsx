@@ -21,6 +21,7 @@ import { useHeroGear } from '@/components/combat/HeroFigure';
 import { StageEffects } from '@/components/combat/StageEffects';
 import { StageFigure } from '@/components/combat/StageFigure';
 import { StageBackdrop, StageFrame } from '@/components/combat/StageFrame';
+import { usePlayedBeats } from '@/components/combat/usePlayedBeats';
 import { useStageHealth } from '@/components/combat/useStageHealth';
 import { HpBar } from '@/components/common/combat';
 import { monsterImageSrc, raidBackgroundSrc } from '@/lib/assets';
@@ -249,7 +250,7 @@ export function RaidStage({
     const look = lookOf(move, fighter);
     return move.isSecondHit ? look : afterRun(look);
   };
-  const beats = beatsOfRounds(isPlayed ? raid.roundLogs : [], figureOf)
+  const beats = usePlayedBeats(beatsOfRounds(isPlayed ? raid.roundLogs : [], figureOf))
     .map((beat) => timeBeat(beat, lookOfMove, RAID_ROUND_MS));
   const beat = beats.at(-1);
   const healthOf = useStageHealth(

@@ -14,6 +14,7 @@ import { useHeroGear } from './HeroFigure';
 import { StageEffects } from './StageEffects';
 import { StageFigure } from './StageFigure';
 import { StageBackdrop, StageFrame } from './StageFrame';
+import { usePlayedBeats } from './usePlayedBeats';
 import { useStageHealth } from './useStageHealth';
 
 export interface StageFighter {
@@ -168,7 +169,7 @@ export function FightStage({
     // Only another player has no picture.
     return lookOf(move, { name: foe?.name ?? '', gear: foe?.imageSrc ? undefined : foe?.gear ?? {} });
   };
-  const timedBeats = beats.map((beat) => timeBeat(beat, lookOfMove));
+  const timedBeats = usePlayedBeats(beats).map((beat) => timeBeat(beat, lookOfMove));
   const beat = timedBeats.at(-1);
   const healthOf = useStageHealth([{ id: STAGE_HERO, hp: hero.hp }, ...foes], beat, pace);
   const heroHp = healthOf(STAGE_HERO);

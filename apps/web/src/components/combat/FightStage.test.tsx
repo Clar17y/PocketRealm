@@ -186,6 +186,23 @@ describe('FightStage', () => {
     vi.useRealTimers();
   });
 
+  it('does not let the numbers of old rounds rise again for somebody who comes back to a fight', () => {
+    const attack = (key: number) => ({ ...beat(move(STAGE_HERO, 'light_attack', 'wolf', [{ hp: -key }])), key });
+    const stage = (...keys: number[]) => <FightStage hero={hero} foes={[wolf, boar]} beats={keys.map(attack)} />;
+    const { container, rerender } = render(stage());
+    const numbersAfter = (...keys: number[]) => {
+      rerender(stage(...keys));
+      return [...container.querySelectorAll('.stage-pop')].map(({ textContent }) => textContent);
+    };
+
+    expect(numbersAfter(6, 7)).toEqual(['-7']);
+    // The last round may still be on its way when the next one comes.
+    expect(numbersAfter(7, 8)).toEqual(['-7', '-8']);
+    // Another room
+    expect(numbersAfter(1)).toEqual(['-1']);
+    expect(numbersAfter(1, 2)).toEqual(['-1', '-2']);
+  });
+
   it('lets the hero lie where they fell, and a monster vanish', () => {
     const { container } = render(<FightStage hero={{ ...hero, hp: 0 }} foes={[{ ...wolf, hp: 0 }, boar]} beats={[]} />);
     const isLying = (id: string) => container.querySelector(`[data-figure="${id}"] .stage-lying`) !== null;

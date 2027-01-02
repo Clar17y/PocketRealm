@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -207,6 +207,29 @@ describe('RaidsScreen', () => {
     expect(screen.getByText(/^Room 1 cleared for 1 token\./)).toBeTruthy();
     expect(screen.getByText('Room 2 / 2')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Fight the room/ })).toBeTruthy();
+  });
+
+  it('plays only what happens since the player has come back to a raid', async () => {
+    const withBite = (round: number): ExpeditionRoundLog => {
+      const log = roundLog(round);
+      const target = { playerId: 'player-1', username: 'Vex', damageTaken: round, blocked: false, dodged: false, knockedOut: false };
+      log.phases.mobActions = [{
+        mobId: 'mob-0-1', mobName: 'Snarler', actionId: 'bite', actionLabel: 'Bite', targetMode: 'single_target', wasTelegraphed: false,
+        targets: [target],
+      }];
+      return log;
+    };
+    const { view } = await open({ ...OVERVIEW, raid: { ...RAID, roundLogs: [withBite(3)] } });
+    const numbers = () => [...view.container.querySelectorAll('.stage-pop')].map(({ textContent }) => textContent);
+    expect(numbers()).toEqual([]);
+
+    api.fightCompanionRaid.mockResolvedValue({
+      data: {
+        raid: { ...RAID, roundNumber: 4, roundLogs: [withBite(3), withBite(4)] }, outcome: 'undecided', tokensAwarded: 0, stateUpdates: {},
+      },
+    });
+    click('Fight one round');
+    await waitFor(() => expect(numbers()).toEqual(['-4']));
   });
 
   it('asks the server where the raid stands after an error', async () => {
