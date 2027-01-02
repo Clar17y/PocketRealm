@@ -143,16 +143,19 @@ describe('FightStage', () => {
     expect(signs(duel.container)).toEqual(['/assets/moves/move_fire_bolt-pixelated-128.webp']);
   });
 
-  it('takes health away only when the attack lands', () => {
+  it('takes health away and shows a new effect only when the attack lands', () => {
     vi.useFakeTimers();
     const round = beat(move(STAGE_HERO, 'light_attack', 'wolf', [{}]), move('wolf', 'trash_attack', STAGE_HERO, [{}]));
     const { rerender } = render(<FightStage hero={hero} foes={[wolf, boar]} beats={[]} />);
 
-    rerender(<FightStage hero={{ ...hero, hp: 70 }} foes={[{ ...wolf, hp: 12 }, boar]} beats={[round]} />);
+    const effects = [{ name: 'Frozen', stat: 'evasion', modifier: -10, roundsRemaining: 1 }];
+    rerender(<FightStage hero={{ ...hero, hp: 70 }} foes={[{ ...wolf, hp: 12, effects }, boar]} beats={[round]} />);
     expect(screen.getByText('HP 30/40')).toBeTruthy();
+    expect(screen.queryByText('Frozen')).toBeNull();
 
     act(() => { vi.advanceTimersByTime(500); });
     expect(screen.getByText('HP 12/40')).toBeTruthy();
+    expect(screen.getByText('Frozen')).toBeTruthy();
     expect(screen.getByText('HP 90/100')).toBeTruthy();
 
     act(() => { vi.advanceTimersByTime(700); });

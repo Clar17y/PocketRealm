@@ -6,8 +6,8 @@ import type { BossActiveEffect, WornGear } from '@pocketrealm/shared';
 import { EffectPill } from '@/components/common/combat';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { cn } from '@/lib/utils';
-import { act, canAnimate, play, react } from './figureMotion';
-import { damageLandsAt, isPlayerMove, STAGE_HERO } from './fightStageUtils';
+import { act, canAnimate, cutShort, play, react } from './figureMotion';
+import { damageLandsAt, effectsLandAt, isPlayerMove, STAGE_HERO } from './fightStageUtils';
 import type { StagePop, StageWarning, TimedBeat } from './fightStageUtils';
 import { HeroFigure } from './HeroFigure';
 import { MoveImage } from './MoveImage';
@@ -83,7 +83,7 @@ interface StageFigureProps {
 }
 
 export function StageFigure({
-  id, imageSrc, gear = {}, beats, pace, isDuel, effects = [], isFallen, warning, isLast, className,
+  id, imageSrc, gear = {}, beats, pace, isDuel, effects, isFallen, warning, isLast, className,
 }: StageFigureProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -95,11 +95,13 @@ export function StageFigure({
   const answers = beat?.moves.filter(({ by }) => by !== STAGE_HERO) ?? [];
   const shownWarning = useDelayedValue(warning, Math.max(0, ...answers.map(({ startsAt }) => startsAt)) * pace);
   const currentWarning = isFallen ? undefined : shownWarning;
+  const shownEffects = useDelayedValue(effects, (effectsLandAt(beat, id) ?? 0) * pace) ?? [];
   const ownMove = imageSrc ? undefined : beat?.moves.find(({ by, actionId }) => by === id && isPlayerMove(actionId));
 
   useEffect(() => {
     const root = rootRef.current;
     if (!beat || !canAnimate(root)) return;
+    cutShort(root);
     const parts = { root, body: bodyRef.current, figure: figureRef.current, pose: poseRef.current };
     act(parts, beat.moves.filter(({ by }) => by === id), isDuel, pace);
     react(parts, id, beat.moves, pace);
@@ -160,9 +162,9 @@ export function StageFigure({
       {currentWarning && <WarningSign warning={currentWarning} />}
 
       {/* On top of the feet, so that the stage keeps still when an effect begins or ends. */}
-      {effects.length > 0 && !isFallen && (
+      {shownEffects.length > 0 && !isFallen && (
         <div className="absolute inset-x-0 bottom-0 z-30 flex flex-wrap-reverse justify-center gap-1 *:flex *:rounded *:bg-black/70">
-          {effects.map((effect, index) => (
+          {shownEffects.map((effect, index) => (
             <EffectPill
               key={index}
               effect={effect}

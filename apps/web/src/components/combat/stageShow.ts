@@ -119,6 +119,12 @@ export class StageShow {
     if (!this.frame) this.frame = requestAnimationFrame(this.draw);
   }
 
+  /** Who plays faster than the figures move doesn't see what has not begun yet. */
+  cutShort(): void {
+    const now = performance.now();
+    this.acts = this.acts.filter(({ beginsAt }) => beginsAt <= now);
+  }
+
   stop(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;

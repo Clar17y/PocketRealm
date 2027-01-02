@@ -10,9 +10,6 @@ const SIGN_OF_ATTACK = '-20px 16px';
 /** So long the hero runs to a monster in a group, before the attack itself begins. */
 const RUN_MS = 130;
 
-/** When a figure leaves its place, arrives somewhere, leaves again and is back, in milliseconds after the beat. */
-type Times = [startsAt: number, arrivesAt: number, leavesAt: number, returnsAt: number];
-
 /** In a group the hero has to run up first, if it is an attack with a weapon in the hand. */
 export function afterRun(look: Look): Look {
   if (look.stance !== 'charge') return look;
@@ -32,13 +29,24 @@ export function play(element: Element | null, keyframes: Keyframe[], timing: Key
   if (canAnimate(element)) element.animate(keyframes, timing);
 }
 
-function goAndReturn(element: Element | null, translate: string, times: Times, pace: number): void {
-  const [startsAt, arrivesAt, leavesAt, returnsAt] = times;
-  const duration = returnsAt - startsAt;
+/** Takes back every motion inside an element that has not begun yet. */
+export function cutShort(element: Element): void {
+  for (const animation of element.getAnimations({ subtree: true })) {
+    if (animation.effect?.getComputedTiming().progress === null) animation.cancel();
+  }
+}
+
+/** How long a figure is on its way, stays there and needs for the way back, in milliseconds. */
+type Trip = [going: number, staying: number, returning: number];
+
+function goAndReturn(element: Element | null, translate: string, startsAt: number, trip: Trip, pace: number): void {
+  // The browser refuses an animation whose moments are out of order, and with it the whole fight would vanish.
+  const [going, staying, returning] = trip.map((ms) => Math.max(0, ms));
+  const duration = going + staying + returning;
   play(element, [
     { translate: '0', easing: 'ease-in' },
-    { translate, offset: (arrivesAt - startsAt) / duration },
-    { translate, offset: (leavesAt - startsAt) / duration, easing: 'ease-out' },
+    { translate, offset: going / duration },
+    { translate, offset: (going + staying) / duration, easing: 'ease-out' },
     { translate: '0' },
   ], { duration: duration * pace, delay: startsAt * pace });
 }
@@ -77,25 +85,24 @@ export function act({ root, body, pose }: FigureParts, own: TimedMove[], isDuel:
   const [charge, ...further] = own.filter(({ look }) => look.stance === 'charge');
   if (charge) {
     const { by, startsAt, landsAt } = charge;
-    // A second hit lands before the figure goes back.
-    const leavesAt = (further.at(-1)?.landsAt ?? landsAt) + 30;
     const isHeroInGroup = !isDuel && by === STAGE_HERO;
-    const times: Times = isHeroInGroup
-      ? [startsAt, startsAt + RUN_MS + 20, leavesAt + 70, leavesAt + 260]
-      : [startsAt, landsAt - 10, leavesAt, leavesAt + 180];
-    goAndReturn(body, isDuel || isHeroInGroup ? wayOf(charge) : SIGN_OF_ATTACK, times, pace);
-    hold(pose, 'strike', startsAt, times[3], pace);
+    // A second hit lands before the figure goes back.
+    const strikes = (further.at(-1)?.landsAt ?? landsAt) - startsAt;
+    const going = isHeroInGroup ? RUN_MS + 20 : landsAt - startsAt - 10;
+    const trip: Trip = isHeroInGroup ? [going, strikes + 100 - going, 190] : [going, strikes + 30 - going, 180];
+    goAndReturn(body, isDuel || isHeroInGroup ? wayOf(charge) : SIGN_OF_ATTACK, startsAt, trip, pace);
+    hold(pose, 'strike', startsAt, startsAt + trip[0] + trip[1] + trip[2], pace);
   }
 
   for (const move of own) {
-    const { look: { stance }, startsAt, landsAt } = move;
+    const { look: { stance, landsMs }, startsAt, landsAt } = move;
     if (stance !== 'aim' && stance !== 'cast') continue;
     hold(pose, stance === 'aim' ? 'strike' : 'guard', startsAt, landsAt + 160, pace);
     if (!pose) {
       // A monster leans back before it spits or throws.
-      goAndReturn(body, '8px -2px', [startsAt, startsAt + 90, landsAt - 170, landsAt - 60], pace);
+      goAndReturn(body, '8px -2px', startsAt, [90, landsMs - 260, 110], pace);
     } else if (isDuel && stance === 'aim') {
-      goAndReturn(body, wayOf(move), [startsAt, startsAt + 60, landsAt + 80, landsAt + 240], pace);
+      goAndReturn(body, wayOf(move), startsAt, [60, landsMs + 20, 160], pace);
     }
   }
 }
@@ -110,9 +117,9 @@ export function react(
     // What goes on by itself, a burn or a poison, moves nobody.
     if (!outcome || !actionId) continue;
     if (outcome === 'miss') {
-      goAndReturn(figure, `${back * 20}px 0`, [landsAt - 90, landsAt + 10, landsAt + 120, landsAt + 300], pace);
+      goAndReturn(figure, `${back * 20}px 0`, landsAt - 90, [100, 110, 180], pace);
     } else {
-      goAndReturn(figure, `${back * 6}px 0`, [landsAt, landsAt + 30, landsAt + 60, landsAt + 190], pace);
+      goAndReturn(figure, `${back * 6}px 0`, landsAt, [30, 30, 130], pace);
     }
   }
 }

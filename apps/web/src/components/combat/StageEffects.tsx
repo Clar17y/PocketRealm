@@ -34,6 +34,7 @@ export function StageEffects({ beat, pace, isDuel }: StageEffectsProps) {
     };
 
     const show = (showRef.current ??= new StageShow(canvas));
+    show.cutShort();
     show.resize(Math.ceil(area.width / pixelSize), Math.ceil(area.height / pixelSize), pixelSize);
     for (const move of beat.moves) {
       const scene = sceneOf(move, figureOf, isDuel);

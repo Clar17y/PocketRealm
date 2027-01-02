@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpeditionRoundLog, MobActionLogEntry, PlayerAttackEntry } from '@pocketrealm/shared';
 import type { LastCombatLogEntry } from '@/app/game/gameController.types';
-import type { Look } from './animations/animations.types';
+import type { Look, Stance } from './animations/animations.types';
 import {
   actionIdOf, beatOfLogEntry, beatOfRound, damageLandsAt, isPlayerMove, STAGE_FOE, STAGE_HERO, timeBeat, warningAt,
 } from './fightStageUtils';
@@ -253,23 +253,28 @@ describe('actionIdOf', () => {
 });
 
 describe('timeBeat', () => {
-  const landsIn = (landsMs: number) => (): Look => ({ stance: 'cast', landsMs, parts: [] });
+  const landsIn = (landsMs: number, stance: Stance = 'charge') => (): Look => ({ stance, landsMs, parts: [] });
   const moveOf = (by: string, changes: Partial<StageMove> = {}): StageMove => ({
     by, actionId: 'x', label: 'x', targets: [], pops: [{ target: by === STAGE_HERO ? 'wolf' : STAGE_HERO, text: '-1', tone: 'damage' }], ...changes,
   });
   const beatOf = (...moves: StageMove[]): StageBeat => ({ key: 1, moves, isHeroGuarding: false });
 
   it('lets a second hit follow the first, and the monsters one after the other once both have landed', () => {
-    const { moves } = timeBeat(beatOf(
-      moveOf('wolf', { isAnswer: true }), moveOf('boar', { isAnswer: true }), moveOf(STAGE_HERO), moveOf(STAGE_HERO, { isSecondHit: true }),
-    ), landsIn(300));
+    for (const stance of ['charge', 'aim'] as const) {
+      const { moves } = timeBeat(beatOf(
+        moveOf('wolf', { isAnswer: true }), moveOf('boar', { isAnswer: true }), moveOf(STAGE_HERO), moveOf(STAGE_HERO, { isSecondHit: true }),
+      ), landsIn(300, stance));
 
-    expect(moves.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf', 'boar']);
-    const [first, second, wolf, boar] = moves;
-    expect(first).toMatchObject({ startsAt: 0, landsAt: 300 });
-    expect(second.startsAt).toBeGreaterThan(first.landsAt);
-    expect(wolf.startsAt).toBeGreaterThan(second.landsAt);
-    expect(boar.startsAt).toBeGreaterThan(wolf.startsAt);
+      expect(moves.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf', 'boar']);
+      const [first, second, wolf, boar] = moves;
+      expect(first).toMatchObject({ startsAt: 0, landsAt: 300 });
+      // One sword can't strike twice at once. A second arrow flies while the first still does.
+      if (stance === 'charge') expect(second.startsAt).toBeGreaterThan(first.landsAt);
+      else expect(second.startsAt).toBeLessThan(first.landsAt);
+      expect(second.landsAt).toBeGreaterThan(first.landsAt);
+      expect(wolf.startsAt).toBeGreaterThan(second.landsAt);
+      expect(boar.startsAt).toBeGreaterThan(wolf.startsAt);
+    }
   });
 
   it('keeps a round short, however many monsters answer', () => {
