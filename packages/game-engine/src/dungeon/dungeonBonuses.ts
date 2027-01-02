@@ -25,11 +25,14 @@ export function isDungeonBonusId(value: unknown): value is DungeonBonusId {
   return typeof value === 'string' && Object.hasOwn(DUNGEON_BONUSES, value);
 }
 
-/** One effect of all bonuses together. */
+/** One effect of all bonuses together. A bonus taken again adds less than the time before. */
 export function sumDungeonBonus(bonuses: readonly DungeonBonusId[], effect: keyof DungeonBonusEffect): number {
+  const shares = new Map<DungeonBonusId, number>();
   return bonuses.reduce((sum, id) => {
+    const share = shares.get(id) ?? 1;
+    shares.set(id, share * DUNGEON_CONSTANTS.REPEATED_BONUS_SHARE);
     const effects: DungeonBonusEffect = DUNGEON_BONUSES[id].effect;
-    return sum + (effects[effect] ?? 0);
+    return sum + (effects[effect] ?? 0) * share;
   }, 0);
 }
 

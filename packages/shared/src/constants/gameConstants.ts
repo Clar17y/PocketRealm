@@ -1121,14 +1121,14 @@ export const DUNGEON_CONSTANTS = {
   REST: { hp: 15, stamina: 50, mana: 50 },
 
   LOOT: {
-    /** Average number of finds. Like an encounter site, a floor that the template wins alone pays more. */
-    ROLLS_PER_MOB: 0.4,
-    LEADER_ROLLS: { trash: 0, elite: 1, mini_boss: 2 },
-    /** From which floor on the finds come from a better chest */
-    RARITY_FROM_FLOOR: { common: 1, uncommon: 3, rare: 6, epic: 11, legendary: 16 },
-    /** From which player level on they come from zones of difficulty 1, 2, 3, 4 and 5 */
-    DIFFICULTY_FROM_LEVEL: [1, 5, 10, 18, 28],
+    /** How often a monster drops something on the first floor. Like an encounter site, a floor that the template wins alone pays more. */
+    DROPS: { trash: 1, elite: 2, mini_boss: 3 },
+    /** So many floors deeper, a monster drops as often again */
+    FLOORS_PER_DROP: 5,
   },
+
+  /** A bonus that is taken again adds this share of what it added the time before: all of it, half, a quarter, ... */
+  REPEATED_BONUS_SHARE: 0.5,
 
   /** Percent of the loot that a defeat costs */
   DEFEAT_LOOT_LOSS_PERCENT: 50,
@@ -1137,13 +1137,13 @@ export const DUNGEON_CONSTANTS = {
    * How deep a computer player gets in a week: this, plus half the product of two dice from 0 to `dice`. Most turn back
    * early and a few get far, so the first places need a good hero, potions and some luck.
    */
-  BOT_DEPTH: { lowest: 4, dice: 8 },
+  BOT_DEPTH: { lowest: 4, dice: 6 },
 
   /** Places that the weekly ranking shows */
   RANKING_SIZE: 20,
 } as const;
 
-/** One of each kind is offered after every floor. */
+/** One of each kind is offered after every floor. What heals or refills works at once and always in full. */
 export const DUNGEON_BONUSES = {
   keen_edge: {
     kind: 'might',
@@ -1166,8 +1166,8 @@ export const DUNGEON_BONUSES = {
   battle_rhythm: {
     kind: 'might',
     name: 'Battle Rhythm',
-    description: '40% more stamina and mana come back each round.',
-    effect: { regenPercent: 40 },
+    description: '20% more stamina and mana come back each round.',
+    effect: { regenPercent: 20 },
   },
   stone_skin: {
     kind: 'guard',

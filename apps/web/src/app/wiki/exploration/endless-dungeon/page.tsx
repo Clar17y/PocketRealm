@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
-import { getDungeonLootRarity, getDungeonStrengthPercent } from '@pocketrealm/game-engine';
+import { getDungeonDrops, getDungeonStrengthPercent } from '@pocketrealm/game-engine';
 import { DUNGEON_BONUSES, DUNGEON_CONSTANTS, ENCOUNTER_SITE_CONSTANTS } from '@pocketrealm/shared';
 import { WikiSection } from '@/components/wiki/WikiSection';
 
-const { DEFEAT_LOOT_LOSS_PERCENT, ELITE_FLOOR_INTERVAL, LOOT, MINI_BOSS_FLOOR_INTERVAL, MOBS_PER_FLOOR, REST } = DUNGEON_CONSTANTS;
+const {
+  DEFEAT_LOOT_LOSS_PERCENT, ELITE_FLOOR_INTERVAL, LOOT, MINI_BOSS_FLOOR_INTERVAL, MOBS_PER_FLOOR, REPEATED_BONUS_SHARE, REST,
+} = DUNGEON_CONSTANTS;
 const SHOWN_FLOORS = [1, 5, 10, 15, 20, 30];
 const KINDS = { might: 'Might', guard: 'Guard', fortune: 'Fortune' };
 
@@ -38,14 +40,14 @@ export default function EndlessDungeonPage() {
       <p>
         {MOBS_PER_FLOOR.min} to {MOBS_PER_FLOOR.max} monsters of one family wait on a floor. Every {ELITE_FLOOR_INTERVAL}th floor has
         an Elite, and every {MINI_BOSS_FLOOR_INTERVAL}th a Mini-Boss instead. All of them match the level that you had when you came
-        in. What changes from floor to floor is their strength:
+        in. What changes from floor to floor is their strength, and how often each of them drops something:
       </p>
       <table className="wiki-table">
         <thead>
           <tr>
             <th>Floor</th>
             <th>HP and damage</th>
-            <th>Loot like</th>
+            <th>Drops</th>
           </tr>
         </thead>
         <tbody>
@@ -53,7 +55,7 @@ export default function EndlessDungeonPage() {
             <tr key={floor}>
               <td>{floor}</td>
               <td>{getDungeonStrengthPercent(floor)}%</td>
-              <td className="capitalize">{getDungeonLootRarity(floor)} chest</td>
+              <td>{getDungeonDrops('trash', floor).toFixed(1)}</td>
             </tr>
           ))}
         </tbody>
@@ -66,8 +68,9 @@ export default function EndlessDungeonPage() {
 
       <h2>Bonuses</h2>
       <p>
-        After each floor you choose between one of each kind. What doesn&apos;t work at once lasts until the end of your run, and the
-        same bonus taken twice counts twice.
+        After each floor you choose between one of each kind. What doesn&apos;t work at once lasts until the end of your run. Taken
+        again, it adds only <strong>{REPEATED_BONUS_SHARE * 100}%</strong> of what it added the time before, so different bonuses
+        bring you deeper.
       </p>
       <table className="wiki-table">
         <thead>
@@ -91,9 +94,8 @@ export default function EndlessDungeonPage() {
       <h2>Loot</h2>
       <ul>
         <li>
-          A monster gives <strong>{LOOT.ROLLS_PER_MOB}</strong> finds on average, an Elite{' '}
-          <strong>{LOOT.LEADER_ROLLS.elite}</strong> more and a Mini-Boss <strong>{LOOT.LEADER_ROLLS.mini_boss}</strong> more. They
-          come from the chests of zones that fit your level.
+          Each monster that you beat drops what it also drops elsewhere. An Elite drops <strong>{LOOT.DROPS.elite}</strong> times
+          and a Mini-Boss <strong>{LOOT.DROPS.mini_boss}</strong> times as much as the others.
         </li>
         <li>
           If your template wins a floor alone, the floor pays <strong>{ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER}</strong>{' '}

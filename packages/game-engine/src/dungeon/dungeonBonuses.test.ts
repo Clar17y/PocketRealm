@@ -4,6 +4,7 @@ import {
   applyDungeonBonuses,
   isDungeonBonusId,
   restAfterDungeonFloor,
+  sumDungeonBonus,
   takeDungeonBonus,
 } from './dungeonBonuses';
 
@@ -27,6 +28,19 @@ function strengthened(bonuses: DungeonBonusId[], floor = 1) {
   return applyDungeonBonuses(PARTICIPANT, bonuses, 20, floor);
 }
 
+describe('sumDungeonBonus', () => {
+  it('lets a bonus that is taken again add half of what it added the time before', () => {
+    const rhythm = (times: number) =>
+      sumDungeonBonus(Array.from({ length: times }, () => 'battle_rhythm' as const), 'regenPercent');
+    expect([0, 1, 2, 3, 4].map(rhythm)).toEqual([0, 20, 30, 35, 37.5]);
+  });
+
+  it('counts every kind of bonus for itself, in whatever order they are taken', () => {
+    expect(sumDungeonBonus(['keen_edge', 'hawk_eye', 'keen_edge', 'hawk_eye'], 'damagePercent')).toBe(18);
+    expect(sumDungeonBonus(['hawk_eye', 'keen_edge', 'hawk_eye', 'keen_edge'], 'critChancePoints')).toBe(15);
+  });
+});
+
 describe('applyDungeonBonuses', () => {
   it('changes nothing without a bonus', () => {
     expect(strengthened([])).toEqual(PARTICIPANT);
@@ -34,7 +48,8 @@ describe('applyDungeonBonuses', () => {
 
   it('adds up bonuses that are taken more than once', () => {
     expect(strengthened(['keen_edge']).stats).toMatchObject({ damageMin: 8, damageMax: 22 });
-    expect(strengthened(['keen_edge', 'keen_edge', 'keen_edge']).stats).toMatchObject({ damageMin: 10, damageMax: 27 });
+    // 12% + 6% + 3%
+    expect(strengthened(['keen_edge', 'keen_edge', 'keen_edge']).stats).toMatchObject({ damageMin: 8, damageMax: 24 });
   });
 
   it('lets Giant Slayer count only where an elite or a mini-boss waits', () => {
@@ -49,14 +64,14 @@ describe('applyDungeonBonuses', () => {
     expect(stats.critChance).toBeCloseTo(0.14);
     expect(stats.critDamage).toBeCloseTo(0.3);
     expect(stats).toMatchObject({ defence: 30, magicDefence: 18, dodge: 5, evasion: 4 });
-    expect(staminaRegenPerRound).toBe(14);
-    expect(manaRegenPerRound).toBe(7);
+    expect(staminaRegenPerRound).toBe(12);
+    expect(manaRegenPerRound).toBe(6);
   });
 
   it('raises maximum HP', () => {
     const result = strengthened(['stout_heart', 'stout_heart']);
-    expect(result.maxHp).toBe(174);
-    expect(result.stats.maxHp).toBe(174);
+    expect(result.maxHp).toBe(168);
+    expect(result.stats.maxHp).toBe(168);
   });
 });
 
@@ -68,7 +83,7 @@ describe('restAfterDungeonFloor', () => {
 
   it('heals more with Mending and never above the maximum', () => {
     expect(restAfterDungeonFloor({ hp: 50, stamina: 100, mana: 79 }, MAXIMUMS, ['mending', 'mending']))
-      .toEqual({ hp: 103, stamina: 120, mana: 80 });
+      .toEqual({ hp: 95, stamina: 120, mana: 80 });
     expect(restAfterDungeonFloor({ hp: 149, stamina: 0, mana: 0 }, MAXIMUMS, ['mending']).hp).toBe(150);
   });
 });
@@ -76,8 +91,9 @@ describe('restAfterDungeonFloor', () => {
 describe('takeDungeonBonus', () => {
   const tired = { hp: 30, stamina: 10, mana: 5 };
 
-  it('heals at once with Second Wind', () => {
+  it('heals at once with Second Wind, as much the second time', () => {
     expect(takeDungeonBonus(tired, MAXIMUMS, [], 'second_wind')).toEqual({ hp: 105, stamina: 10, mana: 5 });
+    expect(takeDungeonBonus(tired, MAXIMUMS, ['second_wind'], 'second_wind')).toEqual({ hp: 105, stamina: 10, mana: 5 });
   });
 
   it('fills stamina and mana with Deep Breath', () => {
@@ -85,7 +101,8 @@ describe('takeDungeonBonus', () => {
   });
 
   it('fills what Stout Heart adds', () => {
-    expect(takeDungeonBonus(tired, MAXIMUMS, ['stout_heart'], 'stout_heart')).toEqual({ hp: 42, stamina: 10, mana: 5 });
+    expect(takeDungeonBonus(tired, MAXIMUMS, [], 'stout_heart')).toEqual({ hp: 42, stamina: 10, mana: 5 });
+    expect(takeDungeonBonus(tired, MAXIMUMS, ['stout_heart'], 'stout_heart')).toEqual({ hp: 36, stamina: 10, mana: 5 });
   });
 
   it('changes nothing else at once', () => {

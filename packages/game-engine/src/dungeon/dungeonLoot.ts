@@ -4,31 +4,24 @@ import {
   type DungeonBonusId,
   type EncounterMobRole,
 } from '@pocketrealm/shared';
-import type { ChestRarity } from '../exploration/encounterChest';
 import { sumDungeonBonus } from './dungeonBonuses';
 
 const { LOOT } = DUNGEON_CONSTANTS;
 
-/** The chest that the finds of a floor come from. */
-export function getDungeonLootRarity(floor: number): ChestRarity {
-  const rarities = Object.entries(LOOT.RARITY_FROM_FLOOR) as [ChestRarity, number][];
-  return rarities.reduce((best, [rarity, fromFloor]) => (floor >= fromFloor ? rarity : best), 'common' as ChestRarity);
+/** How often a monster drops something on this floor, before bonuses. */
+export function getDungeonDrops(role: EncounterMobRole, floor: number): number {
+  return LOOT.DROPS[role] * (1 + (floor - 1) / LOOT.FLOORS_PER_DROP);
 }
 
-/** The difficulty of the zones whose chests suit a player of this level. */
-export function getDungeonLootDifficulty(playerLevel: number): number {
-  return Math.max(1, LOOT.DIFFICULTY_FROM_LEVEL.filter((fromLevel) => playerLevel >= fromLevel).length);
-}
-
-/** How many finds a cleared floor pays. What is left of a whole one is the chance of another. */
-export function rollDungeonLootCount(
-  roles: readonly EncounterMobRole[],
+/** How often a beaten monster drops something. What is left of a whole number is the chance of one more. */
+export function rollDungeonDrops(
+  role: EncounterMobRole,
+  floor: number,
   bonuses: readonly DungeonBonusId[],
   byHand: boolean,
   rng: () => number = Math.random,
 ): number {
-  const rolls = roles.reduce((sum, role) => sum + LOOT.ROLLS_PER_MOB + LOOT.LEADER_ROLLS[role], 0);
-  const expected = rolls
+  const expected = getDungeonDrops(role, floor)
     * (1 + sumDungeonBonus(bonuses, 'lootPercent') / 100)
     * (byHand ? 1 : ENCOUNTER_SITE_CONSTANTS.AUTO_RESOLVE_DROP_MULTIPLIER);
   const whole = Math.floor(expected);

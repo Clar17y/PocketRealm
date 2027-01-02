@@ -1,4 +1,4 @@
-import { DUNGEON_CONSTANTS, type MobTemplate } from '@pocketrealm/shared';
+import { DUNGEON_CONSTANTS, normalizeEncounterMobRole, type MobTemplate } from '@pocketrealm/shared';
 
 type CurveName = keyof typeof DUNGEON_CONSTANTS.MOB_LEVEL_CURVES;
 
@@ -34,9 +34,8 @@ export function scaleDungeonMob<TMob extends MobTemplate>(
 ): TMob {
   const strength = getDungeonStrengthPercent(floor);
   const level = getDungeonMobLevel(playerLevel);
-  const named = familyRole === 'elite' || familyRole === 'mini_boss'
-    ? DUNGEON_CONSTANTS.NAMED_MOB_PERCENT[familyRole]
-    : { hp: 100, damage: 100, defence: 100 };
+  const role = normalizeEncounterMobRole(familyRole) ?? 'trash';
+  const named = role === 'trash' ? { hp: 100, damage: 100, defence: 100 } : DUNGEON_CONSTANTS.NAMED_MOB_PERCENT[role];
 
   const scale = (value: number, curve: CurveName, percent: number, divisor: number, minimum: number) => Math.max(
     minimum,

@@ -199,7 +199,7 @@ function askToLeave({ state, bonuses, loot }: DungeonRunView) {
   if (state === 'fighting') {
     return {
       title: 'Run away?',
-      message: `Your run ends here. Like a defeat, it costs ${getDungeonLootLoss(bonuses)}% of your loot.`,
+      message: `Your run ends here. Like a defeat, it costs ${Math.round(getDungeonLootLoss(bonuses))}% of your loot.`,
       confirmLabel: 'Run Away',
       cancelLabel: 'Keep Fighting',
       variant: 'danger' as const,

@@ -2,21 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { DungeonBonusId, EncounterMobRole, MobTemplate, RaidParticipant } from '@pocketrealm/shared';
 import { applyDungeonBonuses, restAfterDungeonFloor, takeDungeonBonus } from './dungeonBonuses';
 import examples from './dungeonExamples.json';
-import { getDungeonLootDifficulty, getDungeonLootRarity, keepDungeonLootAfterDefeat, rollDungeonLootCount } from './dungeonLoot';
+import { keepDungeonLootAfterDefeat, rollDungeonDrops } from './dungeonLoot';
 import { getDungeonMobLevel, getDungeonStrengthPercent, scaleDungeonMob } from './dungeonMobs';
 
 const ids = (bonuses: string[]) => bonuses as DungeonBonusId[];
 
 /** Rattle and Blood test their own dungeon with the same file. So a change here has to reach them too. */
 describe('the examples that every server has to follow', () => {
-  it('has the same strength, level, chests and zones', () => {
-    const results = (pairs: (number | string)[][], rule: (input: number) => number | string) =>
-      pairs.map(([input]) => [input, rule(Number(input))]);
+  it('has the same strength of the floors and level of the monsters', () => {
+    const results = (pairs: number[][], rule: (input: number) => number) => pairs.map(([input]) => [input, rule(input!)]);
 
     expect(results(examples.strengthPercentByFloor, getDungeonStrengthPercent)).toEqual(examples.strengthPercentByFloor);
     expect(results(examples.mobLevelByPlayerLevel, getDungeonMobLevel)).toEqual(examples.mobLevelByPlayerLevel);
-    expect(results(examples.chestRarityByFloor, getDungeonLootRarity)).toEqual(examples.chestRarityByFloor);
-    expect(results(examples.zoneDifficultyByPlayerLevel, getDungeonLootDifficulty)).toEqual(examples.zoneDifficultyByPlayerLevel);
   });
 
   it.each(examples.scaledMobs)('scales a level $mob.level $familyRole for level $playerLevel on floor $floor', (example) => {
@@ -46,9 +43,9 @@ describe('the examples that every server has to follow', () => {
   });
 
   it('pays and takes the same loot', () => {
-    for (const { roles, bonuses, byHand, fewest, most } of examples.finds) {
-      const count = (rng: () => number) => rollDungeonLootCount(roles as EncounterMobRole[], ids(bonuses), byHand, rng);
-      expect([count(() => 0.999_999), count(() => 0)]).toEqual([fewest, most]);
+    for (const { role, floor, bonuses, byHand, fewest, most } of examples.drops) {
+      const count = (rng: () => number) => rollDungeonDrops(role as EncounterMobRole, floor, ids(bonuses), byHand, rng);
+      expect([count(() => 0.999_999), count(() => 0)], `${role} on floor ${floor}`).toEqual([fewest, most]);
     }
     for (const { quantity, bonuses, kept } of examples.lootAfterDefeat) {
       expect(keepDungeonLootAfterDefeat([{ quantity }], ids(bonuses))).toEqual([{ quantity: kept }]);
