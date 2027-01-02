@@ -40,7 +40,7 @@ import { STAMINA_CONSTANTS, MANA_CONSTANTS, UI_TIMING_CONSTANTS } from '@pocketr
 
 import { applyStateUpdates, type StateSetters } from './applyStateUpdates';
 import type { Screen, PendingEncounter, LastCombat, LastCombatLogEntry, CombatPlaybackItem, CombatPlaybackQueueItem, BestiarySkipEntry, ActivityLogEntry, CharacterProgression, HpState } from './gameController.types';
-import { DEFAULT_CHARACTER_PROGRESSION } from './gameController.types';
+import { DEFAULT_CHARACTER_PROGRESSION, type StateUpdateOptions } from './gameController.types';
 export type { Screen, PendingEncounter, LastCombat, LastCombatLogEntry, CombatPlaybackItem, CombatPlaybackQueueItem, BestiarySkipEntry, ActivityLogEntry, CharacterProgression, HpState } from './gameController.types';
 import { buildLastCombat, isMobKnown } from './combatHelpers';
 export { isMobKnown } from './combatHelpers';
@@ -239,10 +239,14 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     manaStateRef.current = manaState;
   }, [manaState]);
 
-  const showLootRevealForItems = useCallback((items: InventoryItemDTO[]) => {
+  const rememberItems = useCallback((items: InventoryItemDTO[]) => {
     for (const item of items) {
       prevInventoryIdsRef.current.add(item.id);
     }
+  }, [prevInventoryIdsRef]);
+
+  const showLootRevealForItems = useCallback((items: InventoryItemDTO[]) => {
+    rememberItems(items);
 
     if (lootRevealRarityRef.current === 'none') return;
 
@@ -256,7 +260,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
       quantity: item.quantity,
       imageSrc: itemImageSrc(item.template.name, item.template.itemType),
     })));
-  }, [lootRevealRarityRef, prevInventoryIdsRef]);
+  }, [lootRevealRarityRef, rememberItems]);
 
   const activeScreenRef = useRef(activeScreen);
   useEffect(() => { activeScreenRef.current = activeScreen; }, [activeScreen]);
@@ -700,12 +704,12 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     setLootRevealItems(null);
   }, []);
 
-  const handleStateUpdates = useCallback(async (updates: StateUpdates) => {
-    applyStateUpdates(updates, stateSetters);
+  const handleStateUpdates = useCallback(async (updates: StateUpdates, { isLootShown = false }: StateUpdateOptions = {}) => {
+    applyStateUpdates(updates, isLootShown ? { ...stateSetters, onInventoryAdded: rememberItems } : stateSetters);
     if (updates.currentZoneId !== undefined) {
       await refreshCraftingRecipes().catch(() => undefined);
     }
-  }, [refreshCraftingRecipes, stateSetters]);
+  }, [refreshCraftingRecipes, rememberItems, stateSetters]);
 
   return {
     // Navigation

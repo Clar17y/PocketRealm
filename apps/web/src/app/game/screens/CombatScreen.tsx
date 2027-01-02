@@ -22,12 +22,12 @@ import { XpRateBadge } from '@/components/common/XpRateBadge';
 import { monsterImageSrc } from '@/lib/assets';
 import { relativeTime } from '@/lib/format';
 import { HP_CONSTANTS, TUTORIAL_STEP_COMBAT } from '@pocketrealm/shared';
-import type { HpState, LastCombat, LastCombatLogEntry, PendingEncounter } from '../gameController.types';
+import type { HpState, LastCombat, LastCombatLogEntry, PendingEncounter, StateUpdateOptions } from '../gameController.types';
 import type { RefreshPendingEncounterOptions } from '../hooks/useEncounterSites';
 import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { SubNav } from '@/components/common/SubNav';
 import { EncounterSiteCombatView } from '@/components/encounter/EncounterSiteCombatView';
-import type { EncounterPlayerState } from '@/lib/api/combat';
+import type { EncounterPlayerState, EncounterStartRoomResponse } from '@/lib/api/combat';
 import {
   autoResolveEncounterRoom,
   startEncounterRoom,
@@ -104,7 +104,7 @@ interface CombatScreenProps {
   /** Moves from the skill tree */
   unlockedActions?: string[];
   onActivateTemplate?: (templateId: string) => Promise<void>;
-  onStateUpdates?: (updates: StateUpdates) => void;
+  onStateUpdates?: (updates: StateUpdates, options?: StateUpdateOptions) => void;
   updateQuestProgress?: (updates?: QuestProgressUpdate[]) => void;
   refreshPendingEncounters?: (options?: RefreshPendingEncounterOptions) => Promise<PendingEncounter[] | undefined>;
   activatePendingLoot?: (sessionId: string) => Promise<void>;
@@ -238,6 +238,11 @@ export function CombatScreen({
   });
 
   const displayedFight = lastCombat?.fights?.[lastCombatFightIndex] ?? lastCombat;
+
+  /** What a fight in a camp has changed. The chest on the stage shows its contents itself. */
+  const takeOver = ({ stateUpdates, chestReward }: Pick<EncounterStartRoomResponse, 'stateUpdates' | 'chestReward'>) => {
+    if (stateUpdates) onStateUpdates?.(stateUpdates, { isLootShown: Boolean(chestReward) });
+  };
 
   const enterEncounterCombat = (site: PendingEncounter, opts?: { resumeSession?: boolean }) => {
     setActiveSiteCombat(buildActiveSiteCombat(site, opts));
@@ -379,23 +384,20 @@ export function CombatScreen({
             unlockedActions={unlockedActions ?? []}
             onAutoResolve={async () => {
               const result = await autoResolveEncounterRoom(activeSiteCombat.siteId);
-              if (result.stateUpdates) onStateUpdates?.(result.stateUpdates);
+              takeOver(result);
               updateQuestProgress?.(result.questProgress);
-              if (result.pendingLootSessionId) await activatePendingLoot?.(result.pendingLootSessionId);
               return result;
             }}
             onStartRoom={async () => {
               const result = await startEncounterRoom(activeSiteCombat.siteId);
               onActiveEncounterSiteIdChange?.(activeSiteCombat.siteId);
-              if (result.stateUpdates) onStateUpdates?.(result.stateUpdates);
-              if (result.pendingLootSessionId) await activatePendingLoot?.(result.pendingLootSessionId);
+              takeOver(result);
               return result;
             }}
             onResolveRound={async (choice) => {
               const result = await resolveEncounterRound(activeSiteCombat.siteId, choice);
-              if (result.stateUpdates) onStateUpdates?.(result.stateUpdates);
+              takeOver(result);
               updateQuestProgress?.(result.questProgress);
-              if (result.pendingLootSessionId) await activatePendingLoot?.(result.pendingLootSessionId);
               return result;
             }}
             onAbandon={async () => {
@@ -440,6 +442,7 @@ export function CombatScreen({
               refreshPendingEncounters?.();
               advanceTutorial?.(TUTORIAL_STEP_COMBAT);
             }}
+            onPendingLoot={(sessionId) => void activatePendingLoot?.(sessionId)}
             onActivateTemplate={onActivateTemplate ?? (async () => {})}
             setError={setError ?? (() => {})}
             resumeSession={activeSiteCombat.resumeSession}

@@ -57,8 +57,8 @@ export function AppShell({
             <h1 className="text-lg font-bold text-[var(--rpg-gold)] font-almendra rpg-gold-text-glow">PocketRealm</h1>
             <BackendSwitch />
           </div>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 text-sm">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+            <div className="flex shrink-0 items-center gap-2 text-sm">
               <Image
                 src={uiIconSrc('turn')}
                 alt="Turns"
@@ -114,7 +114,8 @@ export function AppShell({
             )}
             {username && (
               <div
-                className="relative"
+                // A long name must not make the page wider than a phone.
+                className="relative min-w-0"
                 onBlur={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropdownOpen(false);
                 }}
@@ -127,13 +128,13 @@ export function AppShell({
                     onKeyDown={(e) => { if (e.key === 'Escape') setDropdownOpen(false); }}
                     aria-expanded={dropdownOpen}
                     aria-haspopup="menu"
-                    className="flex items-center gap-1 text-sm text-[var(--rpg-text-secondary)] hover:text-[var(--rpg-text-primary)] transition-colors"
+                    className="flex w-full items-center gap-1 text-sm text-[var(--rpg-text-secondary)] hover:text-[var(--rpg-text-primary)] transition-colors"
                   >
-                    {username}
+                    <span className="truncate">{username}</span>
                     <span className="text-xs opacity-60">▾</span>
                   </button>
                 ) : (
-                  <span className="text-sm text-[var(--rpg-text-secondary)]">{username}</span>
+                  <span className="block truncate text-sm text-[var(--rpg-text-secondary)]">{username}</span>
                 )}
 
                 {dropdownOpen && (

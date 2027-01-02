@@ -13,6 +13,7 @@ import type {
 } from '@pocketrealm/shared';
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
 import type { CombatAction } from '@pocketrealm/shared';
+import type { Rarity } from '../rarity';
 
 // Shared event modifier types
 export interface EventModifierBadge {
@@ -585,6 +586,13 @@ export interface EncounterFleeResult {
   recoveryCost: number | null;
 }
 
+/** The chest at the end of a camp */
+export interface ChestReward {
+  rarity: Rarity;
+  materials: Array<{ itemTemplateId: string; name: string; quantity: number }>;
+  recipe?: { recipeId: string; name: string } | null;
+}
+
 export interface EncounterAutoResolveResponse {
   outcome: 'cleared' | 'defeated' | 'site_cleared';
   rounds: EncounterRoundSnapshot[];
@@ -592,11 +600,7 @@ export interface EncounterAutoResolveResponse {
   /** Attacks announced for the first round. Not every server sends them yet. */
   telegraphs?: MobTelegraphEntry[];
   byHand?: boolean;
-  chestReward?: {
-    rarity: string;
-    materials: Array<{ itemTemplateId: string; name: string; quantity: number }>;
-    recipe?: { recipeId: string; name: string } | null;
-  };
+  chestReward?: ChestReward | null;
   pendingLootSessionId?: string | null;
   fleeResult?: EncounterFleeResult | null;
   respawnedTo?: { townId: string; townName: string } | null;
@@ -633,7 +637,7 @@ export interface EncounterStartRoomResponse extends Partial<NextRoundView> {
   telegraphs?: MobTelegraphEntry[];
   /** True when all remaining rooms decayed — site auto-cleared with chest reward. */
   siteAutoCleared?: boolean;
-  chestReward?: EncounterAutoResolveResponse['chestReward'];
+  chestReward?: ChestReward | null;
   pendingLootSessionId?: string | null;
   stateUpdates?: StateUpdates;
 }
@@ -645,7 +649,7 @@ export interface EncounterManualRoundResponse extends Partial<NextRoundView> {
   playerState: EncounterPlayerState;
   outcome: 'ongoing' | 'cleared' | 'defeated' | 'site_cleared';
   siteCleared: boolean;
-  chestReward?: EncounterAutoResolveResponse['chestReward'];
+  chestReward?: ChestReward | null;
   completionRewards?: Record<string, unknown>;
   pendingLootSessionId?: string | null;
   fleeResult?: EncounterFleeResult | null;

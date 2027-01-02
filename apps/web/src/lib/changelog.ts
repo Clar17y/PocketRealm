@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.92',
+    date: '2027-01-02',
+    title: 'Open the Chest',
+    summary:
+      'When the last monster of a camp has fallen, the chest it was guarding drops onto the stage: a wooden one in camps with one or two rooms, a golden one in larger camps. Open it, and everything in it turns up one piece after the other, with its picture and with a recipe if you are lucky. The loot no longer shows before the fight is over. If your backpack has no room for all of it, you choose what to keep after you have seen the chest. Long names of attacks and characters no longer run off the screen of a phone.',
+  },
+  {
     version: '0.91',
     date: '2027-01-02',
     title: 'Every Monster Redrawn',

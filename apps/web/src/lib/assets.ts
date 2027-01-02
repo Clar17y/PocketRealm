@@ -1,3 +1,5 @@
+import { rarityMeetsThreshold, type Rarity } from './rarity';
+
 function slugify(value: string): string {
   return value
     .trim()
@@ -90,6 +92,12 @@ export function moveImageSrc(actionId: string): string {
 /** A piece of equipment as the hero of the fight screen wears it, drawn by scripts/hero-gear/build.ts. */
 export function heroGearSrc(itemName: string): string {
   return `/assets/hero/hero_${slugify(itemName)}.webp`;
+}
+
+/** The chest of a camp is wooden, and golden from the rarity of a camp with three rooms on. */
+export function chestImageSrc(rarity: Rarity, isOpen: boolean): string {
+  const material = rarityMeetsThreshold(rarity, 'rare') ? 'gold' : 'wood';
+  return `/assets/chests/chest_${material}${isOpen ? '_open' : ''}-pixelated-128.webp`;
 }
 
 const DUNGEON_BACKGROUNDS = [

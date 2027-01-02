@@ -8,6 +8,7 @@ import { CopyButton } from '@/components/common/CopyButton';
 import { DockedActionBar } from '@/components/common/DockedActionBar';
 import { RoomProgressBar, TemplateQuickSwitch, CombatRoundLog } from '@/components/common/combat';
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
+import { LootCard } from '@/components/common/LootCard';
 import { ANNOUNCED_ATTACKS_HOW_TO } from '@/components/combat/announcedAttacks.constants';
 import { FightModeBar } from '@/components/combat/FightModeBar';
 import { FightStage } from '@/components/combat/FightStage';
@@ -18,8 +19,12 @@ import { TEMPLATE_BONUS } from '@/components/combat/templateBonus.constants';
 import { TemplateBonusNote } from '@/components/combat/TemplateBonusNote';
 import { XpGrantList } from '@/components/combat/XpGrantList';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
+import { useHasLeft } from '@/hooks/useHasLeft';
+import { usePendingLootAfter } from '@/hooks/usePendingLootAfter';
+import { getStaggerDelay } from '@/lib/animations';
 import { monsterImageSrc, zoneImageSrc } from '@/lib/assets';
 import { formatEncounterSiteShareText } from '@/lib/combatShare';
+import { titleCaseFromSnake } from '@/lib/format';
 import type {
   EncounterAutoResolveResponse,
   EncounterStartRoomResponse,
@@ -27,15 +32,24 @@ import type {
   EncounterRoundChoice,
   EncounterRoundSnapshot,
   EncounterPlayerState,
-  EncounterFleeResult,
 } from '@/lib/api/combat';
 import { formatEncounterMobDisplayName, mobBaseName, parseEncounterMobSlot } from '@pocketrealm/shared';
 import type {
   CombatTemplateData, ExpeditionMobInfo, ExpeditionRoundLog, MobTelegraphEntry, NextRoundView,
 } from '@pocketrealm/shared';
+import { CampChest } from './CampChest';
+import { chestLoot } from './chestLoot';
 
 type CombatState = 'room_preview' | 'auto_playback' | 'manual_combat' | 'room_result';
-type EncounterSkillXpGrants = NonNullable<EncounterAutoResolveResponse['skillXpGrants']>;
+
+/** How a fight has ended, and what the player has from it */
+type FightEnd = Pick<
+  EncounterAutoResolveResponse,
+  'outcome' | 'chestReward' | 'pendingLootSessionId' | 'skillXpGrants' | 'fleeResult' | 'respawnedTo' | 'stateUpdates'
+>;
+
+/** The loot turns up one piece after the other. */
+const LOOT_STEP_MS = 160;
 
 export interface EncounterSiteCombatViewProps {
   siteId: string;
@@ -60,6 +74,8 @@ export interface EncounterSiteCombatViewProps {
     siteAutoCleared?: boolean;
   }>;
   onComplete: (outcome: 'cleared' | 'defeated' | 'abandoned') => void;
+  /** Lets the player choose what to keep of loot that has no room in the backpack. */
+  onPendingLoot: (sessionId: string) => void;
   onActivateTemplate: (templateId: string) => Promise<void>;
   setError: (msg: string | null) => void;
   /** If true, probe for an existing combat session on mount and auto-resume */
@@ -114,21 +130,16 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   const [targetMobId, setTargetMobId] = useState<string | null>(null);
   const [isAskingToAbandon, setIsAskingToAbandon] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [outcome, setOutcome] = useState<'cleared' | 'defeated' | 'site_cleared' | null>(null);
-  const [chestReward, setChestReward] = useState<EncounterAutoResolveResponse['chestReward'] | null>(null);
-  const [fleeResult, setFleeResult] = useState<EncounterFleeResult | null>(null);
-  const [respawnedTo, setRespawnedTo] = useState<string | null>(null);
-  const [xpGrants, setXpGrants] = useState<EncounterSkillXpGrants>([]);
+  /** Known before the stage has played the last rounds */
+  const [end, setEnd] = useState<FightEnd | null>(null);
+  const [isChestOpen, setIsChestOpen] = useState(false);
 
   const shareText = useMemo(() => {
     if (roundLogs.length === 0) return '';
 
+    const xpGrants = end?.skillXpGrants ?? [];
     return formatEncounterSiteShareText({
-      outcome: outcome === 'defeated'
-        ? 'Defeat'
-        : outcome === 'cleared' || outcome === 'site_cleared'
-          ? 'Victory'
-          : 'In Progress',
+      outcome: !end ? 'In Progress' : end.outcome === 'defeated' ? 'Defeat' : 'Victory',
       siteName: props.siteName,
       room: currentRoom,
       totalRooms: props.totalRooms,
@@ -138,9 +149,18 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         skillXpGrants: xpGrants,
         loot: [],
       },
-      chestReward,
+      chestReward: end?.chestReward,
     });
-  }, [chestReward, currentRoom, outcome, props.siteName, props.totalRooms, roundLogs, xpGrants]);
+  }, [currentRoom, end, props.siteName, props.totalRooms, roundLogs]);
+
+  // The screen closes with Done, or when the player goes elsewhere.
+  usePendingLootAfter(true, end?.pendingLootSessionId ?? null, props.onPendingLoot);
+  const hasLeft = useHasLeft();
+
+  const finish = (result: FightEnd) => {
+    setEnd(result);
+    if (hasLeft.current && result.pendingLootSessionId) props.onPendingLoot(result.pendingLootSessionId);
+  };
 
   // Auto-playback state
   const [playbackRounds, setPlaybackRounds] = useState<EncounterRoundSnapshot[]>([]);
@@ -156,11 +176,16 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     };
   }, []);
 
+  /** Gives the round on the stage its time. Skip cuts it short. */
+  const waitForRound = () => new Promise<void>(resolve => {
+    playbackResolveRef.current = resolve;
+    playbackTimerRef.current = setTimeout(() => { playbackTimerRef.current = null; playbackResolveRef.current = null; resolve(); }, 1200);
+  });
+
   const showStartedRoom = (room: EncounterStartRoomResponse, nextState: CombatState) => {
     if (room.siteAutoCleared) {
       // The monsters have all gone in the meantime, and the chest is there already
-      setOutcome('site_cleared');
-      setChestReward(room.chestReward ?? null);
+      finish({ ...room, outcome: 'site_cleared' });
       setState('room_result');
       return;
     }
@@ -207,26 +232,17 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       setPlaybackRounds(result.rounds);
       isPlayingBackRef.current = true;
       setState('auto_playback');
-      setOutcome(result.outcome);
-      if (result.chestReward) setChestReward(result.chestReward);
-      if (result.fleeResult) setFleeResult(result.fleeResult);
-      if (result.respawnedTo) setRespawnedTo(result.respawnedTo.townName);
-      if (result.skillXpGrants) setXpGrants(result.skillXpGrants);
-
-      const waitForNextRound = () => new Promise<void>(resolve => {
-        playbackResolveRef.current = resolve;
-        playbackTimerRef.current = setTimeout(() => { playbackTimerRef.current = null; playbackResolveRef.current = null; resolve(); }, 1200);
-      });
+      finish(result);
 
       // Start animated playback
-      if (shownRounds === 0 && result.telegraphs?.length) await waitForNextRound();
+      if (shownRounds === 0 && result.telegraphs?.length) await waitForRound();
       for (const snapshot of result.rounds.slice(shownRounds)) {
         if (!isPlayingBackRef.current) break;
 
         setRoundLogs(prev => [...prev, snapshot.log]);
         setMobs(prev => updateMobsFromSnapshot(prev, snapshot.mobStates));
         setPlayerState(snapshot.playerState);
-        await waitForNextRound();
+        await waitForRound();
       }
 
       isPlayingBackRef.current = false;
@@ -275,19 +291,14 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       setRoundLogs(prev => [...prev, result.roundLog]);
       setMobs(prev => updateMobsFromSnapshot(prev, result.mobStates));
       setPlayerState(result.playerState);
-      setNextRound(readNextRound(result));
 
-      if (result.outcome === 'cleared' || result.outcome === 'site_cleared') {
-        setOutcome(result.outcome);
-        if (result.chestReward) setChestReward(result.chestReward);
-        if (result.skillXpGrants) setXpGrants(result.skillXpGrants);
-        setState('room_result');
-      } else if (result.outcome === 'defeated') {
-        setOutcome('defeated');
-        if (result.fleeResult) setFleeResult(result.fleeResult);
-        if (result.respawnedTo) setRespawnedTo(result.respawnedTo.townName);
-        setState('room_result');
+      if (result.outcome === 'ongoing') {
+        setNextRound(readNextRound(result));
+        return;
       }
+      finish({ ...result, outcome: result.outcome });
+      await waitForRound();
+      setState('room_result');
     } catch (err) {
       props.setError((err as Error).message ?? 'Failed to resolve round');
     } finally {
@@ -314,7 +325,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       const nextRoom = await props.onAdvanceRoom();
       if (nextRoom.siteAutoCleared) {
         // All remaining rooms decayed — site auto-cleared
-        setOutcome('site_cleared');
+        setEnd({ outcome: 'site_cleared' });
         setState('room_result');
         return;
       }
@@ -324,11 +335,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
       setFirstTelegraphs([]);
       setRoundLogs([]);
       setNextRound(null);
-      setOutcome(null);
-      setChestReward(null);
-      setFleeResult(null);
-      setRespawnedTo(null);
-      setXpGrants([]);
+      setEnd(null);
       setTargetMobId(null);
       setState('room_preview');
     } catch (err) {
@@ -342,10 +349,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     setLoading(true);
     try {
       const room = await props.onStartRoom();
-      setOutcome(null);
-      setFleeResult(null);
-      setRespawnedTo(null);
-      setXpGrants([]);
+      setEnd(null);
       setTargetMobId(null);
       showStartedRoom(room, 'room_preview');
     } catch (err) {
@@ -367,7 +371,10 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
     }
   }, [props.onAbandon, props.onComplete]);
 
-  const { stageRef, resultRef } = useFightInView(state, state === 'room_result');
+  /** On the stage once the last monster has fallen */
+  const chest = state === 'room_result' ? end?.chestReward : null;
+  const isResultShown = state === 'room_result' && (!chest || isChestOpen);
+  const { stageRef, resultRef } = useFightInView(state, isResultShown);
 
   // --- Render ---
 
@@ -421,11 +428,15 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
                 <h3 className="text-sm font-pixel text-[var(--rpg-gold)]">{props.siteName}</h3>
                 <span className="text-xs text-[var(--rpg-text-secondary)]">{props.mobFamilyName}</span>
               </div>
-              <RoomProgressBar currentRoom={currentRoom} totalRooms={props.totalRooms} />
+              <RoomProgressBar
+                currentRoom={currentRoom}
+                totalRooms={props.totalRooms}
+                isCleared={state === 'room_result' && end?.outcome !== 'defeated'}
+              />
             </>
           }
           hero={{ name: 'You', ...playerState, effects: playerState.activeEffects }}
-          foes={mobs.map((mob) => ({
+          foes={chest ? [] : mobs.map((mob) => ({
             id: mob.id,
             name: formatEncounterMobDisplayName(mob, { includeRole: false }),
             role: mob.role,
@@ -435,8 +446,11 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
             effects: mob.activeEffects,
             warning: telegraphs.find(({ mobId }) => mobId === mob.id),
           }))}
+          prize={chest && <CampChest rarity={chest.rarity} isOpen={isChestOpen} onOpen={() => setIsChestOpen(true)} />}
           beats={beatsOfRounds(roundLogs)}
-          caption={(lastLog || telegraphs.length > 0 || state === 'manual_combat') && (
+          caption={chest ? (
+            <p><span className="text-[var(--rpg-gold)]">Site cleared!</span> The monsters were guarding this chest.</p>
+          ) : (lastLog || telegraphs.length > 0 || state === 'manual_combat') && (
             <RoundCaption
               log={lastLog}
               totalRounds={state === 'auto_playback' ? playbackRounds.length : undefined}
@@ -509,11 +523,17 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
         </div>
       )}
 
+      {chest && !isChestOpen && (
+        <DockedActionBar>
+          <PixelButton variant="gold" className="w-full" onClick={() => setIsChestOpen(true)}>Open the Chest</PixelButton>
+        </DockedActionBar>
+      )}
+
       {/* Room result */}
-      {state === 'room_result' && (
+      {isResultShown && end && (
         <div ref={resultRef} className={CLEAR_OF_BARS}>
           <PixelCard>
-            {(outcome === 'cleared') && currentRoom < props.totalRooms && (
+            {end.outcome === 'cleared' && currentRoom < props.totalRooms && (
               <>
                 <h3 className="text-sm font-pixel text-[var(--rpg-green-light)]">
                   Room {currentRoom} Cleared!
@@ -521,7 +541,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
                 <p className="text-xs text-[var(--rpg-text-secondary)] mt-1">
                   {roundLogs.length} rounds, {Math.floor(playerState.hp)}/{playerState.maxHp} HP left
                 </p>
-                <XpGrantList grants={xpGrants} />
+                <XpGrantList grants={end.skillXpGrants ?? []} />
                 {templateSwitch}
                 <div className="mt-2">
                   <PixelButton onClick={handleContinue} disabled={loading}>
@@ -531,49 +551,42 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
               </>
             )}
 
-            {(outcome === 'site_cleared' || (outcome === 'cleared' && currentRoom >= props.totalRooms)) && (
+            {(end.outcome === 'site_cleared' || (end.outcome === 'cleared' && currentRoom >= props.totalRooms)) && (
               <>
                 <h3 className="text-sm font-pixel text-[var(--rpg-gold)]">
-                  Site Cleared!
+                  {chest ? `${titleCaseFromSnake(chest.rarity)} Chest` : 'Site Cleared!'}
                 </h3>
-                {chestReward && (
-                  <div className="mt-2 space-y-1">
-                    <span className="text-xs font-pixel text-[var(--rpg-gold)]">
-                      {chestReward.rarity.charAt(0).toUpperCase() + chestReward.rarity.slice(1)} Chest
-                    </span>
-                    {chestReward.materials.map(m => (
-                      <div key={m.itemTemplateId} className="text-xs text-[var(--rpg-text-primary)]">
-                        {m.name} x{m.quantity}
-                      </div>
+                {chest && (
+                  <div className="my-2 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                    {chestLoot(chest, end.stateUpdates).map((item, index) => (
+                      <LootCard key={item.name} item={item} delay={getStaggerDelay(index, LOOT_STEP_MS, Infinity)} />
                     ))}
-                    {chestReward.recipe && (
-                      <div className="text-xs text-[var(--rpg-blue-light)]">
-                        Recipe: {chestReward.recipe.name}
-                      </div>
-                    )}
                   </div>
                 )}
-                <XpGrantList grants={xpGrants} />
+                {end.pendingLootSessionId && (
+                  <p className="mt-2 text-sm text-[var(--rpg-gold)]">Your backpack has no room for all of it. Choose next what to keep.</p>
+                )}
+                <XpGrantList grants={end.skillXpGrants ?? []} />
                 <div className="mt-2">
                   <PixelButton onClick={() => props.onComplete('cleared')}>Done</PixelButton>
                 </div>
               </>
             )}
 
-            {outcome === 'defeated' && (
+            {end.outcome === 'defeated' && (
               <>
                 <h3 className="text-sm font-pixel text-[var(--rpg-red)]">
-                  {fleeResult?.isRecovering ? 'Knocked Out' : 'Defeated'} in Room {currentRoom}
+                  {end.fleeResult?.isRecovering ? 'Knocked Out' : 'Defeated'} in Room {currentRoom}
                 </h3>
                 <div className="text-xs text-[var(--rpg-text-secondary)] mt-1 space-y-0.5">
-                  {fleeResult?.isRecovering && respawnedTo && (
-                    <p>You were knocked out and woke up in {respawnedTo}.</p>
+                  {end.fleeResult?.isRecovering && end.respawnedTo && (
+                    <p>You were knocked out and woke up in {end.respawnedTo.townName}.</p>
                   )}
-                  {fleeResult && !fleeResult.isRecovering && (
-                    <p>You escaped with {fleeResult.remainingHp} HP.</p>
+                  {end.fleeResult && !end.fleeResult.isRecovering && (
+                    <p>You escaped with {end.fleeResult.remainingHp} HP.</p>
                   )}
-                  {fleeResult?.goldLost ? (
-                    <p>Lost {fleeResult.goldLost.toLocaleString()} gold.</p>
+                  {end.fleeResult?.goldLost ? (
+                    <p>Lost {end.fleeResult.goldLost.toLocaleString()} gold.</p>
                   ) : null}
                   <p>Retrying charges the turn cost again.</p>
                 </div>
