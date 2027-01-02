@@ -29,7 +29,8 @@ const NUMBER_PX = 24;
 const SMALL_NUMBER_PX = 16;
 /** Where numbers that rise at the same time start, right and down from the middle of the figure, for large ones. */
 const NUMBER_PLACES_PX = [[0, 0], [-46, 8], [46, 8], [-24, 32], [24, 32]];
-const NUMBERS_PER_ROW = 3;
+/** The same for a figure at the left edge of the stage. At the right edge they are the other way round. */
+const EDGE_PLACES_PX = [[0, 0], [0, 32], [46, 8], [46, 40]];
 const ROW_PX = 32;
 
 /** So long the picture of a move is seen. In a single fight the next one comes after 800 ms. */
@@ -46,11 +47,16 @@ function percent(share: number): string {
 }
 
 /** Words are too wide to stand side by side. Each has a row of its own, below the numbers. */
-function placeOf(pop: StagePop, pops: StagePop[]): number[] {
+function placeOf(pop: StagePop, pops: StagePop[], edge?: 'left' | 'right'): number[] {
+  const places = edge ? EDGE_PLACES_PX : NUMBER_PLACES_PX;
   const numbers = pops.filter(({ tone }) => tone !== 'note');
-  if (pop.tone !== 'note') return NUMBER_PLACES_PX[numbers.indexOf(pop) % NUMBER_PLACES_PX.length];
+  if (pop.tone !== 'note') {
+    const [right, down] = places[numbers.indexOf(pop) % places.length];
+    return [edge === 'right' ? -right : right, down];
+  }
   const words = pops.filter(({ tone }) => tone === 'note');
-  return [0, ROW_PX * (Math.ceil(numbers.length / NUMBERS_PER_ROW) + words.indexOf(pop))];
+  const rows = places.slice(0, numbers.length).map(([, down]) => Math.floor(down / ROW_PX) + 1);
+  return [0, ROW_PX * (Math.max(0, ...rows) + words.indexOf(pop))];
 }
 
 /** The attack that is coming, above the head of the monster that makes it. */
@@ -82,12 +88,14 @@ interface StageFigureProps {
   warning?: StageWarning;
   /** Stands at the right edge of the stage. */
   isLast?: boolean;
+  /** Stands so close to this edge that there is no room for numbers on that side. */
+  edge?: 'left' | 'right';
   hasSmallNumbers?: boolean;
   className: string;
 }
 
 export function StageFigure({
-  id, imageSrc, gear = {}, beats, pace, isDuel, effects, isFallen, warning, isLast, hasSmallNumbers, className,
+  id, imageSrc, gear = {}, beats, pace, isDuel, effects, isFallen, warning, isLast, edge, hasSmallNumbers, className,
 }: StageFigureProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -193,7 +201,7 @@ export function StageFigure({
         ));
         return ownPops.map((pop, index) => {
           const { text, tone, landsAt } = pop;
-          const [right, down] = placeOf(pop, ownPops).map((px) => px * (numberPx / NUMBER_PX));
+          const [right, down] = placeOf(pop, ownPops, edge).map((px) => px * (numberPx / NUMBER_PX));
           return (
             <span
               key={`${key}-${index}`}

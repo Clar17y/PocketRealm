@@ -70,6 +70,10 @@ function boxAt(side: 'left' | 'right', { inset, feet }: Place, size: number): CS
   return { [side]: px(inset), top: px(feet - size), width: px(size), height: px(size) };
 }
 
+function isAtEdge({ inset }: Place): boolean {
+  return inset < FIGURE_SIZE / 2;
+}
+
 function healthColour(share: number): string {
   return share <= LOW_SHARE ? 'var(--rpg-red)' : 'var(--rpg-green-light)';
 }
@@ -155,7 +159,8 @@ function Enemy({ mob, hp, place, isBoss, isCrowded, isTarget, warning, beats, pa
         effects={mob.activeEffects}
         isFallen={isFallen}
         warning={warning}
-        isLast={place.inset < FIGURE_SIZE / 2}
+        isLast={isAtEdge(place)}
+        edge={isAtEdge(place) && !isBoss ? 'right' : undefined}
         hasSmallNumbers
         className="size-full"
       />
@@ -292,6 +297,7 @@ export function RaidStage({
                 pace={pace}
                 isDuel={false}
                 isFallen={healthOf(id) <= 0}
+                edge={isAtEdge(place) ? 'left' : undefined}
                 hasSmallNumbers
                 className="size-full"
               />
