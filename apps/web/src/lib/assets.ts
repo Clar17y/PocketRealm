@@ -105,6 +105,11 @@ export function chestImageSrc(rarity: Rarity, isOpen: boolean): string {
   return `/assets/chests/chest_${material}${isOpen ? '_open' : ''}-pixelated-128.webp`;
 }
 
+/** Somebody or something from the road scenes, all poses side by side, drawn by scripts/monster-art/scenes.py. */
+export function sceneImageSrc(name: string): string {
+  return `/assets/scenes/scene_${name}.webp`;
+}
+
 const DUNGEON_BACKGROUNDS = [
   zoneImageSrc('Cave Entrance'),
   zoneImageSrc('Deep Mines'),
