@@ -159,7 +159,7 @@ export function FightStage({
   const lookOfMove = (move: StageMove) => {
     if (move.by === STAGE_HERO) {
       const look = lookOf(move, { name: hero.name, gear: heroGear });
-      return isGroup ? afterRun(look) : look;
+      return isGroup && !move.isSecondHit ? afterRun(look) : look;
     }
     const foe = foes.find(({ id }) => id === move.by);
     // Only another player has no picture.

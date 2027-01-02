@@ -65,15 +65,16 @@ function thrust(colours: Ramp = steel): Attack {
 function smash(colours: Ramp = earth): Attack {
   return (isStrong) => (isStrong ? {
     ...strike(200, [
-      [200, 760, dust(38)],
-      [200, 620, ripples(colours, 12, 48)],
+      // The ground shakes even if the fist misses.
+      [200, 760, dust(38, 'targets')],
+      [200, 620, ripples(colours, 12, 48, { where: 'targets' })],
       [200, 460, burst(gold, 20)],
       [200, 820, debris(STONES, 9, 36, { height: 30 })],
     ]),
     isQuake: true,
   } : strike(150, [
     [150, 380, burst(gold, 13)],
-    [150, 560, dust(22)],
+    [150, 560, dust(22, 'targets')],
     [150, 560, debris([SPRITES.pebble], 4, 18)],
   ]));
 }

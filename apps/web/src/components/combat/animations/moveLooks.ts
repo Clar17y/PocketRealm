@@ -282,7 +282,7 @@ const MOVE_LOOKS: Record<string, Look> = {
     stance: 'charge',
     landsMs: 240,
     parts: [
-      [20, 560, stamp(SPRITES.axe, { from: [-6, -46], up: 0.56 })],
+      [20, 560, stamp(SPRITES.axe, { where: 'targets', from: [-6, -46], up: 0.56 })],
       [240, 500, burst(blood, 20)],
       [240, 560, sparks(blood, 22, 34)],
       [240, 740, debris([SPRITES.drop], 7, 28, { up: 0.4, height: 22 })],

@@ -6,7 +6,7 @@ import type { BossActiveEffect, WornGear } from '@pocketrealm/shared';
 import { EffectPill } from '@/components/common/combat';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { cn } from '@/lib/utils';
-import { act, play, react } from './figureMotion';
+import { act, canAnimate, play, react } from './figureMotion';
 import { damageLandsAt, isPlayerMove, STAGE_HERO } from './fightStageUtils';
 import type { StagePop, StageWarning, TimedBeat } from './fightStageUtils';
 import { HeroFigure } from './HeroFigure';
@@ -98,8 +98,9 @@ export function StageFigure({
   const ownMove = imageSrc ? undefined : beat?.moves.find(({ by, actionId }) => by === id && isPlayerMove(actionId));
 
   useEffect(() => {
-    if (!beat || !rootRef.current) return;
-    const parts = { root: rootRef.current, body: bodyRef.current, figure: figureRef.current, pose: poseRef.current };
+    const root = rootRef.current;
+    if (!beat || !canAnimate(root)) return;
+    const parts = { root, body: bodyRef.current, figure: figureRef.current, pose: poseRef.current };
     act(parts, beat.moves.filter(({ by }) => by === id), isDuel, pace);
     react(parts, id, beat.moves, pace);
 

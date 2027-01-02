@@ -135,7 +135,9 @@ function renderRoom(props: Partial<React.ComponentProps<typeof EncounterSiteComb
       {...props}
     />,
   );
-  const monsters = () => [...container.querySelectorAll('section[aria-label="Fight"] img')].map((image) => image.getAttribute('src'));
+  /** All who stand on the stage, and the chest, without the pictures of their moves. */
+  const monsters = () => [...container.querySelectorAll('section[aria-label="Fight"] img:not(.stage-sign *, [aria-live] *)')]
+    .map((image) => image.getAttribute('src'));
   const caption = () => container.querySelector('[aria-live="polite"]')?.textContent;
   const warnings = () => container.querySelectorAll('.stage-preparing').length;
   const roomsDone = () => screen.getAllByRole('progressbar')[0].getAttribute('aria-valuenow');

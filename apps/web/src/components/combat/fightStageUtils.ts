@@ -7,11 +7,11 @@ export const STAGE_HERO = 'hero';
 /** The only opponent of a single fight. In a room every monster goes by its own id. */
 export const STAGE_FOE = 'foe';
 
-/** A second hit begins when the first attack is over. */
-const SECOND_HIT_DELAY_MS = 340;
+/** A second hit begins when the first has landed. */
+const SECOND_HIT_PAUSE_MS = 90;
 /** In a room all monsters answer in the same round, one after the other, once the player's attack has landed. */
-const ANSWER_DELAY_MS = 550;
-const ANSWER_PAUSE_MS = 220;
+const ANSWER_DELAY_MS = 480;
+const ANSWER_PAUSE_MS = 160;
 const ANSWER_GAP_MS = 160;
 /** However many they are, the last one begins so long after the first. */
 const ANSWERS_MS = 400;
@@ -270,17 +270,21 @@ export function timeBeat(beat: StageBeat, lookOf: (move: StageMove) => Look): Ti
     const look = lookOf(move);
     return { ...move, look, startsAt, landsAt: startsAt + look.landsMs };
   };
-  const own = beat.moves.filter(({ isAnswer }) => !isAnswer)
-    .map((move) => begin(move, move.isSecondHit ? SECOND_HIT_DELAY_MS : 0));
+  const lastLandingOf = (moves: TimedMove[]) => Math.max(0, ...moves.map(({ landsAt }) => landsAt));
+
+  const own = beat.moves.filter(({ isAnswer, isSecondHit }) => !isAnswer && !isSecondHit).map((move) => begin(move, 0));
+  own.push(...beat.moves.filter(({ isSecondHit }) => isSecondHit)
+    .map((move) => begin(move, lastLandingOf(own) + SECOND_HIT_PAUSE_MS)));
   const answers = beat.moves.filter(({ isAnswer }) => isAnswer);
-  const firstAt = Math.max(ANSWER_DELAY_MS, ...own.map(({ landsAt }) => landsAt + ANSWER_PAUSE_MS));
+  const firstAt = Math.max(ANSWER_DELAY_MS, lastLandingOf(own) + ANSWER_PAUSE_MS);
   const gap = Math.min(ANSWER_GAP_MS, ANSWERS_MS / Math.max(1, answers.length - 1));
   return { ...beat, moves: [...own, ...answers.map((move, index) => begin(move, firstAt + index * gap))] };
 }
 
-/** When a figure is first hurt in a beat. */
+/** When the health of a figure changes: with the first attack that hurts it, or else with a wound that bleeds on. */
 export function damageLandsAt(beat: TimedBeat | undefined, id: string): number | undefined {
-  return beat?.moves.find(({ pops }) => pops.some((pop) => pop.target === id && isDamage(pop)))?.landsAt;
+  const hurting = beat?.moves.filter(({ pops }) => pops.some((pop) => pop.target === id && isDamage(pop))) ?? [];
+  return (hurting.find(({ actionId }) => actionId) ?? hurting.at(0))?.landsAt;
 }
 
 /** The moves of players have a picture, those of monsters have none. */
