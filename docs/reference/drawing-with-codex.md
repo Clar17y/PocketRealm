@@ -1,13 +1,13 @@
 # Drawing pictures with Codex
 
-The monsters with their ten affixes, the raid equipment and the combat moves were drawn by Codex in January 2027. The
-scripts in `scripts/monster-art` write its orders and turn its drawings into the files of the game.
+The monsters with their ten affixes, the raid equipment, the combat moves and the people of the road scenes were drawn by
+Codex in January 2027. The scripts in `scripts/monster-art` write its orders and turn its drawings into the files of the game.
 
 | Step | How |
 | --- | --- |
-| Write the orders | `python scripts/monster-art/texts.py OUT` (monsters) or `moves.py orders OUT` (moves). One text per sheet, and `runs.json` with two reference pictures for each. |
+| Write the orders | `python scripts/monster-art/texts.py OUT` (monsters), `moves.py orders OUT` (moves) or `scenes.py orders OUT` (road scenes). One text per sheet, and `runs.json` with two reference pictures for each. |
 | Draw | One `codex exec` per text, see below. About 40 seconds for a sheet of four figures, 1254 x 1254 pixels. |
-| Cut | `python scripts/monster-art/sprites.py SHEETS OUT [monster ...]` or `moves.py cut SHEETS OUT`. Needs numpy and Pillow. Prints what deserves a second look. |
+| Cut | `python scripts/monster-art/sprites.py SHEETS OUT [monster ...]`, `moves.py cut SHEETS OUT` or `scenes.py cut SHEETS OUT`. Needs numpy and Pillow. Prints what deserves a second look. |
 | Look at every picture | See "What goes wrong". |
 | Copy | Into `apps/web/public/assets`. `apps/web/src/lib/assets.test.ts` names every picture that is missing. |
 

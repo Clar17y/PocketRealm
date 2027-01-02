@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoadSceneData, RoadSceneResult } from '@pocketrealm/shared';
+import { HeroGearProvider } from './combat/HeroFigure';
 import { RoadSceneWindow } from './RoadSceneWindow';
 
 const scene: RoadSceneData = {
@@ -21,17 +22,19 @@ function show(more: Partial<Props> = {}) {
   const onChoose = vi.fn();
   const onClose = vi.fn();
   const windowWith = (changes: Partial<Props>) => (
-    <RoadSceneWindow
-      scene={scene}
-      end={null}
-      wallet={{ gold: 0, turns: 60, skills: [{ skillType: 'alchemy', level: 3 }], guildTaxRate: 0 }}
-      error={null}
-      isBusy={false}
-      onChoose={onChoose}
-      onClose={onClose}
-      {...more}
-      {...changes}
-    />
+    <HeroGearProvider equipment={[]}>
+      <RoadSceneWindow
+        scene={scene}
+        end={null}
+        wallet={{ gold: 0, turns: 60, skills: [{ skillType: 'alchemy', level: 3 }], guildTaxRate: 0 }}
+        error={null}
+        isBusy={false}
+        onChoose={onChoose}
+        onClose={onClose}
+        {...more}
+        {...changes}
+      />
+    </HeroGearProvider>
   );
   const { rerender } = render(windowWith({}));
   return { onChoose, onClose, change: (changes: Partial<Props>) => rerender(windowWith(changes)) };
@@ -109,13 +112,16 @@ describe('in a browser that can draw', () => {
     const shown = show({ scene: shortcut });
     act(() => { vi.advanceTimersByTime(500); });
     // The price has been paid by now.
-    shown.change({ end, wallet: { gold: 0, turns: 0, skills: [], guildTaxRate: 0 } });
-    return shown;
+    const paid = { end, wallet: { gold: 0, turns: 0, skills: [], guildTaxRate: 0 } };
+    shown.change(paid);
+    return { ...shown, reload: () => shown.change(paid) };
   }
 
   it('plays what comes of the choice before it tells it', () => {
-    const { onChoose, onClose } = choose();
+    const { onChoose, onClose, reload } = choose();
     act(() => { vi.advanceTimersByTime(1000); });
+    // The game loads the equipment again, as after every trip. That must not begin the scene again.
+    reload();
     screen.getByText(shortcut.text);
     expect(screen.queryByText(text)).toBeNull();
     const take = screen.getByRole('button', { name: /^Take the shortcut/ });

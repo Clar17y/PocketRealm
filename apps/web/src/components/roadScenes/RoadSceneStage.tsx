@@ -33,7 +33,9 @@ interface RoadSceneStageProps {
  * For a scene that the website doesn't know yet it only shows the zone.
  */
 export function RoadSceneStage({ sceneKey, zoneName, end, isPlayed, onPlayed }: RoadSceneStageProps) {
-  const gear = useHeroGear();
+  const worn = useHeroGear();
+  // The game can load the equipment again meanwhile. That must not begin the scene again.
+  const [gear] = useState(worn);
   const look = zoneLook(zoneName);
   const staging = STAGINGS[sceneKey];
   const [hasPicture, setHasPicture] = useState(true);

@@ -28,6 +28,7 @@ pocketrealm/                       # npm workspaces monorepo
 │       │   │   ├── screens/       # 67 game screens/modules
 │       │   │   ├── combat/        # Fight stage, grid of moves, combat playback UI; animations/ has the looks of all attacks
 │       │   │   ├── dungeon/       # Endless Dungeon
+│       │   │   ├── roadScenes/    # The stage of the road scenes; stagings/ has all scenes
 │       │   │   ├── exploration/   # Exploration playback UI
 │       │   │   ├── guild/         # 15 guild UI components
 │       │   │   ├── leaderboard/   # Leaderboard table
