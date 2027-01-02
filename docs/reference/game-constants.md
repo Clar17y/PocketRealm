@@ -15,7 +15,7 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 | `DURABILITY_CONSTANTS` | Degradation, repair costs, broken penalties |
 | `GATHERING_CONSTANTS` | Turn cost, base yield, yield scaling |
 | `GEM_CONSTANTS` / `GEM_CRIT_CONSTANTS` | Gem drops and crit bonuses |
-| `CRAFTING_CONSTANTS` | Turn cost, crit chances, salvage rates |
+| `CRAFTING_CONSTANTS` | Turn cost, crit chances, salvage rates, limits of [Crafting Orders](crafting-orders.md) |
 | `INVENTORY_CONSTANTS` | Capacity limits, stash size |
 | `SELL_CONSTANTS` | Item sell pricing |
 | `ITEM_RARITY_CONSTANTS` | Rarity tiers, bonus slots, upgrade rates |

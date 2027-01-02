@@ -272,6 +272,14 @@ WAITING ──(scheduled start)──→ ACTIVE ──(all rounds resolved)─�
 - **Attributes on gear**: Luck is the only one, and a point counts as much as a point of the attribute. Gear, sets and the forge never give Spirit, Speed or Perception
 - **Gem crit bonuses**: gems provide crit chance/damage bonuses per `GEM_CRIT_CONSTANTS`
 
+## Crafting Orders
+
+- A player can order 1 to 10 rare, epic or legendary pieces of a recipe. The order crafts and forges until they are done, or until its limit is reached or the materials or turns run out
+- Odds and turns are those of crafting and forging by hand. Two pieces of a rarity are forged at once. Scrolls for crafting crits and the forge are not used, and the player's own pieces stay untouched
+- XP, guild XP and quests count each craft. A piece that the forge has lifted to the ordered rarity counts as crafted for achievements
+- Crafts and orders go into the backpack or the stash. Into the stash also with a backpack that is full or too heavy
+- All rules: [Crafting Orders](reference/crafting-orders.md)
+
 ## Resource System (Stamina & Mana)
 
 - Passive regen per second based on skill levels

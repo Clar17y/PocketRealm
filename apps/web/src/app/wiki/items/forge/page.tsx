@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ITEM_RARITY_CONSTANTS } from '@pocketrealm/shared';
+import { CRAFTING_CONSTANTS, ITEM_RARITY_CONSTANTS } from '@pocketrealm/shared';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { FormulaBlock } from '@/components/wiki/FormulaBlock';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
@@ -9,7 +9,7 @@ const { Var, Out, Const, Op, Comment } = FormulaBlock;
 export const metadata: Metadata = {
   title: 'Forge & Upgrades',
   description:
-    'Forge upgrade success rates, luck bonus, reroll costs, and turn cost discount per crafting level.',
+    'Forge upgrade success rates, luck bonus, crafting orders, reroll costs, and turn cost discount per crafting level.',
 };
 
 const upgradeRarities = ['common', 'uncommon', 'rare', 'epic'] as const;
@@ -70,6 +70,31 @@ export default function ForgePage() {
           { name: 'FORGE_LUCK_SUCCESS_BONUS_CAP', value: `${(ITEM_RARITY_CONSTANTS.FORGE_LUCK_SUCCESS_BONUS_CAP * 100).toFixed(0)}%`, description: 'Maximum luck bonus to success chance' },
         ]}
       />
+
+      <h2>Orders</h2>
+      <p>
+        Instead of crafting and forging piece by piece, you can order up to{' '}
+        <strong>{CRAFTING_CONSTANTS.ORDER_MAX_PIECES}</strong> rare, epic or
+        legendary pieces of gear on the crafting screen. An order crafts one
+        piece at a time and forges two pieces of the same rarity as soon as they
+        are there, until yours are done.
+      </p>
+      <ul>
+        <li>
+          Chances and turn costs are the same as by hand, including your
+          discount. Scrolls are not used.
+        </li>
+        <li>
+          You set how many crafts an order may take, up to{' '}
+          {CRAFTING_CONSTANTS.ORDER_MAX_CRAFTS.toLocaleString()}. It also ends
+          when your materials or turns run out.
+        </li>
+        <li>
+          You keep what is left over: at most one piece of each lower rarity,
+          and one more if your turns ran out.
+        </li>
+        <li>Pieces that you already have are never used.</li>
+      </ul>
 
       <h2>Reroll Costs</h2>
       <p>

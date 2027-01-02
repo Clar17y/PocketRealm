@@ -101,6 +101,7 @@ POST   /gathering/mine
 ```
 GET    /crafting/recipes
 POST   /crafting/craft
+POST   /crafting/order             # Craft and forge until the wanted pieces are done, see crafting-orders.md
 POST   /crafting/forge/upgrade
 POST   /crafting/forge/reroll
 POST   /crafting/salvage
