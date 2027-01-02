@@ -97,3 +97,35 @@ export interface CraftingMaterial {
   templateId: string;
   quantity: number;
 }
+
+/** Where crafted items go */
+export type CraftDestination = 'inventory' | 'stash';
+
+/** The rarities that can be ordered. An order crafts and forges until its pieces are done. */
+export type CraftOrderRarity = Extract<ItemRarity, 'rare' | 'epic' | 'legendary'>;
+
+/** Why an order ended: the pieces are done, the most crafts were made, or materials or turns ran out */
+export type CraftOrderEnd = 'done' | 'limit' | 'materials' | 'turns';
+
+export type RarityCounts = Partial<Record<ItemRarity, number>>;
+
+export interface CraftOrderSummary {
+  rarity: CraftOrderRarity;
+  /** How many pieces were asked for, and how many of that rarity or better came out */
+  pieces: number;
+  finished: number;
+  end: CraftOrderEnd;
+  /** What crafting alone brought */
+  crafted: RarityCounts;
+  /** Forgings by the rarity of the two pieces that went in, and how many of them worked */
+  forged: RarityCounts;
+  worked: RarityCounts;
+}
+
+/** A server that takes orders sends this with the recipes */
+export interface CraftOrderOffer {
+  maxCrafts: number;
+  maxPieces: number;
+  /** What the guild's crafting bonus is worth in points of Luck. The website needs it to work out the chances. */
+  guildLuck: number;
+}

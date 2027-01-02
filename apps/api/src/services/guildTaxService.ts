@@ -5,7 +5,7 @@ import { AppError } from '../middleware/errorHandler';
 import { lockPlayers } from '../utils/rowLocks';
 import { calculateTreasuryCap } from './guildService';
 import { getHasActivePremiumEntitlement } from './premiumEntitlement';
-import { spendPlayerTurnsTx, type SpendTurnsResult } from './turnBankService';
+import { getTurnState, spendPlayerTurnsTx, type SpendTurnsResult } from './turnBankService';
 
 export interface TaxResult {
   preTaxAmount: number;
@@ -43,6 +43,14 @@ export function calculateInflatedCost(baseCost: number, taxRatePercent: number):
 export function calculateEffectiveTurns(turns: number, taxRatePercent: number): number {
   if (taxRatePercent <= 0) return turns;
   return Math.floor(turns * (1 - taxRatePercent / 100));
+}
+
+/** The highest turn cost that `spendWithTaxTx` can take from the player now. */
+export async function getTurnsBeforeTax(playerId: string): Promise<number> {
+  const [{ currentTurns }, { taxRate }] = await Promise.all([getTurnState(playerId), getPlayerTaxRate(playerId)]);
+  let turns = calculateEffectiveTurns(currentTurns, taxRate);
+  while (calculateInflatedCost(turns, taxRate) > currentTurns) turns--;
+  return turns;
 }
 
 export function taxInfoFromResult(result: TaxResult): TaxInfo | null {

@@ -427,6 +427,16 @@ export const CRAFTING_CONSTANTS = {
 
   /** Sanity cap for craft request payload — not a gameplay limit */
   MAX_CRAFT_QUANTITY_SANITY: 99999,
+
+  /** The most pieces of gear that one craft can put into the stash, which has no slots that limit it */
+  STASH_MAX_PIECES: 50,
+
+  // Orders: craft and forge until the wanted pieces are done
+  ORDER_RARITIES: ['rare', 'epic', 'legendary'],
+  /** The most crafts in one order */
+  ORDER_MAX_CRAFTS: 1000,
+  /** The most finished pieces in one order */
+  ORDER_MAX_PIECES: 10,
 } as const;
 
 // =============================================================================

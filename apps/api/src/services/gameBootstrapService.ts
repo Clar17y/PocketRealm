@@ -2,7 +2,7 @@ import { resolveAchievementTitleDisplay } from '@pocketrealm/shared/utils/titleD
 import { TALENT_TREE_DEFINITIONS } from '@pocketrealm/shared/constants/talentTreeDefinitions';
 import { shouldResetWindowCap } from '@pocketrealm/game-engine';
 import { prisma } from '@pocketrealm/database';
-import { QUERY_LIMITS, type CraftingMaterial } from '@pocketrealm/shared';
+import { QUERY_LIMITS } from '@pocketrealm/shared';
 import { AppError } from '../middleware/errorHandler';
 import type { AuthPayload } from '../middleware/auth';
 import { getTurnState } from './turnBankService';
@@ -17,8 +17,7 @@ import { getSkillPoints } from './skillPointService';
 import { getActiveBuffs } from './buffService';
 import { getExpeditionCooldowns } from './expeditionService';
 import { getActiveEventsForZone } from './worldEventService';
-import { getCachedCraftingRecipes } from './staticDataCacheService';
-import { buildRecipeDiscoveryHint, parseMaterials } from './crafting/helpers';
+import { listRecipes } from './crafting/recipeList';
 import { getPlayerGuild } from './guildService';
 import { getTemplates as getCombatTemplates } from './combatTemplateService';
 
@@ -27,13 +26,6 @@ interface BootstrapZonesPayload {
   zones: unknown[];
   connections: unknown[];
   undiscoveredZones?: unknown[];
-}
-
-interface MaterialTemplateSummary {
-  id: string;
-  name: string;
-  itemType: string;
-  stackable: boolean;
 }
 
 function getBootstrapZonesPayload(response: Awaited<ReturnType<typeof listZones>>): BootstrapZonesPayload {
@@ -212,70 +204,6 @@ async function getExpeditionCooldownPayload(playerId: string) {
   return getExpeditionCooldowns(membership.guildId, playerId);
 }
 
-async function getCraftingPayload(playerId: string, currentZoneId: string | null) {
-  const [learnedAdvancedRecipes, currentZone, recipes] = await Promise.all([
-    prisma.playerRecipe.findMany({
-      where: { playerId },
-      select: { recipeId: true },
-    }) as Promise<Array<{ recipeId: string }>>,
-    currentZoneId
-      ? prisma.zone.findUnique({
-          where: { id: currentZoneId },
-          select: { name: true, maxCraftingLevel: true },
-        })
-      : Promise.resolve(null),
-    getCachedCraftingRecipes(),
-  ]);
-  const learnedRecipeIds = new Set(learnedAdvancedRecipes.map((entry) => entry.recipeId));
-
-  const visible = recipes.map((recipe) => {
-    const isAdvanced = Boolean(recipe.isAdvanced);
-    const isDiscovered = !isAdvanced || learnedRecipeIds.has(recipe.id);
-
-    return {
-      id: recipe.id,
-      skillType: recipe.skillType,
-      requiredLevel: recipe.requiredLevel,
-      resultTemplate: recipe.resultTemplate,
-      isAdvanced,
-      isDiscovered,
-      discoveryHint: isDiscovered ? null : buildRecipeDiscoveryHint(recipe.mobFamily),
-      soulbound: Boolean(recipe.soulbound),
-      mobFamilyId: recipe.mobFamilyId ?? null,
-      turnCost: recipe.turnCost,
-      materials: parseMaterials(recipe.materials),
-      materialTemplates: [] as MaterialTemplateSummary[],
-      xpReward: recipe.xpReward,
-    };
-  });
-
-  const allMaterialIds = new Set<string>();
-  for (const recipe of visible) {
-    for (const material of recipe.materials) allMaterialIds.add(material.templateId);
-  }
-
-  const materialIds = Array.from(allMaterialIds);
-  const templates = materialIds.length > 0
-    ? await prisma.itemTemplate.findMany({
-        where: { id: { in: materialIds } },
-        select: { id: true, name: true, itemType: true, stackable: true },
-      })
-    : [];
-  const byId = new Map(templates.map((template) => [template.id, template]));
-
-  for (const recipe of visible) {
-    recipe.materialTemplates = recipe.materials
-      .map((material: CraftingMaterial) => byId.get(material.templateId))
-      .filter((template): template is MaterialTemplateSummary => Boolean(template));
-  }
-
-  return {
-    recipes: visible,
-    zoneCraftingLevel: currentZone ? currentZone.maxCraftingLevel : 0,
-    zoneName: currentZone?.name ?? null,
-  };
-}
-
 export async function getGameBootstrap(playerId: string) {
   const player = await getPlayerPayload(playerId);
   const authPlayer: AuthPayload = {
@@ -288,7 +216,7 @@ export async function getGameBootstrap(playerId: string) {
 
   const zonesResponsePromise = listZones({ player: authPlayer });
   const craftingPromise = zonesResponsePromise.then((response) =>
-    getCraftingPayload(playerId, getBootstrapZonesPayload(response).currentZoneId)
+    listRecipes(playerId, getBootstrapZonesPayload(response).currentZoneId)
   );
 
   const [

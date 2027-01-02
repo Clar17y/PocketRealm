@@ -12,10 +12,9 @@ import {
   rollBonusStatsForRarity,
 } from '@pocketrealm/game-engine';
 import { AppError } from '../../middleware/errorHandler';
-import { getPlayerProgressionState } from '../../services/attributesService';
 import { getBuffValue, hasActiveBuff, consumeBuff, consumeBuffStandalone } from '../../services/buffService';
 import { asyncHandler } from '../../utils/asyncHandler';
-import { getEquipmentStats } from '../../services/equipmentService';
+import { getForgeLuck } from '../../services/equipmentService';
 import { spendWithTaxTx, taxInfoFromResult } from '../../services/guildTaxService';
 import { assertNotRecovering, getOwnedItem, trackAchievements } from '../../utils/routeHelpers.js';
 import { toInventoryItemDTO, fetchInventoryMeta, fetchBuffDTOs, buildInventoryStateUpdates } from '../../services/stateUpdateHelpers';
@@ -84,11 +83,7 @@ forgeRouter.post('/upgrade', asyncHandler(async (req, res) => {
       }
       return { turnSpend: spent, taxResult: tax };
     });
-    const [equipmentStats, progression] = await Promise.all([
-      getEquipmentStats(playerId),
-      getPlayerProgressionState(playerId),
-    ]);
-    const totalLuck = equipmentStats.luck + progression.attributes.luck;
+    const totalLuck = await getForgeLuck(playerId);
     const successChance = calculateForgeUpgradeSuccessChance(currentRarity, totalLuck);
     if (successChance === null) {
       throw new AppError(400, 'Legendary items cannot be upgraded', 'MAX_RARITY');

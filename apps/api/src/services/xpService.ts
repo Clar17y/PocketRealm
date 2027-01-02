@@ -24,12 +24,14 @@ export interface GrantXpResult {
   skillPointsGained: number;
 }
 
+/** `times` is for the same gain many times in one action, such as the crafts of an order. */
 export async function grantSkillXp(
   playerId: string,
   skillType: SkillType,
   rawXpGain: number,
   now: Date = new Date(),
   guildXpBoost?: number,
+  times = 1,
 ): Promise<GrantXpResult> {
   // Guild XP boost can be fetched outside the transaction (not consumed, no race)
   const xpBoost = guildXpBoost ?? (await getPlayerGuildModifiers(playerId)).xpBoost;
@@ -81,7 +83,8 @@ export async function grantSkillXp(
       skill.level,
       currentWindowXpGained,
       rawXpGain,
-      skillType
+      skillType,
+      times,
     );
 
     // Apply boost AFTER efficiency so boosts give a genuine percentage increase

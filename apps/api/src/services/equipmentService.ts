@@ -166,13 +166,24 @@ async function sumWornGear(playerId: string): Promise<WornStats> {
   return { pieces, attack, rangedPower, magicPower, accuracy, armor, magicDefence, health, dodge, luck, critChance, critDamage, inventorySlots };
 }
 
-/** The Luck that counts in crafting and gathering. */
-export async function getProfessionLuck(playerId: string, numbers: GameNumbers): Promise<number> {
+async function getLuck(playerId: string): Promise<{ gear: number; attribute: number }> {
   const [equipmentStats, progression] = await Promise.all([
     getEquipmentStats(playerId),
     getPlayerProgressionState(playerId),
   ]);
-  return equipmentStats.luck + progression.attributes.luck * numbers['CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK'];
+  return { gear: equipmentStats.luck, attribute: progression.attributes.luck };
+}
+
+/** The Luck that counts in crafting and gathering. */
+export async function getProfessionLuck(playerId: string, numbers: GameNumbers): Promise<number> {
+  const { gear, attribute } = await getLuck(playerId);
+  return gear + attribute * numbers['CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK'];
+}
+
+/** The Luck that counts in the forge. */
+export async function getForgeLuck(playerId: string): Promise<number> {
+  const { gear, attribute } = await getLuck(playerId);
+  return gear + attribute;
 }
 
 export async function equipItem(
