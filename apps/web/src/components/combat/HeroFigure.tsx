@@ -16,7 +16,7 @@ export function posePosition(pose: HeroPose): string {
 }
 
 /** From front to back. An empty slot shows the linen clothes under the armour, if it has any. */
-const LAYERS: { slot: EquipmentSlot | 'body'; empty?: string }[] = [
+export const LAYERS: { slot: EquipmentSlot | 'body'; empty?: string }[] = [
   { slot: 'off_hand' },
   { slot: 'head', empty: 'linen head' },
   { slot: 'gloves', empty: 'linen gloves' },
