@@ -97,13 +97,13 @@ SOMEBODY = [
         'standing upright and happy, without the board, one arm bent to show its strength',
         'standing, leaning forward to the left with both fists raised and angry red eyes, without the board',
     ]),
-    ('goblin_painter', 44, 1, 'a small green goblin with long pointed ears and a long nose, in a grey smock full of spots of paint and a floppy red beret', [
+    ('goblin_painter', 44, 1, 'a small green goblin with long pointed ears and a short flat nose, in a grey smock full of spots of paint and a floppy red beret', [
         'seen from behind at an angle, painting to the right with a long brush, its tongue between its teeth',
         'turned to the left, with a brush and a wooden palette in its hands, chin up, very proud',
         'shy, head lowered, dark green cheeks, both hands behind its back',
         'furious, jumping to the left and swinging a big brush like a club',
     ]),
-    ('goblin_clerk', 42, 0, 'a small green goblin with long pointed ears and a long nose, big round spectacles, a high white collar and a black waistcoat', [
+    ('goblin_clerk', 42, 0, 'a small green goblin with long pointed ears and a short flat nose, big round spectacles, a high white collar and a black waistcoat', [
         'with a long sheet of paper in one hand and a large feather pen in the other, nodding very seriously',
         'holding out half a potato to the left like a stamp, with dark blue ink on its flat side',
         'in panic, both hands on its head, three sheets of paper in the air around it',
@@ -120,7 +120,7 @@ PAIRS = [
         ('woodcutter', 'the same woodcutter, the axe standing on the ground beside him, holding out a small purse to the left'),
     ]),
     ('strangers', {'merchant': 54, 'traveller': 54}, [
-        ('merchant', 'a plump merchant with a blue hat and a yellow coat, tangled from head to foot in loose white threads of silk: arms spread wide for a hug, overjoyed'),
+        ('merchant', 'a plump merchant with a blue hat and an orange coat, tangled from head to foot in loose white threads of silk: arms spread wide for a hug, overjoyed'),
         ('merchant', 'the same merchant running to the left with high knees, white threads flying behind him'),
         ('traveller', 'a gaunt traveller with unkempt grey hair and a long brown coat full of patches, one foot in a boot and the other one bare: furious, swinging a single boot above his head'),
         ('traveller', 'the same traveller hitting down to the left with the boot in his hand'),
