@@ -1,48 +1,70 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpeditionRoundLog, MobActionLogEntry, PlayerAttackEntry } from '@pocketrealm/shared';
 import type { LastCombatLogEntry } from '@/app/game/gameController.types';
-import { beatOfLogEntry, beatOfRound, STAGE_FOE, STAGE_HERO, warningAt } from './fightStageUtils';
+import type { Look, Stance } from './animations/animations.types';
+import {
+  actionIdOf, beatOfLogEntry, beatOfRound, damageLandsAt, isPlayerMove, STAGE_FOE, STAGE_HERO, timeBeat, warningAt,
+} from './fightStageUtils';
+import type { StageBeat, StageMove } from './fightStageUtils';
 
 function line(entry: Partial<LastCombatLogEntry>): LastCombatLogEntry {
   return { round: 1, actor: 'combatantA', action: 'attack', message: '', ...entry };
 }
 
-/** What the player reads and who steps forward, without the timing. */
-function seen({ pops, strikes }: ReturnType<typeof beatOfLogEntry>) {
+/** What the player reads, and who attacks whom with what success. */
+function seen({ moves }: StageBeat) {
   return {
-    words: pops.map(({ target, text, tone }) => `${target}: ${text} (${tone})`),
-    strikes: strikes.map(({ by }) => by),
+    words: moves.flatMap(({ pops }) => pops).map(({ target, text, tone }) => `${target}: ${text} (${tone})`),
+    attacks: moves.filter(({ actionId, targets }) => actionId && targets.length > 0)
+      .map(({ by, targets }) => [by, ...targets.map(({ id, outcome }) => `${outcome} ${id}`)].join(' ')),
   };
 }
 
 describe('beatOfLogEntry', () => {
   it('shows the damage of a hit, a critical one in gold', () => {
     expect(seen(beatOfLogEntry([line({ roll: 80, damage: 12 })], 0)))
-      .toEqual({ words: ['foe: -12 (damage)'], strikes: [STAGE_HERO] });
+      .toEqual({ words: ['foe: -12 (damage)'], attacks: ['hero hit foe'] });
     expect(seen(beatOfLogEntry([line({ actor: 'combatantB', roll: 99, damage: 30, isCritical: true })], 0)))
-      .toEqual({ words: ['hero: -30 (critical)'], strikes: [STAGE_FOE] });
+      .toEqual({ words: ['hero: -30 (critical)'], attacks: ['foe hit hero'] });
   });
 
   it('calls a miss by its name on both sides', () => {
-    expect(seen(beatOfLogEntry([line({ roll: 3 })], 0)).words).toEqual(['foe: Miss (note)']);
-    expect(seen(beatOfLogEntry([line({ actor: 'combatantB', roll: 3 })], 0)).words).toEqual(['hero: Dodged (note)']);
+    expect(seen(beatOfLogEntry([line({ roll: 3 })], 0)))
+      .toEqual({ words: ['foe: Miss (note)'], attacks: ['hero miss foe'] });
+    expect(seen(beatOfLogEntry([line({ actor: 'combatantB', roll: 3 })], 0)))
+      .toEqual({ words: ['hero: Dodged (note)'], attacks: ['foe miss hero'] });
   });
 
   it('shows an attack that Counter or Ward stopped', () => {
     const blocked = line({ actor: 'combatantB', interactionResult: 'B blocked by Counter' });
-    expect(seen(beatOfLogEntry([blocked], 0))).toEqual({ words: ['hero: Blocked (note)'], strikes: [STAGE_FOE] });
-    expect(seen(beatOfLogEntry([{ ...blocked, action: 'defend' }], 0))).toEqual({ words: [], strikes: [] });
+    expect(seen(beatOfLogEntry([blocked], 0))).toEqual({ words: ['hero: Blocked (note)'], attacks: ['foe blocked hero'] });
+    expect(seen(beatOfLogEntry([{ ...blocked, action: 'defend' }], 0))).toEqual({ words: [], attacks: [] });
   });
 
-  it('lets nobody step forward for a bleeding wound or a potion', () => {
-    expect(seen(beatOfLogEntry([line({ damage: 4 })], 0))).toEqual({ words: ['foe: -4 (damage)'], strikes: [] });
-    expect(seen(beatOfLogEntry([line({ action: 'potion', healAmount: 20, healResourceType: 'stamina' })], 0)))
-      .toEqual({ words: ['hero: +20 STA (heal)'], strikes: [] });
+  it('lets nobody attack for a bleeding wound or a potion', () => {
+    const bleed = beatOfLogEntry([line({ action: 'spell', spellName: 'Bleed', damage: 4 })], 0);
+    expect(seen(bleed)).toEqual({ words: ['foe: -4 (damage)'], attacks: [] });
+    expect(bleed.moves).toMatchObject([{ label: 'Bleed', targets: [{ id: STAGE_FOE }] }]);
+
+    const potion = line({ action: 'potion', actionId: 'use_stamina_potion', healAmount: 20, healResourceType: 'stamina' });
+    expect(seen(beatOfLogEntry([potion], 0))).toEqual({ words: ['hero: +20 STA (heal)'], attacks: [] });
   });
 
-  it('lets the same fighter step forward again for a second hit', () => {
+  it('aims a move without damage at the opponent if it weakens them', () => {
+    const buff = line({ action: 'spell', actionId: 'eagle_eye', spellName: 'Eagle Eye', effectsApplied: [] });
+    const weakened = { stat: 'evasion', modifier: -20, duration: 3, target: 'combatantB' as const };
+
+    expect(seen(beatOfLogEntry([buff], 0))).toEqual({ words: [], attacks: [] });
+    expect(seen(beatOfLogEntry([{ ...buff, effectsApplied: [weakened] }], 0))).toEqual({ words: [], attacks: ['hero hit foe'] });
+  });
+
+  it('makes no move of a line that only tells something', () => {
+    expect(beatOfLogEntry([line({ message: 'Young Wolf falls defeated!', actionId: 'light_attack' })], 0).moves).toEqual([]);
+  });
+
+  it('lets the same fighter attack again for a second hit', () => {
     expect(seen(beatOfLogEntry([line({ damage: 9, doubleHit: true })], 0)))
-      .toEqual({ words: ['foe: -9 (damage)'], strikes: [STAGE_HERO] });
+      .toEqual({ words: ['foe: -9 (damage)'], attacks: ['hero hit foe'] });
   });
 
   it('keeps the guard up for the whole round of a defence', () => {
@@ -52,7 +74,7 @@ describe('beatOfLogEntry', () => {
 
   it('says that a staggered monster loses its move', () => {
     const lost = line({ actor: 'combatantB', action: 'defend', forcedActionReason: 'staggered' });
-    expect(seen(beatOfLogEntry([lost], 0))).toEqual({ words: ['foe: Staggered (note)'], strikes: [] });
+    expect(seen(beatOfLogEntry([lost], 0))).toEqual({ words: ['foe: Staggered (note)'], attacks: [] });
   });
 });
 
@@ -124,64 +146,69 @@ function round(phases: Partial<ExpeditionRoundLog['phases']>): ExpeditionRoundLo
 }
 
 describe('beatOfRound', () => {
-  it('lets the hero strike first and the monsters answer one after the other', () => {
-    const { strikes, pops } = beatOfRound(round({
+  it('shows the attack of the hero and the answers of the monsters', () => {
+    expect(seen(beatOfRound(round({
       playerAttacks: [attack],
-      mobActions: [answer('wolf', { damageTaken: 7 }), answer('boar', { blocked: true })],
-    }));
-
-    expect(strikes.map(({ by }) => by)).toEqual([STAGE_HERO, 'wolf', 'boar']);
-    const delays = strikes.map(({ delayMs }) => delayMs);
-    expect(delays).toEqual([...delays].sort((a, b) => a - b));
-    expect(new Set(delays).size).toBe(3);
-    expect(pops.map(({ target, text }) => `${target}: ${text}`)).toEqual(['wolf: -20', 'hero: -7', 'hero: Blocked']);
+      mobActions: [answer('wolf', { damageTaken: 7 }), answer('boar', { blocked: true }), answer('rat', { dodged: true })],
+    })))).toEqual({
+      words: ['wolf: -20 (damage)', 'hero: -7 (damage)', 'hero: Blocked (note)', 'hero: Dodged (note)'],
+      attacks: ['hero hit wolf', 'wolf hit hero', 'boar blocked hero', 'rat miss hero'],
+    });
   });
 
-  it('shows a second hit after the first and before the answers', () => {
-    const { strikes, pops } = beatOfRound(round({
-      playerAttacks: [attack, { ...attack, hitRollValue: undefined, totalDamage: 11 }],
-      mobActions: [answer('wolf', { damageTaken: 7 })],
-    }));
-
-    expect(strikes.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf']);
-    expect(pops.map(({ text }) => text)).toEqual(['-20', '-11', '-7']);
-    const delays = pops.map(({ delayMs }) => delayMs);
-    expect(delays).toEqual([...delays].sort((a, b) => a - b));
-    expect(new Set(delays).size).toBe(3);
+  it('makes one move of an attack that hits several monsters', () => {
+    expect(seen(beatOfRound(round({
+      playerAttacks: [attack, { ...attack, targetMobId: 'boar', hit: false, totalDamage: 0 }, { ...attack, targetMobId: 'rat', crit: true }],
+    })))).toEqual({
+      words: ['wolf: -20 (damage)', 'boar: Miss (note)', 'rat: -20 (critical)'],
+      attacks: ['hero hit wolf miss boar hit rat'],
+    });
   });
 
-  it('shows the damage of a missed attack where it bounced to', () => {
+  it('sends a missed attack to where it bounced to, with the damage it does there', () => {
     const bounce = { targetMobName: 'x', hitChance: 50, hitRollValue: 10, attackerHitScore: 5, defenderAvoidScore: 5 };
-    const { pops } = beatOfRound(round({
-      playerAttacks: [{
-        ...attack,
-        splashCascade: [
-          { ...bounce, targetMobId: 'boar', hit: false },
-          { ...bounce, targetMobId: 'rat', hit: true, totalDamage: 20 },
-        ],
-      }],
-    }));
+    const splashCascade = [
+      { ...bounce, targetMobId: 'boar', hit: false },
+      { ...bounce, targetMobId: 'rat', hit: true, totalDamage: 20 },
+    ];
 
-    expect(pops.map(({ target, text }) => `${target}: ${text}`)).toEqual(['wolf: Miss', 'rat: -20']);
+    expect(seen(beatOfRound(round({ playerAttacks: [{ ...attack, splashCascade }] }))))
+      .toEqual({ words: ['wolf: Miss (note)', 'rat: -20 (damage)'], attacks: ['hero hit rat'] });
+    expect(seen(beatOfRound(round({ playerAttacks: [{ ...attack, splashCascade: splashCascade.slice(0, 1) }] }))))
+      .toEqual({ words: ['wolf: Miss (note)'], attacks: ['hero miss wolf'] });
   });
 
   it('says a word once, however many monsters miss', () => {
-    const { pops, strikes } = beatOfRound(round({
+    expect(seen(beatOfRound(round({
       mobActions: [answer('wolf', { dodged: true }), answer('boar', { dodged: true }), answer('rat', { damageTaken: 2 })],
-    }));
-
-    expect(pops.map(({ text }) => text)).toEqual(['Dodged', '-2']);
-    expect(strikes).toHaveLength(3);
+    })))).toEqual({
+      words: ['hero: Dodged (note)', 'hero: -2 (damage)'],
+      attacks: ['wolf miss hero', 'boar miss hero', 'rat hit hero'],
+    });
   });
 
-  it('names a defence at the hero and a move without a target at the monster', () => {
+  it('raises the guard for a defence and names a move without a target at the monster', () => {
     const beat = beatOfRound(round({
       defences: [{ entryType: 'defensive', playerId: 'p1', username: 'Ragnar', actionId: 'ward', actionLabel: 'Ward' }],
       mobActions: [answer('wolf')],
     }));
 
     expect(beat.isHeroGuarding).toBe(true);
-    expect(seen(beat)).toEqual({ words: ['hero: Ward (note)', 'wolf: Howl (note)'], strikes: [] });
+    expect(beat.moves.map(({ by, label }) => `${by}: ${label}`)).toEqual(['hero: Ward', 'wolf: Howl']);
+    expect(seen(beat)).toEqual({ words: ['wolf: Howl (note)'], attacks: [] });
+  });
+
+  it('makes no second move of a defence that is also a buff, and no number of nothing', () => {
+    const fortify = { playerId: 'p1', username: 'Ragnar', actionLabel: 'Fortify' };
+    const beat = beatOfRound(round({
+      defences: [{ ...fortify, entryType: 'defensive', actionId: 'fortify' }],
+      healing: [
+        { ...fortify, amountHealed: 0, targetPlayerId: 'p1', targetUsername: 'Ragnar' },
+        { ...fortify, actionLabel: 'Eagle Eye', amountHealed: 0, targetPlayerId: 'p1', targetUsername: 'Ragnar' },
+      ],
+    }));
+
+    expect(beat.moves.map(({ actionId, pops }) => [actionId, pops])).toEqual([['fortify', []], ['eagle_eye', []]]);
   });
 
   it('shows exhaustion, healing and wounds that go on bleeding', () => {
@@ -197,7 +224,7 @@ describe('beatOfRound', () => {
         fallbackActionLabel: 'Defend',
         reason: 'stamina',
       }],
-      healing: [{ playerId: 'p1', username: 'Ragnar', actionLabel: 'Mend', amountHealed: 15, targetPlayerId: 'p1', targetUsername: 'Ragnar' }],
+      healing: [{ playerId: 'p1', username: 'Ragnar', actionLabel: 'Minor Heal', amountHealed: 15, targetPlayerId: 'p1', targetUsername: 'Ragnar' }],
       effectTicks: [
         { ...tick, targetType: 'mob', targetId: 'wolf', damage: 3 },
         { ...tick, targetType: 'player', targetId: 'p1', damage: 2 },
@@ -206,7 +233,60 @@ describe('beatOfRound', () => {
 
     expect(seen(beat)).toEqual({
       words: ['hero: Exhausted (note)', 'hero: +15 (heal)', 'wolf: -3 (damage)', 'hero: -2 (damage)'],
-      strikes: [],
+      attacks: [],
     });
+    expect(beat.isHeroGuarding).toBe(true);
+  });
+});
+
+describe('actionIdOf', () => {
+  it('finds the move behind the name that the log of a room has', () => {
+    const labels = [
+      'Minor Heal', 'Greater Health Potion', 'Cleansing Potion (cleanse Poison)', 'Resist Potion (+20% resist)', 'Elixir of Power (+10 attack)',
+    ];
+    const ids = labels.map(actionIdOf);
+
+    expect(ids).toEqual(['minor_heal', 'use_hp_potion', 'use_cleanse_potion', 'use_resist_potion', 'use_elixir_of_power']);
+    expect(ids.every(isPlayerMove)).toBe(true);
+    expect(isPlayerMove(actionIdOf('Something new'))).toBe(false);
+  });
+});
+
+describe('timeBeat', () => {
+  const landsIn = (landsMs: number, stance: Stance = 'charge') => (): Look => ({ stance, landsMs, parts: [] });
+  const moveOf = (by: string, changes: Partial<StageMove> = {}): StageMove => ({
+    by, actionId: 'x', label: 'x', targets: [], pops: [{ target: by === STAGE_HERO ? 'wolf' : STAGE_HERO, text: '-1', tone: 'damage' }], ...changes,
+  });
+  const beatOf = (...moves: StageMove[]): StageBeat => ({ key: 1, moves, isHeroGuarding: false });
+
+  it('lets a second hit follow the first, and the monsters one after the other once both have landed', () => {
+    for (const stance of ['charge', 'aim'] as const) {
+      const { moves } = timeBeat(beatOf(
+        moveOf('wolf', { isAnswer: true }), moveOf('boar', { isAnswer: true }), moveOf(STAGE_HERO), moveOf(STAGE_HERO, { isSecondHit: true }),
+      ), landsIn(200, stance));
+
+      expect(moves.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf', 'boar']);
+      const [first, second, wolf, boar] = moves;
+      expect(first).toMatchObject({ startsAt: 0, landsAt: 200 });
+      // One sword can't strike twice at once. A second arrow flies while the first still does.
+      if (stance === 'charge') expect(second.startsAt).toBeGreaterThan(first.landsAt);
+      else expect(second.startsAt).toBeLessThan(first.landsAt);
+      expect(second.landsAt).toBeGreaterThan(first.landsAt);
+      expect(wolf.startsAt).toBeGreaterThan(second.landsAt);
+      expect(boar.startsAt).toBeGreaterThan(wolf.startsAt);
+    }
+  });
+
+  it('knows when the health of a figure changes: a wound that bleeds on does not wait for it', () => {
+    const wound = { by: STAGE_HERO, label: 'Bleed', targets: [], pops: [{ target: STAGE_HERO, text: '-2', tone: 'damage' as const }] };
+    const beat = timeBeat(beatOf(
+      moveOf(STAGE_HERO), wound, moveOf('wolf', { isAnswer: true, pops: [] }), moveOf('boar', { isAnswer: true }),
+    ), landsIn(300));
+
+    expect(damageLandsAt(beat, 'wolf')).toBe(300);
+    expect(damageLandsAt(beat, STAGE_HERO)).toBe(beat.moves[3].landsAt);
+    expect(damageLandsAt({ ...beat, moves: beat.moves.slice(0, 2) }, STAGE_HERO)).toBe(300);
+    expect(damageLandsAt(beat, 'rat')).toBeUndefined();
+    expect(damageLandsAt(undefined, 'wolf')).toBeUndefined();
   });
 });

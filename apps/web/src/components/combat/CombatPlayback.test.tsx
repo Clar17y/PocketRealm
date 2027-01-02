@@ -50,7 +50,7 @@ describe('CombatPlayback', () => {
     vi.clearAllMocks();
   });
 
-  it('tells one move after the other and ends with the outcome, not with the last move', () => {
+  it('tells one move after the other and ends with the outcome once the last one has landed', () => {
     const { container, onComplete } = play({ defeatButtonLabel: 'Back' });
     expect(caption(container)).toBe('');
 
@@ -58,6 +58,8 @@ describe('CombatPlayback', () => {
     expect(caption(container)).toContain('Power Strike: 12');
 
     wait(1000);
+    expect(caption(container)).toContain('Bite: 40');
+    wait(700);
     expect(caption(container)).toBe('Defeated!');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onComplete).toHaveBeenCalledOnce();
@@ -68,6 +70,7 @@ describe('CombatPlayback', () => {
 
     wait(1000);
     wait(1000);
+    wait(700);
     expect(caption(container)).toBe('Victory!');
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     wait(1500);
@@ -81,8 +84,20 @@ describe('CombatPlayback', () => {
 
     wait(1000);
     wait(1000);
+    wait(700);
     const shown = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
     expect(shown.contains(screen.getByRole('button', { name: 'Continue' }))).toBe(true);
+  });
+
+  it('shows the picture of a player\'s move next to its name', () => {
+    const [strike, bite] = log;
+    const { container } = play({ log: [{ ...strike, actionId: 'power_strike' }, { ...bite, actionId: 'trash_attack' }] });
+    const picture = () => container.querySelector('[aria-live="polite"] img')?.getAttribute('src');
+
+    wait(1000);
+    expect(picture()).toBe('/assets/moves/move_power_strike-pixelated-128.webp');
+    wait(1000);
+    expect(picture()).toBeUndefined();
   });
 
   it('warns of an announced attack until it has been made', () => {

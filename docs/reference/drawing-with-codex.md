@@ -20,6 +20,8 @@ scripts in `scripts/monster-art` write its orders and turn its drawings into the
 - `monsters/monster_<name>-pixelated-128.webp` is the ordinary monster, `monsters/<affix>/monster_<name>-...` the same one
   with an affix. Affixes have folders because `goblin_shaman` is also a monster of its own.
 - `moves/move_<id>-pixelated-128.webp` is the picture of a combat move. A tile shows it at 36 pixels, so it is one large shape.
+  Light, Normal and Heavy Attack also have one with `_bow` and one with `_staff` after the id. These six are drawn by
+  `python scripts/monster-art/basic_attacks.py OUT`, without Codex.
 
 ## Drawing
 

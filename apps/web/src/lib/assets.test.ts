@@ -122,6 +122,16 @@ describe('moveImageSrc', () => {
     expect(namesWithoutPicture(pictures)).toEqual([]);
     expect(new Set(pictures.map(({ src }) => src)).size).toBe(pictures.length);
   });
+
+  it('has other pictures of the three ordinary attacks for bows and staffs, and of nothing else', () => {
+    const pictures = Object.keys(BASE_ACTION_DEFINITIONS).flatMap((id) => (
+      (['bow', 'staff'] as const).map((weapon) => ({ name: `${id} ${weapon}`, src: moveImageSrc(id, weapon) }))
+    ));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+    expect(pictures.filter(({ src }) => /_(bow|staff)-/.test(src)).map(({ name }) => name)).toEqual([
+      'light_attack bow', 'light_attack staff', 'normal_attack bow', 'normal_attack staff', 'heavy_attack bow', 'heavy_attack staff',
+    ]);
+  });
 });
 
 describe('heroGearSrc', () => {

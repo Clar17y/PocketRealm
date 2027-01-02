@@ -11,8 +11,9 @@ import { PixelButton } from '@/components/PixelButton';
 import { ModalOverlay } from '@/components/common/ModalOverlay';
 import { getTemplatePickerSections } from '@/components/screens/templatePickerActions';
 import { useRecentMoves } from '@/hooks/useRecentMoves';
-import { moveImageSrc, uiIconSrc } from '@/lib/assets';
+import { uiIconSrc } from '@/lib/assets';
 import { cn } from '@/lib/utils';
+import { MoveImage } from './MoveImage';
 
 export interface MoveBarProps {
   /** Moves from the skill tree, besides those that everybody knows */
@@ -54,10 +55,6 @@ const GROUPS = [
 
 function moveName(actionId: string): string {
   return (BASE_ACTION_DEFINITIONS[actionId]?.name ?? actionId).replace(/^Use /, '');
-}
-
-function MoveImage({ actionId }: { actionId: string }) {
-  return <img src={moveImageSrc(actionId)} alt="" className={TILE_PICTURE} />;
 }
 
 /** Needed in a hurry, so these moves always stand at the front. */
@@ -128,7 +125,7 @@ export function MoveBar({
           className,
         )}
       >
-        <MoveImage actionId={move.id} />
+        <MoveImage actionId={move.id} className={TILE_PICTURE} />
         {move.cost.stamina > 0 && <span className={cn(CORNER, STAMINA, 'left-1 top-1')}>{move.cost.stamina}</span>}
         {move.cost.mana > 0 && <span className={cn(CORNER, MANA, 'left-1 top-7')}>{move.cost.mana}</span>}
         {move.potionType && <span className={cn(CORNER, 'right-1 top-1')}>{potions[move.potionType]}</span>}
@@ -148,7 +145,7 @@ export function MoveBar({
           disabled={disabled}
           onClick={() => onPlay()}
         >
-          <MoveImage actionId={next.actionId} />
+          <MoveImage actionId={next.actionId} className={TILE_PICTURE} />
           <span className="min-w-0 leading-tight">
             Next Round: {moveName(next.actionId)}
             {next.intendedActionId !== next.actionId && (

@@ -12,7 +12,7 @@ import { LootCard } from '@/components/common/LootCard';
 import { ANNOUNCED_ATTACKS_HOW_TO } from '@/components/combat/announcedAttacks.constants';
 import { FightModeBar } from '@/components/combat/FightModeBar';
 import { FightStage } from '@/components/combat/FightStage';
-import { beatsOfRounds } from '@/components/combat/fightStageUtils';
+import { beatsOfRounds, ROUND_MS } from '@/components/combat/fightStageUtils';
 import { MoveBar } from '@/components/combat/MoveBar';
 import { RoundCaption } from '@/components/combat/RoundCaption';
 import { TEMPLATE_BONUS } from '@/components/combat/templateBonus.constants';
@@ -179,7 +179,7 @@ export function EncounterSiteCombatView(props: EncounterSiteCombatViewProps) {
   /** Gives the round on the stage its time. Skip cuts it short. */
   const waitForRound = () => new Promise<void>(resolve => {
     playbackResolveRef.current = resolve;
-    playbackTimerRef.current = setTimeout(() => { playbackTimerRef.current = null; playbackResolveRef.current = null; resolve(); }, 1200);
+    playbackTimerRef.current = setTimeout(() => { playbackTimerRef.current = null; playbackResolveRef.current = null; resolve(); }, ROUND_MS);
   });
 
   const showStartedRoom = (room: EncounterStartRoomResponse, nextState: CombatState) => {

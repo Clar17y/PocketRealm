@@ -4,20 +4,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FightStage } from './FightStage';
 import type { StageFoe } from './FightStage';
 import { STAGE_FOE, STAGE_HERO } from './fightStageUtils';
-import type { StageBeat, StagePop } from './fightStageUtils';
+import type { StageBeat, StageMove, StagePop } from './fightStageUtils';
 import { HeroGearProvider } from './HeroFigure';
 
 const hero = { name: 'Ragnar', hp: 90, maxHp: 100 };
 const wolf: StageFoe = { id: 'wolf', name: 'Young Wolf', hp: 30, maxHp: 40, imageSrc: '/wolf.webp' };
 const boar: StageFoe = { id: 'boar', name: 'Wild Boar', hp: 50, maxHp: 50, imageSrc: '/boar.webp' };
 
-function beat(pops: Partial<StagePop>[]): StageBeat {
+function move(by: string, actionId: string, targetId: string, pops: Partial<StagePop>[] = []): StageMove {
   return {
-    key: 1,
-    strikes: [],
-    isHeroGuarding: false,
-    pops: pops.map((pop) => ({ target: STAGE_HERO, text: '-1', tone: 'damage', delayMs: 0, ...pop })),
+    by,
+    actionId,
+    label: actionId,
+    targets: [{ id: targetId, outcome: 'hit' }],
+    pops: pops.map((pop) => ({ target: targetId, text: '-1', tone: 'damage', ...pop })),
+    isAnswer: by !== STAGE_HERO,
   };
+}
+
+function beat(...moves: StageMove[]): StageBeat {
+  return { key: 1, moves, isHeroGuarding: false };
+}
+
+/** The pictures of the moves that just begin, over the heads of those who make them. */
+function signs(container: HTMLElement): (string | null)[] {
+  return [...container.querySelectorAll('.stage-sign img')].map((image) => image.getAttribute('src'));
 }
 
 /** The pictures of all dressed figures, each from front to back. */
@@ -39,18 +50,16 @@ describe('FightStage', () => {
       <HeroGearProvider equipment={equipment}><FightStage hero={hero} foes={[wolf]} beats={[]} /></HeroGearProvider>,
     );
 
-    const [standing, striking] = outfits(container);
-    expect(standing).toEqual([
-      'dark_iron_helm', 'linen_gloves', 'linen_chest', 'linen_boots', 'linen_legs', 'body', 'iron_longsword',
+    expect(outfits(container)).toEqual([
+      ['dark_iron_helm', 'linen_gloves', 'linen_chest', 'linen_boots', 'linen_legs', 'body', 'iron_longsword'],
     ]);
-    expect(striking).toEqual(standing);
   });
 
   it('draws another player in their own equipment', () => {
     const rival: StageFoe = { id: STAGE_FOE, name: 'Valkyr', hp: 10, maxHp: 10, gear: { off_hand: 'Ironbark Shield' } };
     const { container } = render(<FightStage hero={hero} foes={[rival]} beats={[]} />);
 
-    const [mine, , theirs] = outfits(container);
+    const [mine, theirs] = outfits(container);
     expect(mine).not.toContain('ironbark_shield');
     expect(theirs[0]).toBe('ironbark_shield');
   });
@@ -77,9 +86,9 @@ describe('FightStage', () => {
   });
 
   it('puts numbers side by side and every word below them in a row of its own', () => {
-    render(<FightStage hero={hero} foes={[wolf]} beats={[beat([
+    render(<FightStage hero={hero} foes={[wolf]} beats={[beat(move('wolf', 'trash_attack', STAGE_HERO, [
       { text: 'Ward', tone: 'note' }, { text: '-5' }, { text: '-7' }, { text: 'Blocked', tone: 'note' },
-    ])]} />);
+    ]))]} />);
 
     const place = (text: string) => {
       const { left, top } = screen.getByText(text).style;
@@ -103,24 +112,57 @@ describe('FightStage', () => {
     expect(sign.contains(screen.getByLabelText('magic'))).toBe(true);
   });
 
-  it('changes the signs once the last monster has struck, and takes that of a fallen monster away at once', () => {
+  it('changes the warning once the last monster has struck, and takes that of a monster away when it falls', () => {
     vi.useFakeTimers();
     const old = { actionLabel: 'Heavy Blow', damageType: 'physical' as const, expectedDamage: 14 };
     const next = { ...old, actionLabel: 'Maul' };
-    const round: StageBeat = {
-      ...beat([]),
-      strikes: [{ by: STAGE_HERO, delayMs: 0 }, { by: 'boar', delayMs: 300 }, { by: 'wolf', delayMs: 600 }],
-    };
+    const round = beat(move(STAGE_HERO, 'light_attack', 'boar', [{}]), move('wolf', 'trash_heavy_blow', STAGE_HERO));
     const { rerender } = render(<FightStage hero={hero} foes={[{ ...wolf, warning: old }, { ...boar, warning: old }]} beats={[]} />);
-    expect(screen.getAllByText('Heavy Blow')).toHaveLength(2);
 
     rerender(<FightStage hero={hero} foes={[{ ...wolf, warning: next }, { ...boar, hp: 0 }]} beats={[round]} />);
+    expect(screen.getAllByText('Heavy Blow')).toHaveLength(2);
+
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getAllByText('Heavy Blow')).toHaveLength(1);
     expect(screen.queryByText('Maul')).toBeNull();
 
-    act(() => { vi.advanceTimersByTime(600); });
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.queryByText('Heavy Blow')).toBeNull();
     expect(screen.getByText('Maul')).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('shows the picture of a move over the head of a player who makes it, and none for a monster', () => {
+    const round = beat(move(STAGE_HERO, 'power_strike', 'wolf'), move('wolf', 'trash_attack', STAGE_HERO));
+    const { container } = render(<FightStage hero={hero} foes={[wolf]} beats={[round]} />);
+    expect(signs(container)).toEqual(['/assets/moves/move_power_strike-pixelated-128.webp']);
+    cleanup();
+
+    const rival: StageFoe = { id: STAGE_FOE, name: 'Valkyr', hp: 10, maxHp: 10, gear: { main_hand: 'Maple Longbow' } };
+    for (const [actionId, picture] of [['fire_bolt', 'fire_bolt'], ['light_attack', 'light_attack_bow']]) {
+      const duel = render(<FightStage hero={hero} foes={[rival]} beats={[beat(move(STAGE_FOE, actionId, STAGE_HERO))]} />);
+      expect(signs(duel.container)).toEqual([`/assets/moves/move_${picture}-pixelated-128.webp`]);
+      cleanup();
+    }
+  });
+
+  it('takes health away and shows a new effect only when the attack lands', () => {
+    vi.useFakeTimers();
+    const round = beat(move(STAGE_HERO, 'light_attack', 'wolf', [{}]), move('wolf', 'trash_attack', STAGE_HERO, [{}]));
+    const { rerender } = render(<FightStage hero={hero} foes={[wolf, boar]} beats={[]} />);
+
+    const effects = [{ name: 'Frozen', stat: 'evasion', modifier: -10, roundsRemaining: 1 }];
+    rerender(<FightStage hero={{ ...hero, hp: 70 }} foes={[{ ...wolf, hp: 12, effects }, boar]} beats={[round]} />);
+    expect(screen.getByText('HP 30/40')).toBeTruthy();
+    expect(screen.queryByText('Frozen')).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getByText('HP 12/40')).toBeTruthy();
+    expect(screen.getByText('Frozen')).toBeTruthy();
+    expect(screen.getByText('HP 90/100')).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(screen.getByText('HP 70/100')).toBeTruthy();
     vi.useRealTimers();
   });
 });

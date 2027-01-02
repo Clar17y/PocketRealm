@@ -1,0 +1,207 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Sparkles, Swords } from 'lucide-react';
+import type { BossActiveEffect, WornGear } from '@pocketrealm/shared';
+import { EffectPill } from '@/components/common/combat';
+import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { cn } from '@/lib/utils';
+import { act, canAnimate, cutShort, play, react } from './figureMotion';
+import { damageLandsAt, effectsLandAt, isPlayerMove, STAGE_HERO } from './fightStageUtils';
+import type { StagePop, StageWarning, TimedBeat } from './fightStageUtils';
+import { HeroFigure } from './HeroFigure';
+import { MoveImage } from './MoveImage';
+import { measureGround } from './spriteGround';
+import type { SpriteGround } from './spriteGround';
+
+const POP_TONE: Record<StagePop['tone'], string> = {
+  damage: 'text-2xl text-white',
+  critical: 'text-2xl text-[#ffd76a]',
+  heal: 'text-2xl text-[#8fe07a]',
+  // Small, so it needs a dark ground in front of light clothes. A long name takes a second line.
+  note: 'w-max max-w-full whitespace-normal rounded bg-black/70 px-1 py-0.5 text-center text-sm leading-none text-[#8fd3e8]',
+};
+
+/** Where numbers that rise at the same time start, right and down from the middle of the figure. */
+const NUMBER_PLACES_PX = [[0, 0], [-46, 8], [46, 8], [-24, 32], [24, 32]];
+const NUMBERS_PER_ROW = 3;
+const ROW_PX = 32;
+
+/** So long the picture of a move is seen. In a single fight the next one comes after 800 ms. */
+const SIGN_MS = 780;
+
+/** Short, so that it doesn't hide what hits the figure. */
+const FLASH_MS = 70;
+/** A faster playback would flash more than three times a second, which can trigger seizures. */
+export const MIN_FLASH_PACE = 0.42;
+
+/** Where the shadow of a dressed figure lies. That of a monster follows from its picture. */
+const HERO_GROUND: SpriteGround = { left: 0.14, right: 0.14, bottom: 0.06 };
+
+function percent(share: number): string {
+  return `${share * 100}%`;
+}
+
+/** Words are too wide to stand side by side. Each has a row of its own, below the numbers. */
+function placeOf(pop: StagePop, pops: StagePop[]): number[] {
+  const numbers = pops.filter(({ tone }) => tone !== 'note');
+  if (pop.tone !== 'note') return NUMBER_PLACES_PX[numbers.indexOf(pop) % NUMBER_PLACES_PX.length];
+  const words = pops.filter(({ tone }) => tone === 'note');
+  return [0, ROW_PX * (Math.ceil(numbers.length / NUMBERS_PER_ROW) + words.indexOf(pop))];
+}
+
+/** The attack that is coming, above the head of the monster that makes it. */
+function WarningSign({ warning: { actionLabel, damageType, expectedDamage } }: { warning: StageWarning }) {
+  const Icon = damageType === 'magic' ? Sparkles : Swords;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center">
+      <div className="rounded border border-[var(--rpg-red-light)] bg-[#4a1414] px-1.5 py-0.5 text-center text-xs font-semibold leading-tight text-white">
+        {actionLabel}
+        {expectedDamage !== undefined && (
+          <div className="flex items-center justify-center gap-1 font-pixel text-[10px]">
+            <Icon size={12} aria-label={damageType} />{expectedDamage}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface StageFigureProps {
+  id: string;
+  imageSrc?: string;
+  gear?: WornGear;
+  beats: TimedBeat[];
+  pace: number;
+  isDuel: boolean;
+  effects?: BossActiveEffect[];
+  isFallen: boolean;
+  warning?: StageWarning;
+  /** Stands at the right edge of the stage. */
+  isLast?: boolean;
+  className: string;
+}
+
+export function StageFigure({
+  id, imageSrc, gear = {}, beats, pace, isDuel, effects, isFallen, warning, isLast, className,
+}: StageFigureProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const figureRef = useRef<HTMLDivElement>(null);
+  const poseRef = useRef<HTMLDivElement>(null);
+  const [ground, setGround] = useState(HERO_GROUND);
+  const isHero = id === STAGE_HERO;
+  const beat = beats.at(-1);
+  const answers = beat?.moves.filter(({ by }) => by !== STAGE_HERO) ?? [];
+  const shownWarning = useDelayedValue(warning, Math.max(0, ...answers.map(({ startsAt }) => startsAt)) * pace);
+  const currentWarning = isFallen ? undefined : shownWarning;
+  const shownEffects = useDelayedValue(effects, (effectsLandAt(beat, id) ?? 0) * pace) ?? [];
+  const ownMove = imageSrc ? undefined : beat?.moves.find(({ by, actionId }) => by === id && isPlayerMove(actionId));
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!beat || !canAnimate(root)) return;
+    cutShort(root);
+    const parts = { root, body: bodyRef.current, figure: figureRef.current, pose: poseRef.current };
+    act(parts, beat.moves.filter(({ by }) => by === id), isDuel, pace);
+    react(parts, id, beat.moves, pace);
+
+    const hitAt = damageLandsAt(beat, id);
+    if (hitAt !== undefined && pace >= MIN_FLASH_PACE) {
+      play(
+        figureRef.current,
+        [{ filter: 'brightness(0) invert(1)' }, { filter: 'brightness(0) invert(1)' }],
+        { duration: FLASH_MS * pace, delay: hitAt * pace },
+      );
+    }
+    // A beat plays once, when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beat?.key]);
+
+  return (
+    <div ref={rootRef} data-figure={id} className={cn('relative shrink-0', className)}>
+      <div
+        ref={bodyRef}
+        className={cn(
+          'absolute inset-0 transition-opacity duration-500',
+          // In front of the monsters, so that a weapon reaches them.
+          isHero && 'z-10',
+          isFallen && 'opacity-0 delay-200',
+        )}
+      >
+        <div
+          className="absolute h-[8%] rounded-[50%] bg-black/60"
+          style={{ left: percent(ground.left), right: percent(ground.right), bottom: percent(ground.bottom - 0.03) }}
+        />
+        <div ref={figureRef} className={cn('stage-idle absolute inset-0', currentWarning && 'stage-preparing')}>
+          {imageSrc ? (
+            <img
+              src={imageSrc}
+              alt=""
+              onLoad={({ currentTarget }) => setGround(measureGround(currentTarget) ?? HERO_GROUND)}
+              className="absolute inset-0 size-full image-rendering-pixelated"
+            />
+          ) : (
+            <div className={cn('absolute inset-0', !isHero && '-scale-x-100')}>
+              <HeroFigure ref={poseRef} gear={gear} pose={isHero && beat?.isHeroGuarding ? 'guard' : 'stand'} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {ownMove?.actionId && (
+        <div
+          key={`${beat?.key}-move`}
+          className="stage-sign pointer-events-none absolute bottom-[98%] left-1/2 z-20 size-[21%] min-h-8 min-w-8 -translate-x-1/2 rounded border border-[var(--rpg-gold)] bg-[#1a1420]/90 p-0.5"
+          style={{ animationDuration: `${SIGN_MS * pace}ms` }}
+        >
+          <MoveImage actionId={ownMove.actionId} gear={gear} className="size-full" />
+        </div>
+      )}
+
+      {currentWarning && <WarningSign warning={currentWarning} />}
+
+      {/* On top of the feet, so that the stage keeps still when an effect begins or ends. */}
+      {shownEffects.length > 0 && !isFallen && (
+        <div className="absolute inset-x-0 bottom-0 z-30 flex flex-wrap-reverse justify-center gap-1 *:flex *:rounded *:bg-black/70">
+          {shownEffects.map((effect, index) => (
+            <EffectPill
+              key={index}
+              effect={effect}
+              isDebuff={!isHero || undefined}
+              align={isLast ? 'right' : 'left'}
+            />
+          ))}
+        </div>
+      )}
+
+      {beats.flatMap(({ key, moves }) => {
+        const ownPops = moves.flatMap(({ pops, landsAt }) => (
+          pops.filter(({ target }) => target === id).map((pop) => ({ ...pop, landsAt }))
+        ));
+        return ownPops.map((pop, index) => {
+          const { text, tone, landsAt } = pop;
+          const [right, down] = placeOf(pop, ownPops);
+          return (
+            <span
+              key={`${key}-${index}`}
+              aria-hidden
+              className={cn(
+                'stage-pop pointer-events-none absolute z-20 whitespace-nowrap font-pixel leading-none',
+                POP_TONE[tone],
+                key !== beat?.key && 'stage-pop-past',
+              )}
+              style={{
+                left: `calc(50% + ${right}px)`,
+                top: `calc(25% + ${down}px)`,
+                animationDelay: `${landsAt * pace}ms`,
+              }}
+            >
+              {text}
+            </span>
+          );
+        });
+      })}
+    </div>
+  );
+}
