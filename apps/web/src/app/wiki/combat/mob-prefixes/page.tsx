@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { WikiSection } from '@/components/wiki/WikiSection';
 import { ConstantsTable } from '@/components/wiki/ConstantsTable';
+import { monsterImageSrc } from '@/lib/assets';
 import { getAllMobPrefixes, NO_PREFIX_WEIGHT } from '@pocketrealm/shared';
 
 export const metadata: Metadata = {
@@ -97,13 +99,23 @@ export default function MobPrefixesPage() {
       </div>
 
       <h2>Prefix Descriptions</h2>
-      <ul>
-        {prefixes.map((p) => (
-          <li key={p.key}>
-            <strong>{p.displayName}:</strong> {p.description}
-          </li>
-        ))}
-      </ul>
+      <p>
+        Every prefix also changes how a mob looks. This is what it makes of a
+        Goblin:
+      </p>
+      <table className="wiki-table">
+        <tbody>
+          {prefixes.map((p) => (
+            <tr key={p.key}>
+              <td>
+                <Image src={monsterImageSrc('Goblin', p.key)} alt={`${p.displayName} Goblin`} width={64} height={64} className="max-w-none" unoptimized />
+              </td>
+              <td><strong>{p.displayName}</strong></td>
+              <td>{p.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
 
       <h2>Spellcasting Prefixes</h2>
       <p>

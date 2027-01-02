@@ -99,4 +99,5 @@ Use Grep/Glob/Read for: exact text matching, file patterns, reading current work
 - **Business Rules:** `docs/business-rules.md`
 - **Game Design:** `docs/superpowers/plans/2026-01-31-game-design.md`
 - **Asset Workflow:** `docs/assets/stable-diffusion-workflow.md`
+- **Drawing Pictures with Codex:** `docs/reference/drawing-with-codex.md`
 - **Color Palette:** `docs/assets/color-palette.md`

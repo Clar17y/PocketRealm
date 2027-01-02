@@ -65,7 +65,14 @@ const COLOURS: Record<string, Colours<Family>> = {
   'Croc Scale': { main: ['green'], trim: ['brown', 'grey'] },
   'Naga Scale': { main: ['blue'], trim: ['red', 'brown'] },
   'Cursed Garb': { main: ['purple'], trim: ['green'] },
+  Vanguard: { main: ['grey'], trim: ['brown'] },
+  'Sharpshooter Hood': { main: ['green', 'grey'], trim: ['brown'] },
+  'Sharpshooter Vest': { main: ['green', 'grey'], trim: ['brown'] },
+  'Sharpshooter Leggings': { main: ['green', 'grey'], trim: ['brown'] },
+  Arcanist: { main: ['purple'], trim: ['brown'] },
 };
+/** Takes the colours of another piece of its set, because its blue plume is larger than the steel. */
+const COLOURED_LIKE: Record<string, string> = { 'Vanguard Helm': 'Vanguard Cuirass' };
 
 /** Worn on the hair: the picture of the item itself. */
 const CROWNS = new Set(["Goblin King's Crown", "Goblin Hoarder's Crown"]);
@@ -151,19 +158,8 @@ const SHIELDS: Record<string, number> = {
 };
 
 const BLACK: Rgb = [0x0a, 0x0a, 0x0c];
-/** The 32 colours of all pictures (docs/assets/process-assets.bat). */
-const PALETTE: Rgb[] = (
-  '0a0a0c 2a2a3a 5a5a6a 9a9aaa e8e8e0 3d2618 6b4423 a67c52 d4b896 3a3d4a 6a7080 a8b0b8 d4a84b 1e3d2a 3d6b4a 6aaa5a ' +
-  'a8d8a0 1a2a4a 2a5a8a 5aaad4 a8d8e8 5a1a1a aa3a3a d47a3a e8b090 4a3028 8a6048 c8a078 e8d0b8 3a2a5a 7a4a9a aa6ad4'
-).split(' ').map((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb);
-
 function luma([r, g, b]: Rgb): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
-}
-
-function closest(colour: Rgb): Rgb {
-  const distance = (other: Rgb) => colour.reduce((sum, value, i) => sum + (value - other[i]) ** 2, 0);
-  return PALETTE.reduce((best, other) => (distance(other) < distance(best) ? other : best));
 }
 
 class Picture {
@@ -252,7 +248,7 @@ async function drawPiece(strip: Picture, outfit: Outfit, slot: Slot, colours?: C
       const part = pixels.filter((pixel) => pixel.kind === kind).sort((a, b) => luma(a.colour) - luma(b.colour));
       part.forEach((pixel, rank) => { pixel.colour = from[Math.floor((rank / part.length) * from.length)]; });
     }
-    for (const { x, y, colour } of pixels) strip.set(frame * WIDTH + x, y, closest(colour));
+    for (const { x, y, colour } of pixels) strip.set(frame * WIDTH + x, y, colour);
   }
 }
 
@@ -279,7 +275,7 @@ function stamp(
       }
       if (hits < STEPS * STEPS * 0.4) continue;
       const [winner] = [...votes].sort((a, b) => b[1] - a[1])[0];
-      drawn.push({ x, y, colour: closest(winner.split(',').map(Number) as Rgb) });
+      drawn.push({ x, y, colour: winner.split(',').map(Number) as Rgb });
     }
   }
   const solid = new Set(drawn.map(({ x, y }) => `${x},${y}`));
@@ -333,7 +329,7 @@ async function drawBody(strip: Picture): Promise<void> {
     for (let y = 0; y < HEIGHT; y++) {
       for (let x = 0; x < WIDTH; x++) {
         const colours = Object.values(COLUMN).map((column) => drawn.get(column * WIDTH + x, ROW[pose] * HEIGHT + y));
-        if (colours.every((colour) => colour !== null)) strip.set(frame * WIDTH + x, y, closest(colours[COLUMN.linen]!));
+        if (colours.every((colour) => colour !== null)) strip.set(frame * WIDTH + x, y, colours[COLUMN.linen]!);
       }
     }
   }
@@ -360,7 +356,8 @@ async function main(): Promise<void> {
   for (const { name, slot, itemType, weightClass } of getAllItemTemplates()) {
     if (!slot || !DRAWN_SLOTS.has(slot)) continue;
     const strip = newStrip();
-    const picture = await Picture.read(path.join(PUBLIC, itemImageSrc(name, itemType)), 2);
+    const pictureOf = (item: string) => Picture.read(path.join(PUBLIC, itemImageSrc(item, itemType)), 2);
+    const picture = await pictureOf(name);
     if (slot === 'main_hand') {
       if (!WEAPONS[name]) throw new Error(`${name} has no entry in WEAPONS`);
       drawWeapon(strip, picture, WEAPONS[name]);
@@ -381,7 +378,8 @@ async function main(): Promise<void> {
     } else {
       // Trousers of cloth and leather are cut like the linen ones, only plate has knees and shins.
       const cut = CUT[name] ?? CUT_OF_WEIGHT[weightClass ?? 'medium'];
-      await drawPiece(strip, slot === 'legs' && cut !== 'plate' ? 'linen' : cut, slot as Slot, coloursOf(name, picture));
+      const like = COLOURED_LIKE[name] ?? name;
+      await drawPiece(strip, slot === 'legs' && cut !== 'plate' ? 'linen' : cut, slot as Slot, coloursOf(like, await pictureOf(like)));
     }
     await save(strip, name);
   }

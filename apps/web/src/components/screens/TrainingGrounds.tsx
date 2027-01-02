@@ -41,6 +41,7 @@ export function TrainingGrounds({
     bestiary.length > 0 ? bestiary[0].id : null,
   );
   const [selectedPrefix, setSelectedPrefix] = useState<string>('none');
+  const prefix = selectedPrefix === 'none' ? null : selectedPrefix;
   const [cooldown, setCooldown] = useState(initialCooldown);
   const [trainingState, setTrainingState] = useState<TrainingState>('idle');
   const [combatResult, setCombatResult] = useState<TrainingCombatResult | null>(null);
@@ -109,7 +110,6 @@ export function TrainingGrounds({
     setError(null);
     setCombatResult(null);
 
-    const prefix = selectedPrefix === 'none' ? null : selectedPrefix;
     const prefixDef = getMobPrefixDefinition(prefix);
     const displayName = prefixDef ? `${prefixDef.displayName} ${selectedMob.name}` : selectedMob.name;
     setMobDisplayName(displayName);
@@ -133,7 +133,7 @@ export function TrainingGrounds({
       setError(err instanceof Error ? err.message : 'Training fight failed');
       setTrainingState('idle');
     }
-  }, [selectedMob, cooldown, trainingState, selectedPrefix]);
+  }, [selectedMob, cooldown, trainingState, prefix]);
 
   const handlePlaybackComplete = useCallback(() => {
     setTrainingState('complete');
@@ -177,7 +177,7 @@ export function TrainingGrounds({
         >
           <CombatPlayback
             mobDisplayName={mobDisplayName}
-            mobImageSrc={selectedMob ? monsterImageSrc(selectedMob.name) : undefined}
+            mobImageSrc={selectedMob ? monsterImageSrc(selectedMob.name, prefix) : undefined}
             outcome={combatResult.outcome}
             playerMaxHp={combatResult.combatantAMaxHp}
             playerStartHp={combatResult.combatantAMaxHp}
