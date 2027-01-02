@@ -76,6 +76,7 @@ function createOptions() {
     setLootRevealItems: vi.fn(),
     setEquipment: vi.fn(),
     setCraftingRecipes: vi.fn(),
+    setCraftOrders: vi.fn(),
     setZoneCraftingLevel: vi.fn(),
     setZoneCraftingName: vi.fn(),
     setTemplates: vi.fn(),

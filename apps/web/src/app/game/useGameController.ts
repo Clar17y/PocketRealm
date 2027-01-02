@@ -34,7 +34,7 @@ import {
   type ProspectableResourceNodeResponse,
   type CraftingRecipeResponse,
 } from '@/lib/api';
-import type { PlayerBuffData, StateUpdates, SkillStateDTO, InventoryItemDTO } from '@pocketrealm/shared';
+import type { CraftOrderOffer, PlayerBuffData, StateUpdates, SkillStateDTO, InventoryItemDTO } from '@pocketrealm/shared';
 import type { CombatTemplateData, QuestProgressUpdate, ResourceState } from '@pocketrealm/shared';
 import { STAMINA_CONSTANTS, MANA_CONSTANTS, UI_TIMING_CONSTANTS } from '@pocketrealm/shared';
 
@@ -149,6 +149,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
   const [zoneCraftingLevel, setZoneCraftingLevel] = useState<number | null>(0);
   const [zoneCraftingName, setZoneCraftingName] = useState<string | null>(null);
   const [craftingRecipes, setCraftingRecipes] = useState<CraftingRecipeResponse[]>([]);
+  const [craftOrders, setCraftOrders] = useState<CraftOrderOffer | null>(null);
   const [activeCraftingSkill, setActiveCraftingSkill] = useState<'refining' | 'tanning' | 'weaving' | 'weaponsmithing' | 'armorsmithing' | 'leatherworking' | 'tailoring' | 'alchemy' | 'jewelcrafting'>('weaponsmithing');
   const { activityLog, setActivityLog, pushLog } = useActivityLog();
   const [lastCombat, setLastCombat] = useState<LastCombat | null>(null);
@@ -446,6 +447,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     setLootRevealItems,
     setEquipment,
     setCraftingRecipes,
+    setCraftOrders,
     setZoneCraftingLevel,
     setZoneCraftingName,
     setTemplates,
@@ -632,6 +634,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     setTurns,
     setActionError,
     stateSetters,
+    rememberItems,
     updateQuestProgress,
     advanceTutorial,
   });
@@ -743,6 +746,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     ...gathering,
     ...encounterSites,
     craftingRecipes,
+    craftOrders,
     zoneCraftingLevel,
     zoneCraftingName,
     activeCraftingSkill,
@@ -865,7 +869,7 @@ export function useGameController({ isAuthenticated, playerId }: { isAuthenticat
     handleTravelPlaybackComplete: travelActions.handleTravelPlaybackComplete,
     handleTravelPlaybackSkip: travelActions.handleTravelPlaybackSkip,
     handleMine: gatheringActions.handleMine,
-    handleCraft: craftingActions.handleCraft,
+    ...craftingActions,
     ...inventoryActions,
     refreshInventory,
     handleAllocateAttribute: resourceActions.handleAllocateAttribute,

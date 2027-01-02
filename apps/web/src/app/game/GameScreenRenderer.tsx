@@ -81,7 +81,7 @@ export function GameScreenRenderer({
     case 'bestiary':
       return <BestiaryScreenRenderer gc={gc} />;
     case 'crafting':
-      return <CraftingScreenRenderer gc={gc} />;
+      return <CraftingScreenRenderer gc={gc} player={player} />;
     case 'forge':
       return <ForgeScreenRenderer gc={gc} />;
     case 'gathering':

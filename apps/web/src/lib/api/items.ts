@@ -1,4 +1,12 @@
-import type { ConsumableEffect, QuestProgressUpdate, StateUpdates } from '@pocketrealm/shared';
+import type {
+  ConsumableEffect,
+  CraftDestination,
+  CraftOrderOffer,
+  CraftOrderRarity,
+  CraftOrderSummary,
+  QuestProgressUpdate,
+  StateUpdates,
+} from '@pocketrealm/shared';
 import { fetchApi, type TurnStateResponse, type TaxInfo } from './core';
 import type { EventModifierBadge } from './combat';
 
@@ -42,6 +50,8 @@ export interface CraftingRecipesResponse {
   recipes: CraftingRecipeResponse[];
   zoneCraftingLevel: number | null;
   zoneName: string | null;
+  /** Missing if the server takes no orders. */
+  craftOrders?: CraftOrderOffer;
 }
 
 // Inventory
@@ -283,39 +293,62 @@ export async function getCraftingRecipes() {
   return fetchApi<CraftingRecipesResponse>('/api/v1/crafting/recipes');
 }
 
-export async function craft(recipeId: string, quantity: number = 1) {
-  return fetchApi<{
-    logId: string;
-    turns: TurnStateResponse;
-    crafted: { recipeId: string; resultTemplateId: string; quantity: number; craftedItemIds: string[] };
-    craftedItemDetails: Array<{
-      id: string;
-      isCrit: boolean;
-      rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
-      bonusStats?: Record<string, number>;
-    }>;
-    xp: {
-      skillType: string;
-      xpAfterEfficiency: number;
-      efficiency: number;
-      leveledUp: boolean;
-      newLevel: number;
-      atDailyCap: boolean;
-      newTotalXp: number;
-      newDailyXpGained: number;
-      characterXpGain: number;
-      characterXpAfter: number;
-      characterLevelBefore: number;
-      characterLevelAfter: number;
-      attributePointsAfter: number;
-      characterLeveledUp: boolean;
-    };
-    tax: TaxInfo | null;
-    questProgress?: QuestProgressUpdate[];
-    stateUpdates?: StateUpdates;
-  }>('/api/v1/crafting/craft', {
+export interface CraftResponse {
+  logId: string;
+  turns: TurnStateResponse & { spent: number };
+  crafted: { recipeId: string; resultTemplateId: string; quantity: number; craftedItemIds: string[] };
+  craftedItemDetails: Array<{
+    id: string;
+    isCrit: boolean;
+    rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+    bonusStats?: Record<string, number>;
+  }>;
+  xp: {
+    skillType: string;
+    xpAfterEfficiency: number;
+    efficiency: number;
+    leveledUp: boolean;
+    newLevel: number;
+    atDailyCap: boolean;
+    newTotalXp: number;
+    newDailyXpGained: number;
+    characterXpGain: number;
+    characterXpAfter: number;
+    characterLevelBefore: number;
+    characterLevelAfter: number;
+    attributePointsAfter: number;
+    characterLeveledUp: boolean;
+  };
+  tax: TaxInfo | null;
+  questProgress?: QuestProgressUpdate[];
+  stateUpdates?: StateUpdates;
+}
+
+/** Only a server that takes orders knows the stash as a destination. */
+export async function craft(recipeId: string, quantity: number = 1, destination: CraftDestination = 'inventory') {
+  return fetchApi<CraftResponse>('/api/v1/crafting/craft', {
     method: 'POST',
-    body: JSON.stringify({ recipeId, quantity }),
+    body: JSON.stringify({ recipeId, quantity, ...(destination === 'stash' && { destination }) }),
+  });
+}
+
+export interface CraftOrderRequest {
+  recipeId: string;
+  rarity: CraftOrderRarity;
+  pieces: number;
+  maxCrafts: number;
+  destination: CraftDestination;
+}
+
+/** The finished pieces come first in `craftedItemDetails`, then what is left over. */
+export interface CraftOrderResponse extends CraftResponse {
+  order: CraftOrderSummary;
+}
+
+export async function orderCraft(order: CraftOrderRequest) {
+  return fetchApi<CraftOrderResponse>('/api/v1/crafting/order', {
+    method: 'POST',
+    body: JSON.stringify(order),
   });
 }
 

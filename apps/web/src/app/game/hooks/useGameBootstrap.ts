@@ -17,10 +17,12 @@ import {
   type WorldEventResponse,
   type ProspectableResourceNodeResponse,
   type CraftingRecipeResponse,
+  type CraftingRecipesResponse,
 } from '@/lib/api';
 import { TUTORIAL_COMPLETED } from '@/lib/tutorial';
 import type {
   CombatTemplateData,
+  CraftOrderOffer,
   InventoryItemDTO,
   PlayerBuffData,
   ResourceState,
@@ -141,6 +143,7 @@ interface UseGameBootstrapOptions {
   setLootRevealItems: Dispatch<SetStateAction<LootRevealItem[] | null>>;
   setEquipment: (equipment: EquipmentState) => void;
   setCraftingRecipes: (recipes: CraftingRecipeResponse[]) => void;
+  setCraftOrders: (offer: CraftOrderOffer | null) => void;
   setZoneCraftingLevel: (level: number | null) => void;
   setZoneCraftingName: (name: string | null) => void;
   setTemplates: (templates: CombatTemplateData[]) => void;
@@ -173,11 +176,7 @@ interface GameBootstrapPayload {
   buffs: { buffs: PlayerBuffData[] };
   expeditionCooldowns: { hasActiveExpedition: boolean };
   zoneEvents: { events: WorldEventResponse[] };
-  crafting: {
-    recipes: Parameters<UseGameBootstrapOptions['setCraftingRecipes']>[0];
-    zoneCraftingLevel: number | null;
-    zoneName: string | null;
-  };
+  crafting: CraftingRecipesResponse;
   templates?: { templates: CombatTemplateData[] };
   guild: { guild: { taxRate: number } } | null;
 }
@@ -215,19 +214,23 @@ export function useGameBootstrap({
   setLootRevealItems,
   setEquipment,
   setCraftingRecipes,
+  setCraftOrders,
   setZoneCraftingLevel,
   setZoneCraftingName,
   setTemplates,
   setGuildTaxRate,
 }: UseGameBootstrapOptions) {
+  const applyCraftingData = useCallback(({ recipes, craftOrders, zoneCraftingLevel, zoneName }: CraftingRecipesResponse) => {
+    setCraftingRecipes(recipes);
+    setCraftOrders(craftOrders ?? null);
+    setZoneCraftingLevel(zoneCraftingLevel);
+    setZoneCraftingName(zoneName);
+  }, [setCraftingRecipes, setCraftOrders, setZoneCraftingLevel, setZoneCraftingName]);
+
   const refreshCraftingRecipes = useCallback(async () => {
     const response = await getCraftingRecipes();
-    if (response.data) {
-      setCraftingRecipes(response.data.recipes);
-      setZoneCraftingLevel(response.data.zoneCraftingLevel);
-      setZoneCraftingName(response.data.zoneName);
-    }
-  }, [setCraftingRecipes, setZoneCraftingLevel, setZoneCraftingName]);
+    if (response.data) applyCraftingData(response.data);
+  }, [applyCraftingData]);
 
   const handleLoadSkillPoints = useCallback(async () => {
     const response = await getSkillPointState();
@@ -413,13 +416,12 @@ export function useGameBootstrap({
       })),
     );
 
-    setCraftingRecipes(bootstrap.crafting.recipes);
-    setZoneCraftingLevel(bootstrap.crafting.zoneCraftingLevel);
-    setZoneCraftingName(bootstrap.crafting.zoneName);
+    applyCraftingData(bootstrap.crafting);
     setTemplates(bootstrap.templates?.templates ?? []);
     setHasActiveExpedition(bootstrap.expeditionCooldowns.hasActiveExpedition);
     setGuildTaxRate(bootstrap.guild?.guild.taxRate ?? 0);
   }, [
+    applyCraftingData,
     applyZonesData,
     applyInventoryData,
     initSettingsFromServer,
@@ -428,7 +430,6 @@ export function useGameBootstrap({
     setActiveBuffs,
     setActiveEncounterSiteId,
     setCharacterProgression,
-    setCraftingRecipes,
     setEquipment,
     setGold,
     setGuildTaxRate,
@@ -442,8 +443,6 @@ export function useGameBootstrap({
     setTemplates,
     setTutorialStep,
     setTurns,
-    setZoneCraftingLevel,
-    setZoneCraftingName,
   ]);
 
   return {

@@ -7,16 +7,20 @@ import { KnockoutBanner } from '@/components/KnockoutBanner';
 import { ActivityLockBanner } from '@/components/common/ActivityLockBanner';
 import { NpcDialogueBanner } from '@/components/common/NpcDialogueBanner';
 import { useNpcDialogue } from '@/hooks/useNpcDialogue';
-import { Hourglass, Sparkles, CheckCircle, XCircle, Lock, Minus, Plus } from 'lucide-react';
+import { Archive, Backpack, Hourglass, Sparkles, CheckCircle, XCircle, Lock } from 'lucide-react';
+import { CRAFTING_CONSTANTS, type CraftDestination, type CraftOrderOffer } from '@pocketrealm/shared';
+import type { CraftOrderTerms } from '@pocketrealm/game-engine';
 import { RARITY_COLORS, type Rarity } from '@/lib/rarity';
 import { ActivityLog } from '@/components/ActivityLog';
 import { inflateCost } from '@/lib/taxCalc';
 import type { ActivityLogEntry } from '@/app/game/gameController.types';
 import { statEntries, prettyStatName, formatStatValue } from '@/lib/statFormat';
-import type { CraftingConsumableEffect } from '@/lib/api';
+import type { ApiResponse, CraftingConsumableEffect, CraftOrderRequest, CraftOrderResponse } from '@/lib/api';
+import { CraftOrderWindow } from '@/components/crafting/CraftOrderWindow';
 import { ItemIcon } from '@/components/common/ItemIcon';
 import { JewellerySet } from '@/components/common/JewellerySet';
 import { SkillHeader } from '@/components/common/SkillHeader';
+import { Stepper } from '@/components/common/Stepper';
 import { ScreenContainer } from '../common/ScreenContainer';
 import { DockedActionBar } from '../common/DockedActionBar';
 
@@ -46,6 +50,15 @@ interface Recipe {
   consumableEffect?: CraftingConsumableEffect | null;
   materials: Material[];
   rarity: Rarity;
+  /** Only for gear that can be ordered */
+  orderTerms?: Omit<CraftOrderTerms, 'rarity'>;
+}
+
+/** What only some servers can do: put crafts into the stash, and craft and forge until a wanted piece is done */
+interface CraftOrders {
+  offer: CraftOrderOffer;
+  turns: number;
+  onOrder: (order: CraftOrderRequest) => Promise<ApiResponse<CraftOrderResponse>>;
 }
 
 import type { NpcKey } from '@pocketrealm/shared/constants/npcDialogue';
@@ -160,7 +173,8 @@ interface CraftingProps {
   skillLevel: number;
   xpRate: number;
   recipes: Recipe[];
-  onCraft: (recipeId: string, quantity: number) => void;
+  onCraft: (recipeId: string, quantity: number, destination: CraftDestination) => void;
+  orders?: CraftOrders | null;
   activityLog: ActivityLogEntry[];
   isRecovering?: boolean;
   recoveryCost?: number | null;
@@ -177,9 +191,11 @@ interface CraftingProps {
 }
 
 
-export function Crafting({ skillType, skillName, skillLevel, xpRate, recipes, onCraft, activityLog, isRecovering = false, recoveryCost, zoneCraftingLevel, zoneName, defaultMaxQuantity = false, guildTaxRate = 0, backpackFull = false, isOverEncumbered = false, isActivityLocked = false, activityLockReason, availableSlots = 0, showNpcDialogue = true }: CraftingProps) {
+export function Crafting({ skillType, skillName, skillLevel, xpRate, recipes, onCraft, orders, activityLog, isRecovering = false, recoveryCost, zoneCraftingLevel, zoneName, defaultMaxQuantity = false, guildTaxRate = 0, backpackFull = false, isOverEncumbered = false, isActivityLocked = false, activityLockReason, availableSlots = 0, showNpcDialogue = true }: CraftingProps) {
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [destination, setDestination] = useState<CraftDestination>('inventory');
+  const [isOrdering, setIsOrdering] = useState(false);
   const npcKey = skillType ? getCraftingNpc(skillType, zoneName) : undefined;
   const { dialogueEvent, triggerDialogueEvent } = useNpcDialogue(npcKey);
 
@@ -204,18 +220,24 @@ export function Crafting({ skillType, skillName, skillLevel, xpRate, recipes, on
     zoneCraftingLevel !== null && recipe.requiredLevel > zoneCraftingLevel;
   const selectedForgeLocked = selectedRecipe ? forgeLocked(selectedRecipe) : false;
 
-  const maxCraftable = (recipe: Recipe): number => {
+  const craftsInStock = (recipe: Recipe): number => {
     if (noFacility) return 0;
     if (forgeLocked(recipe)) return 0;
     if (recipe.requiredLevel > skillLevel) return 0;
     if (recipe.isAdvanced && recipe.isDiscovered === false) return 0;
-    if (recipe.materials.length === 0) return recipe.stackable ? 99 : Math.min(99, availableSlots);
-    const materialMax = Math.min(...recipe.materials.map((m) => Math.floor(m.owned / m.required)));
-    if (recipe.stackable) return materialMax;
-    return Math.min(materialMax, availableSlots);
+    if (recipe.materials.length === 0) return 99;
+    return Math.min(...recipe.materials.map((m) => Math.floor(m.owned / m.required)));
+  };
+  const intoStash = destination === 'stash';
+  const maxCraftable = (recipe: Recipe): number => {
+    if (recipe.stackable) return craftsInStock(recipe);
+    return Math.min(craftsInStock(recipe), intoStash ? CRAFTING_CONSTANTS.STASH_MAX_PIECES : availableSlots);
   };
 
   const selectedMax = selectedRecipe ? maxCraftable(selectedRecipe) : 0;
+  const canUseStash = Boolean(orders && selectedRecipe && craftsInStock(selectedRecipe) > 0);
+  const tooHeavy = isOverEncumbered && !intoStash;
+  const noRoom = backpackFull && !intoStash;
 
   // Reset quantity when recipe changes or when max changes
   useEffect(() => {
@@ -469,27 +491,22 @@ export function Crafting({ skillType, skillName, skillLevel, xpRate, recipes, on
       {selectedRecipe && (
         <DockedActionBar>
           {/* Quantity Selector */}
-          {selectedMax > 1 && !selectedRecipeLocked && !selectedLevelLocked && (
+          {(selectedMax > 1 || canUseStash) && !selectedRecipeLocked && !selectedLevelLocked && (
             <div className="flex items-center justify-between mb-2 bg-[var(--rpg-surface)] rounded-lg p-3">
-              <span className="text-sm font-semibold text-[var(--rpg-text-primary)]">Quantity</span>
+              {canUseStash ? (
+                <button
+                  type="button"
+                  onClick={() => setDestination(intoStash ? 'inventory' : 'stash')}
+                  className="flex items-center gap-1.5 px-2 min-h-[32px] rounded-lg bg-[var(--rpg-background)] text-xs font-semibold text-[var(--rpg-text-primary)] hover:bg-[var(--rpg-border)] transition-colors"
+                >
+                  {intoStash ? <Archive size={14} /> : <Backpack size={14} />}
+                  {intoStash ? 'To stash' : 'To backpack'}
+                </button>
+              ) : (
+                <span className="text-sm font-semibold text-[var(--rpg-text-primary)]">Quantity</span>
+              )}
               <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  disabled={quantity <= 1}
-                  aria-label="Decrease quantity"
-                  className="w-8 h-8 rounded-lg bg-[var(--rpg-background)] flex items-center justify-center text-[var(--rpg-text-primary)] disabled:opacity-30 hover:bg-[var(--rpg-border)] transition-colors"
-                >
-                  <Minus size={14} />
-                </button>
-                <span className="text-[12px] font-pixel text-[var(--rpg-gold)] w-10 text-center">{quantity}</span>
-                <button
-                  onClick={() => setQuantity((q) => Math.min(selectedMax, q + 1))}
-                  disabled={quantity >= selectedMax}
-                  aria-label="Increase quantity"
-                  className="w-8 h-8 rounded-lg bg-[var(--rpg-background)] flex items-center justify-center text-[var(--rpg-text-primary)] disabled:opacity-30 hover:bg-[var(--rpg-border)] transition-colors"
-                >
-                  <Plus size={14} />
-                </button>
+                <Stepper label="quantity" value={quantity} max={selectedMax} onChange={setQuantity} />
                 <button
                   onClick={() => setQuantity(selectedMax)}
                   className="px-2 py-1 rounded text-xs font-semibold bg-[var(--rpg-background)] text-[var(--rpg-text-secondary)] hover:text-[var(--rpg-gold)] transition-colors"
@@ -500,38 +517,66 @@ export function Crafting({ skillType, skillName, skillLevel, xpRate, recipes, on
             </div>
           )}
 
-          {/* Craft Button */}
-          <PixelButton
-            variant="gold"
-            size="lg"
-            className="w-full"
-            onClick={() => {
-              onCraft(selectedRecipe.id, quantity);
-              triggerDialogueEvent('buy');
-            }}
-            disabled={isOverEncumbered || isRecovering || isActivityLocked || noFacility || selectedMax < 1 || backpackFull}
-          >
-            {isActivityLocked
-              ? (activityLockReason === 'encounter' ? 'In Encounter Site' : 'In Expedition')
-              : isOverEncumbered
-              ? 'Over-Encumbered'
-              : isRecovering
-              ? 'Recover First'
-              : noFacility
-              ? 'No Crafting Facility'
-              : backpackFull
-              ? 'Backpack Full'
-              : selectedForgeLocked
-              ? 'Requires Higher-Level Forge'
-              : selectedLevelLocked
-              ? `Requires Lv. ${selectedRecipe.requiredLevel}`
-              : selectedRecipeLocked
-              ? 'Discover Recipe First'
-              : quantity > 1
-              ? `Craft ${quantity}x ${selectedRecipe.name}`
-              : `Craft ${selectedRecipe.name}`}
-          </PixelButton>
+          <div className="flex gap-2">
+            {/* Craft Button */}
+            <PixelButton
+              variant="gold"
+              size="lg"
+              className="min-w-0 flex-1"
+              onClick={() => {
+                onCraft(selectedRecipe.id, quantity, destination);
+                triggerDialogueEvent('buy');
+              }}
+              disabled={tooHeavy || isRecovering || isActivityLocked || noFacility || selectedMax < 1 || noRoom}
+            >
+              {isActivityLocked
+                ? (activityLockReason === 'encounter' ? 'In Encounter Site' : 'In Expedition')
+                : tooHeavy
+                ? 'Over-Encumbered'
+                : isRecovering
+                ? 'Recover First'
+                : noFacility
+                ? 'No Crafting Facility'
+                : noRoom
+                ? 'Backpack Full'
+                : selectedForgeLocked
+                ? 'Requires Higher-Level Forge'
+                : selectedLevelLocked
+                ? `Requires Lv. ${selectedRecipe.requiredLevel}`
+                : selectedRecipeLocked
+                ? 'Discover Recipe First'
+                : quantity > 1
+                ? `Craft ${quantity}x ${selectedRecipe.name}`
+                : `Craft ${selectedRecipe.name}`}
+            </PixelButton>
+            {canUseStash && selectedRecipe.orderTerms && (
+              <PixelButton
+                variant="secondary"
+                size="lg"
+                className="flex-shrink-0 px-4"
+                disabled={isRecovering || isActivityLocked}
+                onClick={() => setIsOrdering(true)}
+              >
+                Order
+              </PixelButton>
+            )}
+          </div>
         </DockedActionBar>
+      )}
+
+      {isOrdering && orders && selectedRecipe?.orderTerms && (
+        <CraftOrderWindow
+          recipe={selectedRecipe}
+          terms={selectedRecipe.orderTerms}
+          offer={orders.offer}
+          turns={orders.turns}
+          guildTaxRate={guildTaxRate}
+          availableSlots={availableSlots}
+          destination={destination}
+          onDestinationChange={setDestination}
+          onOrder={orders.onOrder}
+          onClose={() => setIsOrdering(false)}
+        />
       )}
     </ScreenContainer>
   );
