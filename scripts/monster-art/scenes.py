@@ -9,6 +9,7 @@ keep the pictures that they have already.
 """
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 # The name in the game, the height in art pixels (the hero has 58) and in which pose, what they look like, four poses
@@ -23,7 +24,7 @@ SOMEBODY = [
         'sitting on the ground, leaning back on one hand, the other hand pressed on the thigh of his stretched-out leg, where the trousers are torn, teeth clenched',
         'sitting in the same way, but with a thick clean white bandage around that thigh, eyebrows raised in surprise, scratching his head',
         'walking to the left with a limp, leaning on a forked stick, a thick white bandage around one thigh',
-        'standing at ease, leaning back to the right as if against a tree, a thick white bandage around one thigh, whittling a small piece of wood with a short knife',
+        'standing at ease with crossed ankles, his back leaning a little to the right, with nothing behind him, a thick white bandage around one thigh, whittling a small piece of wood with a short knife',
     ]),
     ('sage_woman', 46, 1, 'a short sturdy old peasant woman with a wrinkled brown face, a red kerchief over white hair, a blue dress and a cream-coloured apron', [
         'bending far forward to the left and picking a green herb from the ground',
@@ -31,7 +32,7 @@ SOMEBODY = [
         'walking to the left with a quick step, swinging her arms',
         'grinning with full cheeks, holding out a green leaf to the left on her flat hand',
     ]),
-    ('sword_boy', 36, 3, 'a small cheeky boy with messy brown hair, a dented cooking pot on his head as a helmet, a grey blanket as a cape, a brown shirt, long trousers, and a toy sword made of two wooden slats', [
+    ('sword_boy', 41, 3, 'a small cheeky boy with messy brown hair, a dented cooking pot on his head as a helmet, a grey blanket as a cape, a brown shirt, long trousers, and a toy sword made of two wooden slats', [
         'standing with his legs apart, the wooden toy sword raised proudly above his head',
         'very excited, pointing far to the right with his whole arm, while he looks to the left',
         'marching to the left with a big step, the toy sword on his shoulder',
@@ -61,13 +62,13 @@ SOMEBODY = [
         'one bony hand held out to the left with its palm up, asking for coins, the pole in the other hand',
         'pointing to the left with one long outstretched arm, the pole in the other hand',
     ]),
-    ('gravedigger', 54, 3, 'a bent old man with a crumpled black top hat, a long grey moustache, a muddy black coat and brown gloves', [
+    ('gravedigger', 54, 3, 'a stout gravedigger of about fifty with a broad friendly face, red cheeks, a small round nose, no beard, short white hair under a flat brown cap, a muddy grey-green jacket, brown trousers and high boots', [
         'bored, leaning with both arms on the handle of his upright spade',
         'without the spade, a hammer raised high above his head in one hand',
         'without the spade, bent down to the left and hitting with the hammer',
-        'shrugging with both palms up, the spade stuck in the ground beside him',
+        'puzzled, his cap lifted in one hand while he scratches his head with the other one, the spade stuck in the ground beside him',
     ]),
-    ('cup_player', 46, 0, 'a thin cheerful swindler with a pointed black beard, a purple cap with a yellow feather, a waistcoat with orange and brown stripes and wide white sleeves, sitting on a low stool', [
+    ('cup_player', 46, 0, 'a cheerful young swindler with a broad freckled face, a small button nose, short light brown hair, no beard, a green cap with a red feather, a waistcoat with blue and white stripes and wide white sleeves, sitting on a low stool', [
         'both hands stretched out to the left at the height of his belt with the palms down, as if he moved something on a table',
         'leaning back, both hands up with open palms, grinning broadly',
         'shocked, mouth wide open, both hands on his cheeks',
@@ -140,7 +141,32 @@ THINGS = [
         ('signpost', 62, 'a weathered wooden signpost with two empty boards shaped like arrows: a short grey one points to the left, and a long one points to the right, freshly painted white, with drops of paint running down'),
         ('shrine', 54, 'a small old stone shrine with a pointed roof, covered with moss, and in front of it a wide stone bowl full of water and gold coins'),
         ('oak', 62, 'a very old oak tree with a short thick trunk, big roots and a small dark green crown'),
+        # Drawn once more on a sheet of its own, together with its pot and its spoon.
+        (None, 54, 'a big round black iron kettle that hangs from a tripod of three crooked branches, full to the brim with bright green soup, with some firewood below it, but no fire'),
+    ]),
+    ('kettle', 2, 2, [
         ('kettle', 54, 'a big round black iron kettle that hangs from a tripod of three crooked branches, full to the brim with bright green soup, with some firewood below it, but no fire'),
+        ('kettle', 54, 'the same tripod of three crooked branches with the same firewood below it, but the kettle is gone, and only its empty hook hangs down'),
+        ('pot', 26, 'the same big round black iron kettle with its handle, full of bright green soup, alone, without the tripod'),
+        ('spoon', 32, 'a very long wooden cooking spoon that stands upright, its bowl at the bottom'),
+    ]),
+    ('pitfalls', 2, 2, [
+        ('slab', 40, 'a thick flat slab of grey stone that lies on the ground, seen from the side and a little from above'),
+        ('frame', 74, 'a wooden support from a mine: two thick upright posts with a heavy crossbeam on top, like a door frame without a door'),
+        ('pit', 60, 'a wide round pit in the ground, seen from the side and a little from above: very dark inside, with a low rim of brown earth'),
+        ('rope', 40, 'a thick rope stretched between two short wooden posts at the height of a knee, seen from the side'),
+    ]),
+    ('fire', 2, 2, [
+        ('fire', 30, 'one single campfire flame with a wide foot, yellow inside and orange outside, without wood, stones, sparks or smoke'),
+        ('fire', 30, 'the same flame a moment later, bent a little to the left, its tip split in two'),
+        ('fire', 30, 'the same flame a moment later, lower and wider, with three short tips'),
+        ('fire', 30, 'the same flame a moment later, bent a little to the right, with one long tip'),
+    ]),
+    ('home', 2, 2, [
+        ('cottage', 84, 'the front of a small old cottage with a low thatched roof, whitewashed walls, one window and a wide open wooden door with warm yellow light inside'),
+        ('mother', 54, 'a young peasant woman with a brown plait, a green dress and a white apron, seen from the side and turned to the left, both arms spread wide, very relieved'),
+        ('mother', 54, 'the same woman, turned to the left, holding out a small full leather purse on her open hand, smiling'),
+        ('mother', 54, 'the same woman kneeling on the ground and pressing a small boy to her chest, who wears a dented cooking pot as a helmet and a grey cape and looks very annoyed'),
     ]),
     ('camp', 2, 2, [
         ('embers', 40, 'a burned-down campfire: a ring of stones with black logs and red embers, and a small iron pot that hangs over it from a bent stick'),
@@ -174,7 +200,7 @@ THINGS = [
     ]),
     ('tall', 2, 1, [
         ('nest_rock', 86, 'a high thin needle of grey rock, and on its top a wide nest of branches that glitters with gold coins, rings and spoons'),
-        ('great_crystal', 92, 'one huge upright crystal in blue and violet with four smaller ones at its foot'),
+        ('great_crystal', 84, 'one huge upright crystal in blue and violet with four smaller ones at its foot'),
     ]),
     ('small', 4, 4, [
         ('purse', 14, 'a full brown leather purse tied with a cord'),
@@ -199,18 +225,18 @@ THINGS = [
         ('sheep', 34, 'the same sheep looking at the viewer, surprised'),
         ('sheep', 34, 'the same sheep walking to the left'),
         ('sheep', 34, 'the same sheep jumping to the left, all four legs in the air'),
-        ('piglet', 20, 'a brown baby boar with light stripes along its back, lying asleep with closed eyes, facing left'),
-        ('piglet', 20, 'the same baby boar standing, wide awake and frightened'),
-        ('piglet', 20, 'the same baby boar running to the left, legs stretched'),
-        ('piglet', 20, 'the same baby boar running to the left, legs gathered under its body'),
-        ('little_flame', 28, 'a tiny creature made of fire, as big as a cat, with two black eyes: sitting and shivering, its flames thin and blue'),
-        ('little_flame', 28, 'the same creature sneezing with closed eyes, still blue, with one orange spark flying out to the left'),
-        ('little_flame', 28, 'the same creature happy and bright orange, with high flames'),
-        ('little_flame', 28, 'the same creature, orange, squeezed into a round glass bottle with a cork, looking out in surprise'),
-        ('seedling', 24, 'a tiny tree seedling with two green leaves and a small sleepy face on its thick brown stem, growing out of a little heap of earth'),
-        ('seedling', 24, 'the same seedling wide awake with big frightened eyes, its leaves drooping'),
-        ('seedling', 24, 'the same seedling smiling with closed eyes, both leaves raised'),
-        ('seedling', 24, 'the same seedling dug out, surprised, with a ball of earth and short roots below it'),
+        ('piglet', 25, 'a brown baby boar with light stripes along its back, lying asleep with closed eyes, facing left'),
+        ('piglet', 25, 'the same baby boar standing, wide awake and frightened'),
+        ('piglet', 25, 'the same baby boar running to the left, legs stretched'),
+        ('piglet', 25, 'the same baby boar running to the left, legs gathered under its body'),
+        ('little_flame', 34, 'a tiny creature made of fire, as big as a cat, with two black eyes: sitting and shivering, its flames thin and blue'),
+        ('little_flame', 34, 'the same creature sneezing with closed eyes, still blue, with one orange spark flying out to the left'),
+        ('little_flame', 34, 'the same creature happy and bright orange, with high flames'),
+        ('little_flame', 34, 'the same creature, orange, squeezed into a round glass bottle with a cork, looking out in surprise'),
+        ('seedling', 28, 'a tiny tree seedling with two green leaves and a small sleepy face on its thick brown stem, growing out of a little heap of earth'),
+        ('seedling', 28, 'the same seedling wide awake with big frightened eyes, its leaves drooping'),
+        ('seedling', 28, 'the same seedling smiling with closed eyes, both leaves raised'),
+        ('seedling', 28, 'the same seedling dug out, surprised, with a ball of earth and short roots below it'),
     ]),
     ('pieces', 3, 3, [
         ('basket', 40, 'a huge round wicker basket overflowing with green sage leaves'),
@@ -229,6 +255,8 @@ PLACES = {
     (2, 1): ['Left', 'Right'],
     (2, 2): ['Top left', 'Top right', 'Bottom left', 'Bottom right'],
 }
+# The stage is seen from lower than these were drawn, and so they keep only this share of their height
+FLAT = {'pit': 0.42, 'crate': 0.58}
 # A person as the style picture would lend everybody face and clothes, so these are a wolf, a mushroom and a chest. See texts.py
 STYLES = {'somebody': ['WOLF', 'SPORE'], 'things': ['CHEST', 'SPORE']}
 
@@ -290,7 +318,7 @@ def sheets():
     for sheet, sizes, poses in PAIRS:
         yield sheet, 2, 2, [name for name, _ in poses], {name: (size, 1) for name, size in sizes.items()}
     for sheet, columns, rows, things in THINGS:
-        yield sheet, columns, rows, [name for name, *_ in things], {name: (size, 0) for name, size, _ in reversed(things)}
+        yield sheet, columns, rows, [name for name, *_ in things], {name: (size, 0) for name, size, _ in reversed(things) if name}
 
 
 def side_by_side(poses):
@@ -308,25 +336,35 @@ def side_by_side(poses):
     return strip
 
 
-def cut(source: Path, out: Path) -> None:
+def flattened(cell, share: float):
+    height = cell.shape[0]
+    return cell[[int(row / share) for row in range(int(height * share))]]
+
+
+def cut_sheet(path: Path, out: Path, columns: int, rows: int, names: list[str], sizes: dict[str, tuple[int, int]]) -> list[str]:
     from PIL import Image
-    from sprites import doubts, figures, greener, paint, trim, without_strays      # needs numpy and Pillow
+    from sprites import doubts, figures, paint, trim, without_strays      # needs numpy and Pillow
+    cells, said = figures(path, columns, rows), []
+    for name, (size, pose) in sizes.items():
+        mine = [flattened(cell, FLAT.get(name, 1)) for cell, owner in zip(cells, names) if owner == name]
+        scale = size / max(mine[pose].shape[:2])
+        poses = [without_strays(trim(paint(cell, scale))) for cell in mine]
+        strip = side_by_side(poses)
+        Image.fromarray(strip).save(out / f'scene_{name}.webp', lossless=True, quality=100, method=6)
+        doubtful = [note for art in poses for note in doubts(art) if 'only' not in note]
+        said.append(' '.join([name, str(strip.shape[1] // len(poses)), 'x', str(strip.shape[0]), *doubtful]))
+    return said
+
+
+def cut(source: Path, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    for sheet, columns, rows, names, sizes in sheets():
-        path = source / f'{sheet}.webp'
-        if not path.exists():
-            print(sheet, 'is missing')
-            continue
-        cells = figures(path, columns, rows)
-        for name, (size, pose) in sizes.items():
-            mine = [cell for cell, owner in zip(cells, names) if owner == name]
-            scale = size / max(mine[pose].shape[:2])
-            poses = [without_strays(trim(paint(cell, scale))) for cell in mine]
-            if name.startswith('goblin'):
-                poses = [greener(art) for art in poses]
-            strip = side_by_side(poses)
-            Image.fromarray(strip).save(out / f'scene_{name}.webp', lossless=True, quality=100, method=6)
-            print(name, strip.shape[1] // len(poses), 'x', strip.shape[0], *(note for art in poses for note in doubts(art) if 'only' not in note))
+    with ProcessPoolExecutor() as pool:
+        running = {}
+        for sheet, *what in sheets():
+            path = source / f'{sheet}.webp'
+            running[sheet] = pool.submit(cut_sheet, path, out, *what) if path.exists() else None
+        for sheet, job in running.items():
+            print('\n'.join(job.result()) if job else f'{sheet} is missing')
 
 
 if __name__ == '__main__':

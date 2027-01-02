@@ -80,6 +80,8 @@ export interface Stage {
   gap?: { from: number; to: number };
   behind: Drawing[];
   inFront: Drawing[];
+  /** On somebody. Whoever stands in front of them covers it too. */
+  on: Record<string, Drawing>;
 }
 
 /** A piece of a scene. After its end it runs on with `ms` at `lasts`, so that everything stays as it ended. */

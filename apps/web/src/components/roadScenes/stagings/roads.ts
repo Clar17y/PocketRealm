@@ -1,11 +1,11 @@
 import { debris } from '../../combat/animations/parts';
-import { COLOURS, SPRITES } from '../../combat/animations/sprites.constants';
+import { COLOURS } from '../../combat/animations/sprites.constants';
 import {
-  after, always, being, drop, dusk, effect, enter, fall, glint, goOn, hero, HERO, hide, hold, hops, inTurn, journey, label, leap, LEFT, move, nod, notes, pan, pose, poses, puff, quake, reachFor, RIGHT, run, say, set, show, smoking, thing, together, toss, tremble, turn, wait, walk, work,
+  after, always, being, drop, dusk, effect, enter, fall, glint, goOn, hero, HERO, hide, hold, hops, inTurn, journey, label, leap, LEFT, mount, move, nod, notes, pan, pose, poses, puff, quake, reachFor, RIGHT, run, say, set, show, smoking, thing, together, toss, tremble, turn, wait, walk, work,
 } from '../acts';
 import type { Act, Staging } from '../roadScenes.types';
 import { coins, coinsFly, heal, hurt, omen, pay, timeWon, treasure } from '../signs';
-import { BERRY, SOUP } from '../smallSprites.constants';
+import { BERRY, DRY_LEAF, SOUP } from '../smallSprites.constants';
 
 /** Scenes that can happen on every road. */
 
@@ -17,7 +17,7 @@ export const shortcut: Staging = {
     leaves: thing('leaves', 176, { y: -4, hasShadow: false }),
     bandit: being('Bandit Scout', RIGHT),
   },
-  always: label('sign', ['SHORTCUT'], 45, 7),
+  always: together(label('sign', ['ROAD'], 50, { x: -12 }), label('sign', ['SHORTCUT'], 31, { x: 5 })),
   opening: enter(58),
   ends: {
     take: {
@@ -31,7 +31,7 @@ export const shortcut: Staging = {
         walk(HERO, 174, 1300),
         hide('leaves'),
         show('pit'),
-        together(effect(debris([SPRITES.leaf], 9, 26), 900, { on: 'pit' }), fall(HERO, 380, { cut: 3 })),
+        together(effect(debris([DRY_LEAF], 9, 26), 900, { on: 'pit' }), fall(HERO, 380)),
         hurt(),
         wait(200),
         move(HERO, { y: -28 }, 700),
@@ -162,12 +162,7 @@ export const cart_without_driver: Staging = {
       wait(200),
     ),
     ride: inTurn(
-      set(HERO, { pose: 'free' }),
-      walk(HERO, 84, 400),
-      leap(HERO, 350, 20, { x: 112, y: 22 }),
-      set(HERO, { layer: 4, hasShadow: false }),
-      turn('horse', 1),
-      hold(HERO, 'horse', -2, 22),
+      mount('horse', 112),
       hide('cart'),
       together(journey(340, 2000, { name: 'horse' }), after(400, say(HERO, 'GIDDYUP!', 800))),
       timeWon(),
@@ -176,8 +171,8 @@ export const cart_without_driver: Staging = {
   },
 };
 
-/** The cup, and how it is lifted. */
-const CUP_TOP = 34;
+/** So high is the crate on which the cups stand. */
+const CUP_TOP = 18;
 
 function shuffle(one: string, other: string, from: number, to: number): Act {
   return together(leap(one, 260, 9, { x: to }), leap(other, 260, -3, { x: from }));
@@ -188,7 +183,7 @@ const findPea = together(move('left', { y: CUP_TOP + 14 }, 300), nod('man'));
 export const three_cups: Staging = {
   cast: {
     hero: hero(),
-    man: being('cup_player', 176),
+    man: being('cup_player', 172),
     crate: thing('crate', 146, { layer: 12 }),
     pea: thing('pea', 132, { y: CUP_TOP, layer: 13, hasShadow: false }),
     left: thing('cup', 132, { y: CUP_TOP + 12, layer: 14, hasShadow: false }),
@@ -302,10 +297,10 @@ const BRIDGE = { from: 92, to: 150 };
 export const broken_bridge: Staging = {
   cast: {
     hero: hero(),
-    near: thing('bridge', 72, { layer: 1, hasShadow: false }),
-    far: thing('bridge', 170, { looks: 1, layer: 1, hasShadow: false }),
-    planks: thing('plank', 121, { y: 3, layer: 2, density: 0, hasShadow: false }),
-    sheep: being('sheep', 186, { y: 6 }),
+    near: thing('bridge', 72, { y: -26, layer: 1, hasShadow: false }),
+    far: thing('bridge', 170, { y: -26, looks: 1, layer: 1, hasShadow: false }),
+    planks: thing('plank', 121, { y: -3, layer: 2, density: 0, hasShadow: false }),
+    sheep: being('sheep', 200),
   },
   always: always((stage) => { stage.gap = BRIDGE; }),
   opening: inTurn(enter(56), pose('sheep', 'look', 400)),
@@ -343,8 +338,8 @@ export const broken_bridge: Staging = {
     ford: inTurn(
       walk(HERO, LEFT, 1100),
       dusk(0.35, 600),
-      set(HERO, { x: RIGHT }),
-      walk(HERO, 214, 700),
+      set(HERO, { x: RIGHT + 30 }),
+      together(walk(HERO, 236, 900), pan(50, 900)),
       together(pose('sheep', 'stand'), turn('sheep', 1)),
       say(HERO, 'HOW...?', 1100),
     ),
@@ -392,7 +387,7 @@ export const campfire: Staging = {
     on: inTurn(
       set('traveller', { x: 330, pose: 'raise' }),
       journey(170, 1900),
-      together(walk('traveller', 270, 500), turn(HERO, 1)),
+      together(walk('traveller', 290, 500), turn(HERO, 1)),
       say(HERO, 'ONE BOOT...', 1300),
     ),
   },

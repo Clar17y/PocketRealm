@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { PixelCanvas } from '../combat/animations/pixelCanvas';
 import { being, thing } from './acts';
 import { drawStage, GROUND, STAGE, viewOf } from './drawStage';
+import { INK } from './pixelText';
 import type { Actor, Picture, Stage } from './roadScenes.types';
 import { zoneLook } from './zoneLooks.constants';
 
@@ -16,7 +17,7 @@ const PICTURE: Picture = {
 /** The colour at a place, so far from the left and above the ground. */
 function draw(actors: Record<string, Actor>, more: Partial<Stage> = {}): (x: number, up: number) => number {
   const canvas = new PixelCanvas(STAGE.width, STAGE.height);
-  const stage: Stage = { actors, result: null, signs: new Set(), camera: 0, quake: 0, dusk: 0, behind: [], inFront: [], ...more };
+  const stage: Stage = { actors, result: null, signs: new Set(), camera: 0, quake: 0, dusk: 0, behind: [], inFront: [], on: {}, ...more };
   const pictures = new Map(Object.values(actors).map(({ picture }) => [picture, [PICTURE]]));
   const look = zoneLook('Forest Edge');
   drawStage(canvas, viewOf(stage, pictures), { ...look, air: { ...look.air, count: 0 } }, 0);
@@ -37,6 +38,13 @@ it('hides what is below the ground or the water, and who is in front hides who i
   expect(sunken(95, -5)).not.toBe(LEFT_HALF);
   const both = draw({ front: thing('cart', 110, { layer: 5 }), back: thing('cart', 100) });
   expect(both(105, 20)).toBe(LEFT_HALF);
+});
+
+it('writes on a thing, and who stands in front of it hides the words too', () => {
+  const words: Partial<Stage> = { on: { sign: (canvas) => canvas.dot(95, GROUND - 20, INK) } };
+  const sign = thing('board', 100);
+  expect(draw({ sign }, words)(95, 20)).toBe(INK);
+  expect(draw({ sign, front: thing('cart', 90, { layer: 5 }) }, words)(95, 20)).toBe(RIGHT_HALF);
 });
 
 it('carries what somebody holds along, on the side to which they look', () => {

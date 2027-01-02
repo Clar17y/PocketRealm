@@ -29,6 +29,7 @@ export function stageAt({ cast, always, opening }: Staging, { ms, openingMs, end
     dusk: 0,
     behind: [],
     inFront: [],
+    on: {},
   };
   always?.run(stage, ms);
   opening.run(stage, Math.min(openingMs, opening.lasts));

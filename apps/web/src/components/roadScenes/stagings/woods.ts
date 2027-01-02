@@ -1,7 +1,7 @@
 import { aura, claws, cloud, debris, jaws, rings } from '../../combat/animations/parts';
 import { COLOURS, SPRITES } from '../../combat/animations/sprites.constants';
 import {
-  after, always, being, bob, brawl, burning, drop, dusk, effect, enter, flood, glint, goOn, hero, HERO, hide, hold, hops, inTurn, journey, leap, LEFT, move, nod, notes, pose, puff, quake, reachFor, RIGHT, run, say, set, show, splash, strike, thing, together, toss, tremble, turn, wait, walk,
+  after, always, being, bob, brawl, burning, drop, dusk, effect, enter, fire, flood, glint, goOn, hero, HERO, hide, hold, hops, inTurn, journey, leap, LEFT, mount, move, nod, notes, pose, puff, quake, reachFor, RIGHT, run, say, set, show, splash, strike, thing, together, toss, tremble, turn, wait, walk,
 } from '../acts';
 import type { Act, Staging } from '../roadScenes.types';
 import { camp, coins, heal, hurt, omen, pay, thrownBack, timeWon, treasure } from '../signs';
@@ -86,6 +86,7 @@ export const bandits_remember: Staging = {
     fight: {
       gold: inTurn(
         move('rope', { y: -34 }, 150),
+        hide('rope'),
         together(run(HERO, 130, 500), brawl([HERO, ...GANG], 148, 2000)),
         set(HERO, { x: 126, pose: 'guard', layer: 30 }),
         ...GANG.map((name, index) => set(name, { angle: 90, y: -12, isBreathing: false, x: 150 + index * 22 })),
@@ -94,6 +95,7 @@ export const bandits_remember: Staging = {
       ),
       hurt: inTurn(
         move('rope', { y: -34 }, 150),
+        hide('rope'),
         together(run(HERO, 130, 500), brawl([HERO, ...GANG], 148, 1700)),
         set(HERO, { x: 110 }),
         thrownBack(-52),
@@ -110,12 +112,13 @@ export const bandit_repays: Staging = {
     oak: thing('oak', 186, { layer: -5 }),
     bandit: being('hurt_bandit', 158, { pose: 'lean' }),
     sack: thing('sack', 130),
-    fire: thing('embers', 318),
+    wood: thing('embers', 318),
+    fire: fire(318),
     grunt: being('Bandit Grunt', 284, { looks: 1 }),
     thug: being('Bandit Thug', 356),
   },
   more: ['Bandit Grunt'],
-  always: burning('fire', COLOURS.fire, 16),
+  always: burning('fire'),
   opening: inTurn(enter(70), say('bandit', 'NOT BOTH.', 1100)),
   ends: {
     sack: inTurn(
@@ -260,7 +263,8 @@ export const rat_with_a_crown: Staging = {
   cast: {
     hero: hero(),
     boy: being('sword_boy', 150),
-    house: thing('door', 344, { pose: 'open', density: 0 }),
+    cottage: thing('cottage', 364, { density: 0, layer: -5 }),
+    mother: being('mother', 334, { density: 0, layer: 5 }),
     king: being('Giant Rat', 352, { density: 0 }),
     queen: being('Cave Rat', 322, { density: 0, layer: 12 }),
     mouse: being('Field Mouse', 380, { density: 0, layer: 12 }),
@@ -276,12 +280,16 @@ export const rat_with_a_crown: Staging = {
       together(run('boy', LEFT, 1100), camp(110, 'queen', 'king', 'mouse')),
     ),
     home: inTurn(
-      show('house'),
+      show('cottage', 'mother'),
       turn('boy', 1),
-      together(journey(170, 2000), walk('boy', 300, 2000)),
-      together(say('house', 'THERE YOU ARE!', 1200), after(400, run('boy', 344, 500))),
+      together(journey(190, 2100), walk('boy', 290, 2100)),
+      say('mother', 'THERE YOU ARE!', 1000),
+      pose('mother', 'purse'),
+      coins('mother'),
+      run('boy', 320, 300),
       hide('boy'),
-      coins('house'),
+      pose('mother', 'hug'),
+      say('mother', 'MY BRAVE BOY!', 1100),
     ),
     laugh: inTurn(
       say(HERO, 'HA HA HA!', 900),
@@ -296,7 +304,7 @@ export const cocoon: Staging = {
     hero: hero(),
     left: thing('oak', 124, { layer: -6 }),
     right: thing('oak', 200, { layer: -6, looks: 1 }),
-    cocoon: thing('cocoon', 162, { y: 6, hasShadow: false }),
+    cocoon: thing('cocoon', 162, { y: 2, hasShadow: false }),
     merchant: being('merchant', 158, { density: 0 }),
     spider: being('Forest Spider', 170, { density: 0, y: 110, layer: 15, hasShadow: false }),
   },
@@ -306,6 +314,11 @@ export const cocoon: Staging = {
     const isTwitching = ms % 1500 < 350;
     if (isTwitching) one.x += Math.sin(ms / 16) > 0 ? 1 : 0;
     one.pose = ms % 3000 < 1500 && isTwitching ? 'face' : 'whole';
+    stage.behind.push((canvas, { topOf, stage: { actors } }) => {
+      if (actors.cocoon.density < 1) return;
+      const { x, y } = topOf('cocoon');
+      for (const aside of [-34, -11, 13, 36]) canvas.line({ x, y: y + 3 }, { x: x + aside, y: 0 }, COLOURS.smoke[1]);
+    });
   }),
   opening: inTurn(enter(64), say('cocoon', 'MMMH! MMH!', 1100)),
   ends: {
@@ -354,11 +367,12 @@ const PIGLETS = Array.from({ length: 7 }, (_, index) => `piglet ${index + 1}`);
 export const right_of_way: Staging = {
   cast: {
     hero: hero(),
-    boar: being('Great Boar', 118, { layer: 12 }),
-    ...Object.fromEntries(PIGLETS.map((name, index) => [name, being('piglet', 150 + index * 15, { layer: 5 + (index % 2) })])),
+    boar: being('Great Boar', 90, { layer: 12 }),
+    // In a row, each a little in front of the one before, so that every head is seen.
+    ...Object.fromEntries(PIGLETS.map((name, index) => [name, being('piglet', 137 + index * 14, { y: (index % 2) * 4, layer: 5 + index / 10 })])),
   },
   more: ['Great Boar'],
-  opening: inTurn(enter(40), together(...PIGLETS.slice(0, 2).map((name, index) => after(index * 500, say(name, 'ZZZ', 800))))),
+  opening: inTurn(enter(30), together(say('piglet 1', 'ZZZ', 1000), after(400, say('piglet 5', 'ZZZ', 1000)))),
   ends: {
     wait: inTurn(
       dusk(0.4, 900),
@@ -385,8 +399,8 @@ export const right_of_way: Staging = {
         say(HERO, 'CLAP! CLAP!', 700),
         ...PIGLETS.map((name) => set(name, { pose: 'awake' })),
         together(tremble('boar', 500), say('boar', 'GRRR', 600)),
-        run('boar', 74, 320),
-        together(thrownBack(-20), walk('boar', 112, 900, { isBackwards: true })),
+        run('boar', 62, 320),
+        together(thrownBack(-20), walk('boar', 90, 900, { isBackwards: true })),
         omen('Great Boar'),
       ),
     },
@@ -415,6 +429,7 @@ export const seedling: Staging = {
   opening: inTurn(enter(74), pose('seedling', 'afraid', 400)),
   ends: {
     replant: inTurn(
+      hide('woodcutter'),
       reachFor(98, 400, 600, tremble('seedling', 400)),
       set('seedling', { pose: 'out' }),
       hold('seedling', HERO, 17, 30),
@@ -506,7 +521,7 @@ function pickFlowers(): Act {
 
 /** An alchemist pays, but is not seen. */
 function coinsComeIn(): Act {
-  return inTurn(hide('bunch'), set('wolf', { x: RIGHT, y: 30 }), coins('wolf'));
+  return inTurn(turn(HERO, 1), hide('bunch'), set('wolf', { x: RIGHT, y: 30 }), coins('wolf'));
 }
 
 export const fair_offer: Staging = {
@@ -602,8 +617,8 @@ export const lantern: Staging = {
   always: together(
     bob('lantern', 2, 1500),
     always((stage, ms) => {
-      if (stage.actors.lantern.pose !== 'lit') return;
-      stage.behind.push((canvas, { middleOf }) => {
+      stage.behind.push((canvas, { middleOf, stage: { actors } }) => {
+        if (actors.lantern.pose !== 'lit') return;
         const radius = 15 + Math.sin(ms / 300) * 1.5;
         canvas.disc(middleOf('lantern'), radius, COLOURS.ice[2], 0.2);
         canvas.disc(middleOf('lantern'), radius * 0.7, COLOURS.ice[1], 0.3);
@@ -722,15 +737,7 @@ function gallop(way: number, lasts: number, lead: number): Act {
   );
 }
 
-const mount = inTurn(
-  set(HERO, { pose: 'free' }),
-  walk(HERO, 92, 300),
-  leap(HERO, 380, 22, { x: 118, y: 22 }),
-  set(HERO, { layer: 9, hasShadow: false }),
-  turn('horse', 1),
-  turn('rider', 1),
-  hold(HERO, 'horse', -2, 22),
-);
+const toHorse = inTurn(mount('horse', 118), turn('rider', 1));
 
 export const rider: Staging = {
   cast: {
@@ -745,24 +752,24 @@ export const rider: Staging = {
   ends: {
     ride: inTurn(
       pay('rider'),
-      mount,
+      toHorse,
       together(gallop(380, 2500, 0), after(500, notes('rider', 1900))),
       timeWon(),
     ),
     race: {
       gold: inTurn(
         pay('rider'),
-        mount,
+        toHorse,
         say('rider', 'GO!', 400),
         gallop(220, 1400, -28),
-        gallop(150, 900, -30),
+        gallop(150, 900, -66),
         set('rider', { pose: 'purse', looks: 1 }),
         say(HERO, 'BY A NOSE!', 900),
         coins('rider'),
       ),
       nothing: inTurn(
         pay('rider'),
-        mount,
+        toHorse,
         say('rider', 'GO!', 400),
         gallop(260, 1700, 30),
         gallop(150, 1000, 90),

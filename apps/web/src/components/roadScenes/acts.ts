@@ -1,10 +1,10 @@
 import type { Part, Scene } from '../combat/animations/animations.types';
-import { burst, cloud, debris, flames, swing } from '../combat/animations/parts';
+import { burst, cloud, debris, swing } from '../combat/animations/parts';
 import { chance, noise, pick } from '../combat/animations/pixelCanvas';
 import type { Point, Ramp, Sprite } from '../combat/animations/pixelCanvas';
 import { COLOURS, SPRITES } from '../combat/animations/sprites.constants';
 import { HERO_GAITS, SCENE_PICTURES } from './pictures.constants';
-import { INK, speechBubble, textWidth, write } from './pixelText';
+import { INK, speechBubble, write, writeLines, writeOnBoard } from './pixelText';
 import { DROP } from './smallSprites.constants';
 import type { Act, Actor, Direction, Drawing, Stage, View } from './roadScenes.types';
 
@@ -13,7 +13,6 @@ export const LEFT = -45;
 export const RIGHT = 268;
 export const HERO = 'hero';
 
-const FALL = 'in';
 type Ease = 'in' | 'out' | 'both' | 'none';
 
 const EASES: Record<Ease, (share: number) => number> = {
@@ -218,9 +217,9 @@ export function hops(name: string, times: number, each = 260, height = 6): Act {
   return inTurn(...Array.from({ length: times }, () => leap(name, each, height)));
 }
 
-/** Falls out of sight, and is hidden below the ground. */
-export function fall(name: string, lasts = 450, { depth = 62, cut }: { depth?: number; cut?: number } = {}): Act {
-  return inTurn(set(name, { cut }), move(name, { y: -depth }, lasts, FALL));
+/** Falls into the ground, until nothing is seen any more, not even a raised sword. */
+export function fall(name: string, lasts: number): Act {
+  return inTurn(set(name, { cut: 0 }), move(name, { y: -80 }, lasts, 'in'));
 }
 
 /** Trembles on the spot. */
@@ -268,17 +267,26 @@ export function say(name: string, text: string, lasts = 1200): Act {
   });
 }
 
-/** Writes on a board, a door or a sheet, above its foot, as long as it is seen in one of these poses. */
-export function label(name: string, lines: readonly string[], up: number, x = 0, inPoses?: readonly string[]): Act {
-  return always((stage) => {
-    stage.inFront.push((canvas, view) => {
+interface LabelOptions {
+  /** So far to the right of its middle. */
+  x?: number;
+  /** It is only seen in one of these poses. */
+  inPoses?: readonly string[];
+  /** On a board of its own, where the drawn one has no room for the text. */
+  hasBoard?: boolean;
+}
+
+/** Writes on a board, a door or a sheet, so far above its foot. */
+export function label(name: string, lines: readonly string[], up: number, { x = 0, inPoses, hasBoard }: LabelOptions = {}): Act {
+  return always(({ on }) => {
+    const before = on[name];
+    on[name] = (canvas, view) => {
+      before?.(canvas, view);
       const { density, pose: now } = view.stage.actors[name];
       if (density < 1 || (inPoses && !inPoses.includes(now))) return;
-      const at = view.placeOf(name);
-      lines.forEach((line, index) => {
-        write(canvas, line, { x: at.x + x - textWidth(line) / 2, y: at.y - up + index * 7 }, INK);
-      });
-    });
+      const foot = view.placeOf(name);
+      (hasBoard ? writeOnBoard : writeLines)(canvas, lines, { x: foot.x + x, y: foot.y - up });
+    };
   });
 }
 
@@ -311,14 +319,14 @@ export function effect(part: Part, lasts: number, { on = HERO, by = on, isBehind
   });
 }
 
-/** A fire that never goes out, as long as its place is not hidden. */
-export function burning(name: string, colours: Ramp = COLOURS.fire, height = 20): Act {
-  const fire = flames(colours, height, 'hits');
-  return always((stage, ms) => {
-    stage.behind.push((canvas, view) => {
-      if (view.stage.actors[name].density > 0) fire(canvas, sceneOf(view, name, name), 0.5, ms);
-    });
-  });
+/** A fire, which has to be kept `burning`. */
+export function fire(x: number, more?: Partial<Actor>): Actor {
+  return thing('fire', x, { hasShadow: false, ...more });
+}
+
+export function burning(name: string): Act {
+  const { poses: flames } = SCENE_PICTURES.fire;
+  return always(({ actors }, ms) => { actors[name].pose = flames[Math.floor(ms / 120) % flames.length]; });
 }
 
 /** A thin thread of smoke that never ends, as long as its place is not hidden. */
@@ -428,6 +436,21 @@ export function reachFor(x: number, lasts: number, staysFor = 500, ...meanwhile:
     walk(HERO, x, lasts),
     together(pose(HERO, 'reach', staysFor), ...meanwhile),
     pose(HERO, 'free'),
+  );
+}
+
+/** So high above the ground are the feet of who sits in the saddle of the horse. */
+const SADDLE = 7;
+
+/** Gets on a horse that stands there. Then both look to the right. */
+export function mount(horse: string, x: number): Act {
+  return inTurn(
+    set(HERO, { pose: 'free' }),
+    walk(HERO, x - 28, 400),
+    leap(HERO, 380, 20, { x, y: SADDLE }),
+    set(HERO, { pose: 'ride', hasShadow: false }),
+    turn(horse, 1),
+    hold(HERO, horse, -3, SADDLE),
   );
 }
 

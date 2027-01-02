@@ -7,8 +7,15 @@ export const STRIP = { width: 96, height: 80 };
 /** Between the legs of the standing hero, and where the feet are. */
 const FOOT = { x: 34, y: 77 };
 const HIP = 52;
-/** Who sits stretches both legs forward, and the rest of the body comes down. */
-const SITTING = { rear: { angle: -116, hip: 31 }, front: { angle: -76, hip: 37 }, down: 18 };
+
+/** A leg that is turned by an angle, around a hip at this column. */
+interface Leg { angle: number; hip: number }
+interface Seat { rear?: Leg; front: Leg; down: number }
+
+/** Who sits on the ground stretches both legs forward, and the rest of the body comes down. */
+const GROUND: Seat = { rear: { angle: -116, hip: 31 }, front: { angle: -76, hip: 37 }, down: 18 };
+/** On a horse only the near leg is seen. */
+const SADDLE: Seat = { front: { angle: -34, hip: 35 }, down: 0 };
 
 type LayerSlot = (typeof LAYERS)[number]['slot'];
 
@@ -34,7 +41,7 @@ interface PoseOptions {
   frame?: 0 | 1 | 2;
   isArmed?: boolean;
   step?: Step;
-  isSitting?: boolean;
+  seat?: Seat;
 }
 
 const STROLL = STEPS.map((step): PoseOptions => ({ step }));
@@ -48,7 +55,8 @@ const POSES = {
   /** The same without weapons, for who has to reach for something or carry it. */
   free: { isArmed: false },
   reach: { frame: 1, isArmed: false },
-  sit: { isArmed: false, isSitting: true },
+  sit: { isArmed: false, seat: GROUND },
+  ride: { isArmed: false, seat: SADDLE },
   walk1: STROLL[0],
   walk2: STROLL[1],
   walk3: STROLL[2],
@@ -69,14 +77,13 @@ export function heroLayers(gear: WornGear): { slot: LayerSlot; name: string }[] 
   }).reverse();
 }
 
-/** Turns a leg around the hip until it lies on the ground. */
-function bend(x: number, y: number, isFront: boolean): [x: number, y: number] {
-  const { angle, hip } = isFront ? SITTING.front : SITTING.rear;
+/** Turns a leg around the hip. */
+function bend(x: number, y: number, { angle, hip }: Leg, down: number): [x: number, y: number] {
   const turn = (angle / 180) * Math.PI;
-  const [across, down] = [x - hip, y - HIP];
+  const [across, along] = [x - hip, y - HIP];
   return [
-    Math.round(hip + across * Math.cos(turn) - down * Math.sin(turn)),
-    Math.round(HIP + SITTING.down + across * Math.sin(turn) + down * Math.cos(turn)),
+    Math.round(hip + across * Math.cos(turn) - along * Math.sin(turn)),
+    Math.round(HIP + down + across * Math.sin(turn) + along * Math.cos(turn)),
   ];
 }
 
@@ -84,7 +91,7 @@ function bend(x: number, y: number, isFront: boolean): [x: number, y: number] {
 export function dressHero(layers: { slot: LayerSlot; pixels: Uint32Array }[]): Picture[] {
   const { width, height } = STRIP;
 
-  const pictureOf = ({ frame = 0, isArmed = true, step = STEPS[0], isSitting = false }: PoseOptions): Picture => {
+  const pictureOf = ({ frame = 0, isArmed = true, step = STEPS[0], seat }: PoseOptions): Picture => {
     const pixels = new Uint32Array(width * height);
     const worn = layers.filter(({ slot }) => isArmed || !WEAPONS.includes(slot));
 
@@ -107,14 +114,17 @@ export function dressHero(layers: { slot: LayerSlot; pixels: Uint32Array }[]): P
       for (const { slot, pixels: strip } of worn) {
         copy(strip, (x, y) => {
           if (!isLeg(slot, y) || (x >= FOOT.x) !== isFront) return undefined;
-          if (isSitting) return bend(x, y, isFront);
+          if (seat) {
+            const leg = isFront ? seat.front : seat.rear;
+            return leg && bend(x, y, leg, seat.down);
+          }
           const depth = (y - HIP) / (FOOT.y - HIP);
           return [Math.round(x + forward * depth), Math.round(y - up * depth)];
         });
       }
     }
     for (const { slot, pixels: strip } of worn) {
-      if (slot !== 'main_hand') copy(strip, (x, y) => (isLeg(slot, y) ? undefined : [x, isSitting ? y + SITTING.down : y]));
+      if (slot !== 'main_hand') copy(strip, (x, y) => (isLeg(slot, y) ? undefined : [x, y + (seat?.down ?? 0)]));
     }
     return { width, height, pixels, foot: FOOT, looks: 1 };
   };

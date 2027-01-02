@@ -1,6 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { sceneImageSrc } from '@/lib/assets';
 import { loadPictures, poseOf } from './pictures';
 import type { Pixels } from './pictures';
+import { SCENE_PICTURES } from './pictures.constants';
 
 /** A picture whose columns have the colours 1, 2, 3 and so on. */
 function columns(width: number, height: number): Pixels {
@@ -21,4 +25,14 @@ it('takes away the free space around a monster, and leaves out what does not exi
   const pictures = await loadPictures(['Wolf', 'nobody'], {}, async (src) => (src.includes('wolf') ? wolf : undefined));
   expect([...pictures.keys()]).toEqual(['Wolf']);
   expect(pictures.get('Wolf')![0]).toMatchObject({ width: 2, height: 1, foot: { x: 1, y: 1 } });
+});
+
+it('has a file for everybody who was drawn for the scenes, with all poses side by side', () => {
+  const widthOf = (name: string) => {
+    const file = resolve(__dirname, '../../../public', `.${sceneImageSrc(name)}`);
+    // The lower 14 bits after the signature of a lossless WebP file.
+    return existsSync(file) ? (readFileSync(file).readUInt16LE(21) & 0x3fff) + 1 : NaN;
+  };
+  const wrong = Object.entries(SCENE_PICTURES).filter(([name, { poses }]) => widthOf(name) % poses.length !== 0);
+  expect(wrong.map(([name]) => name)).toEqual([]);
 });

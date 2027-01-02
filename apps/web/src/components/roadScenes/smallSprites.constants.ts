@@ -32,7 +32,10 @@ export const SOUP = small(ROUND, ramp('fff0b0 ffb04a d8742a 8a4218'));
 export const SPARK = small(['.b.', 'bab', '.b.'], ramp('fff8c8 ffb43c e2410f'));
 export const GEAR = small(['.kbk.', 'kbabk', 'ba.cb', 'kbcbk', '.kbk.'], COLOURS.steel);
 
-export const PAPER = small(['kkkkkk', 'kaaaak', 'kabbak', 'kaaaak', 'kabbak', 'kaaaak', 'kkkkkk'], ramp('fff6dc d8c8a0 b0a080'));
+export const LETTER = small(['kkkkkk', 'kaaaak', 'kabbak', 'kaaaak', 'kabbak', 'kaaaak', 'kkkkkk'], ramp('fff6dc d8c8a0 b0a080'));
+
+/** A leaf that has fallen from its tree long ago. */
+export const DRY_LEAF: Sprite = small(SPRITES.leaf.rows, ramp('f0a050 c8642c 8a3a1c 5a2416'));
 
 /** A drop of water. */
 export const DROP: Sprite = {

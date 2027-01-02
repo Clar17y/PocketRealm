@@ -89,10 +89,10 @@ The window shows every scene on a small stage: the hero walks up in the player's
 | File | What it does |
 |---|---|
 | `stagings/*.ts` | All scenes by their key: who is there, the opening, and the ends of each option |
-| `acts.ts` | What people and things do: `walk`, `say`, `hold`, `reachFor`, `leap`, `burning`... Pieces of fight animations work here too (`effect`) |
+| `acts.ts` | What people and things do: `walk`, `say`, `hold`, `reachFor`, `mount`, `leap`, `burning`, `label`... Pieces of fight animations work here too (`effect`) |
 | `signs.ts` | What a choice brings: `coins`, `timeWon`, `hurt`, `heal`, `treasure`, `camp`, `omen` |
 | `pictures.constants.ts` | The people, animals and things that were drawn for the scenes, with their poses |
-| `heroPictures.ts` | Puts the hero together from the strips of the gear, and lets the legs walk and sit |
+| `heroPictures.ts` | Puts the hero together from the strips of the gear, and lets the legs walk, sit and ride |
 | `zoneLooks.constants.ts` | Ground, water and air of each zone |
 | `play.ts`, `drawStage.ts`, `RoadSceneStage.tsx` | The clock, the drawing, and the canvas in the window |
 
@@ -127,7 +127,7 @@ INSERT INTO player_road_scenes (player_id, scene_key, zone_id) SELECT id, 'nest'
 
 ### New people and things
 
-`scripts/monster-art/scenes.py` writes the orders for Codex and cuts its drawings, see `drawing-with-codex.md`. They are in `public/assets/scenes`, one file for each with its poses side by side, in their real size. Everybody stands on the lower edge, in the middle of their frame, and looks to the left. What is only an ellipse or a few lines is painted by code in `paintedPictures.ts`.
+`scripts/monster-art/scenes.py` writes the orders for Codex and cuts its drawings, see `drawing-with-codex.md`. They are in `public/assets/scenes`, one file for each with its poses side by side, in their real size. Everybody stands on the lower edge, in the middle of their frame, and looks to the left. Letters are never drawn, because `label` writes them. A plank and a pea are painted by code in `paintedPictures.ts`.
 
 ## How often, and how to switch it off
 

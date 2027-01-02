@@ -1,26 +1,26 @@
 import { burst, claws, debris, flames, rings, waves } from '../../combat/animations/parts';
 import { COLOURS, SPRITES } from '../../combat/animations/sprites.constants';
 import {
-  after, always, being, bob, burning, drop, effect, enter, flood, glint, goOn, hero, HERO, hide, hold, hops, inTurn, journey, label, leap, LEFT, move, nod, notes, pose, poses, puff, quake, reachFor, RIGHT, run, say, set, show, smoking, strike, thing, together, toss, tremble, turn, wait, walk, work,
+  after, always, being, bob, burning, drop, effect, enter, fire, flood, glint, goOn, hero, HERO, hide, hold, hops, inTurn, journey, label, leap, LEFT, move, nod, notes, pose, poses, puff, quake, reachFor, RIGHT, run, say, set, show, smoking, strike, thing, together, toss, tremble, turn, wait, walk, work,
 } from '../acts';
 import type { Act, Staging } from '../roadScenes.types';
 import { camp, coins, heal, hurt, omen, pay, thrownBack, timeWon, treasure } from '../signs';
-import { GEAR, PAPER, SPARK } from '../smallSprites.constants';
+import { GEAR, LETTER, SPARK } from '../smallSprites.constants';
 
 /** Scenes in the caves, the mines and the caverns of crystal. */
 
 export const goblin_toll: Staging = {
   cast: {
     hero: hero(),
-    goblin: being('Goblin', 142, { layer: 5 }),
-    clerk: being('goblin_clerk', 184, { layer: 6 }),
+    goblin: being('Goblin', 142, { y: 6, layer: 5 }),
+    clerk: being('goblin_clerk', 196, { layer: 14 }),
     barrel: thing('barrel', 128, { layer: 12 }),
     other: thing('barrel', 178, { layer: 12 }),
     plank: thing('plank', 153, { y: 26, layer: 13, hasShadow: false }),
     sign: thing('board', 104, { layer: 13 }),
   },
   more: ['Goblin Warrior'],
-  always: label('sign', ['TOL'], 20),
+  always: label('sign', ['TOL'], 17),
   opening: inTurn(enter(58), say('goblin', 'GOLD.', 800), nod('clerk', 2)),
   ends: {
     pay: inTurn(
@@ -40,8 +40,8 @@ export const goblin_toll: Staging = {
         pose('clerk', 'panic'),
         together(
           tremble('clerk', 1000),
-          toss(PAPER, 'clerk', 'sign', 800, 40),
-          after(250, toss(PAPER, 'clerk', HERO, 800, 50)),
+          toss(LETTER, 'clerk', 'sign', 800, 40),
+          after(250, toss(LETTER, 'clerk', HERO, 800, 50)),
           say('goblin', 'UM...', 1000),
         ),
         coins('goblin'),
@@ -75,12 +75,13 @@ export const art_criticism: Staging = {
     painter: being('goblin_painter', 138),
     model: being('Goblin Archer', RIGHT, { layer: 6 }),
     guard: being('Goblin Warrior', RIGHT, { layer: 5 }),
-    fire: thing('embers', 306),
+    wood: thing('embers', 306),
+    fire: fire(306),
     chief: being('Goblin Chieftain', 270, { looks: 1 }),
     miner: being('Goblin Miner', 346),
   },
   more: ['Goblin'],
-  always: burning('fire', COLOURS.fire, 16),
+  always: burning('fire'),
   opening: inTurn(enter(66), hops('painter', 2, 300, 2)),
   ends: {
     buy: inTurn(
@@ -175,12 +176,15 @@ export const echo: Staging = {
   },
 };
 
+const liftBeam = move('beam', { y: 12, angle: -10 }, 450);
+const dropBeam = inTurn(move('beam', { y: 0, angle: 0 }, 200, 'in'), together(quake(250, 1), puff('beam', 500, 22)));
+
 export const ledger: Staging = {
   cast: {
     hero: hero(),
     beam: thing('beam', 152, { layer: 12 }),
-    book: thing('book', 148, { layer: 5 }),
-    boy: being('errand_boy', RIGHT),
+    book: thing('book', 158, { layer: 13 }),
+    boy: being('errand_boy', RIGHT, { layer: 15 }),
   },
   more: ['resource:Iron Ore'],
   always: glint('book', 1800, 6),
@@ -190,7 +194,7 @@ export const ledger: Staging = {
       takeBook(),
       say(HERO, 'DEAR BRAM...', 1000),
       hide('book'),
-      run('boy', 148, 900),
+      run('boy', 154, 900),
       pose('boy', 'purse', 200),
       coins('boy'),
       say('boy', 'DON\'T ASK.', 1100),
@@ -204,12 +208,14 @@ export const ledger: Staging = {
     ),
     back: inTurn(
       takeBook(),
-      wait(500),
-      pose('book', 'shut'),
+      pose('book', 'open', 500),
+      pose('book', 'shut', 200),
+      together(pose(HERO, 'reach'), liftBeam),
       drop('book'),
-      leap('book', 350, 6, { x: 148, y: 0 }),
-      move('beam', { y: 0, angle: 0 }, 220, 'in'),
-      together(quake(250, 1), puff('beam', 600, 22)),
+      set('book', { layer: 5 }),
+      leap('book', 300, 6, { x: 158, y: 0 }),
+      pose(HERO, 'free'),
+      dropBeam,
       goOn(1600),
     ),
   },
@@ -217,9 +223,10 @@ export const ledger: Staging = {
 
 function takeBook(): Act {
   return inTurn(
-    reachFor(116, 500, 500, move('beam', { y: 14, angle: -12 }, 500)),
+    reachFor(116, 500, 450, liftBeam),
     hold('book', HERO, 18, 30),
     set('book', { layer: 25 }),
+    dropBeam,
   );
 }
 
@@ -229,8 +236,7 @@ export const knocking: Staging = {
     rocks: thing('rockfall', 178),
     /** Hidden, he is silent. */
     knocker: thing('nothing', 178, { y: 30, hasShadow: false }),
-    props: thing('beam', 122, { angle: 78, y: 70, density: 0, layer: -3, hasShadow: false }),
-    lintel: thing('beam', 150, { y: 64, density: 0, layer: -2, hasShadow: false }),
+    frame: thing('frame', 178, { y: 90, layer: 2, hasShadow: false }),
     pickaxe: thing('pickaxe', 0, { density: 0, layer: 25, hasShadow: false }),
     miner: being('miner', 176, { density: 0, layer: 5 }),
     crawler: being('Rock Crawler', 176, { density: 0, layer: 5 }),
@@ -262,9 +268,8 @@ export const knocking: Staging = {
       ),
     },
     brace: inTurn(
-      show('props', 'lintel'),
-      together(move('props', { y: 0 }, 400, 'in'), move('lintel', { y: 58 }, 400, 'in')),
-      quake(200, 1),
+      move('frame', { y: 0 }, 400, 'in'),
+      together(quake(250, 2), puff('frame', 500, 26)),
       dig(3),
       ...minerComesOut(),
     ),
@@ -301,6 +306,8 @@ function minerComesOut(): Act[] {
   ];
 }
 
+const BROKEN = ['OUT OF', 'ORDER'];
+
 export const out_of_order: Staging = {
   cast: {
     hero: hero(),
@@ -310,8 +317,9 @@ export const out_of_order: Staging = {
   },
   more: ['Iron Golem'],
   always: together(
-    label('golem', ['OUT OF', 'ORDER'], 25, -2, ['sit', 'finger']),
-    label('sign', ['OUT OF', 'ORDER'], 22),
+    label('golem', BROKEN, 24, { x: -5, inPoses: ['sit'], hasBoard: true }),
+    label('golem', BROKEN, 24, { x: -2, inPoses: ['finger'], hasBoard: true }),
+    label('sign', BROKEN, 21, { hasBoard: true }),
   ),
   opening: inTurn(enter(72), pose('golem', 'finger', 900)),
   ends: {
@@ -321,11 +329,12 @@ export const out_of_order: Staging = {
       pose('golem', 'stand'),
       together(quake(250, 1), hops('golem', 1)),
       turn('golem', 1),
-      set(HERO, { hasShadow: false }),
-      leap(HERO, 400, 20, { x: 150, y: 34 }),
-      hold(HERO, 'golem', -8, 34),
+      leap(HERO, 400, 20, { x: 150, y: 38 }),
+      set(HERO, { pose: 'sit', hasShadow: false }),
+      hold(HERO, 'golem', -8, 38),
       together(journey(240, 2200, { name: 'golem' }), after(900, timeWon())),
       drop(HERO),
+      set(HERO, { pose: 'free', hasShadow: true }),
       leap(HERO, 350, 10, { x: 352, y: 0 }),
       turn(HERO, 1),
       show('sign'),
@@ -475,6 +484,8 @@ export const freezing_flame: Staging = {
       set('flame', { layer: 25 }),
       say('flame', '!', 700),
       walk(HERO, 150, 500),
+      drop('flame'),
+      leap('flame', 600, 24, { x: RIGHT, y: 30 }),
       coins('buyer'),
       omen('Shard Elemental'),
     ),

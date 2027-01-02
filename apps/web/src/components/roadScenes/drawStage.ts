@@ -222,6 +222,7 @@ export function drawStage(canvas: PixelCanvas, view: View, look: ZoneLook, ms: n
     }
     const breath = (ms / BREATH_MS + index * 0.37) % 1;
     drawActor(canvas, picture, actor, at, actor.isBreathing && breath > 0.5);
+    stage.on[name]?.(canvas, view);
     if (isInWater) drawRipples(canvas, picture, actor, at, look.water, ms);
   }
 

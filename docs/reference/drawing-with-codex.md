@@ -62,6 +62,22 @@ texts, so every swift one wore a scarf and held two knives. Since then:
 - 19 of the 38 kept their first sheet a. Its lower half shows the weak and the frail one of the first set, not second tries.
 - `mobFlavorText.ts` describes clothes and weapons. A new look needs a new text there, and a migration for the live rows.
 
+## People and things of the road scenes
+
+`scenes.py` has all of them: a sheet shows one figure in four poses, two figures in two poses each, or up to sixteen things.
+They are saved in their real size, one pixel for each art pixel, because the website draws them on a canvas. 36 sheets
+took seven minutes and one percent of a week. What they taught:
+
+- Say what a face looks like: "a small round nose", "no beard". Left to itself, Codex gave the gravedigger and the man with
+  the three cups a hooked nose and a long dark beard, and one of them a purse. That is what hateful caricatures of old look
+  like, so both were drawn again.
+- All states of a thing belong on one sheet: a kettle on its tripod and the empty tripod, the four flames of a fire.
+- Name nothing that you don't want to see. "As if he leaned against a tree" brought the tree.
+- Somebody of less than 40 art pixels loses their face. The hero has 58, so a boy may be a little too tall.
+- Things are drawn as if seen from higher up than the stage is. `FLAT` makes them lower.
+- Look at them on the stage and not only on the sheet. Most mistakes were there: who stands in front, how high a hand
+  reaches, and boards without room for their words.
+
 ## What goes wrong
 
 - Magenta shines through everything that is see-through. So ghosts are opaque too, in pale blue.
