@@ -115,6 +115,15 @@ export function RoadSceneStage({ sceneKey, zoneName, end, isPlayed, onPlayed }: 
           </>
         )}
       </div>
+      {end && !isPlayed && (
+        <button
+          type="button"
+          onClick={onPlayed}
+          className="absolute bottom-1 right-1 rounded bg-black/60 px-2 py-0.5 text-xs text-[var(--rpg-text-primary)]"
+        >
+          Skip
+        </button>
+      )}
     </div>
   );
 }

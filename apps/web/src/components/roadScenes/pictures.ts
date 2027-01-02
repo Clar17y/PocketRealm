@@ -94,6 +94,7 @@ export const readInBrowser: Reader = async (src, pixelSize) => {
   if (!context) return undefined;
   context.imageSmoothingEnabled = false;
   context.drawImage(image, 0, 0, width, height);
-  const { data } = context.getImageData(0, 0, width, height);
-  return { width, height, pixels: new Uint32Array(data.buffer) };
+  const pixels = new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
+  // Every pixel is there or not. The edges of some pictures are neither.
+  return { width, height, pixels: pixels.map((pixel) => (pixel >>> 24 < 128 ? 0 : pixel)) };
 };

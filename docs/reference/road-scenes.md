@@ -4,7 +4,7 @@ A short scene at the end of an exploration or a journey that asks the player for
 
 - **Tables:** `road_scenes` (the scenes), `player_road_scenes` (who met which scene and chose what), `player_zone_effects` (what a choice changes for some hours)
 - **Server:** `services/roadSceneService.ts`, `utils/roadSceneSchema.ts`, `game-engine/src/exploration/roadScenes.ts`. The effects are part of `services/worldEventService.ts`
-- **Website:** `hooks/useRoadScene.ts`, `components/RoadSceneWindow.tsx`, `lib/roadScenes.ts`
+- **Website:** `hooks/useRoadScene.ts`, `components/RoadSceneWindow.tsx`, `lib/roadScenes.ts`, and the small stage in `components/roadScenes`
 - **Routes:** `GET /road-scenes/current`, `POST /road-scenes/choose`, and `roadScene` in the answers of `POST /exploration/start` and `POST /zones/travel`
 
 ## Rules
@@ -62,6 +62,8 @@ Add a migration like `20270101190100_write_road_scenes`, with the scenes as JSON
 | `outcomes` | Their `chance` adds up to 100. Each can bring `gold`, `turns`, `health` (share of the maximum, negative for a loss), `cache` (`true`: the loot of a hidden cache), `camp` (the family whose camp is found) and an `effect` |
 | `effect.type` | As in world events, but not `drop_rate_up` and `drop_rate_down`: no server applies them |
 
+The scene also needs a staging, see "How a scene moves". Without one its window shows only the picture of the zone.
+
 `npm run test -w packages/database` checks that every family and resource lives in every zone of the scene, that camps have monsters for somebody who has just arrived, and that sequels and `later` fit together. A server leaves out a scene that it doesn't understand and logs a warning. So a new kind of outcome has to be live on all servers before the first scene uses it.
 
 To change a scene, insert it again in a new migration with `ON CONFLICT ("key") DO UPDATE`. The checks look at the last version of each scene.
@@ -79,6 +81,53 @@ An option should have a reason to take it and a reason not to. Three options are
 | Health | Hardly anything, because a short rest brings it back |
 
 Losing health is therefore no real risk. A risky option needs a price, or a bad outcome with a lasting effect.
+
+## How a scene moves
+
+The window shows every scene on a small stage: the hero walks up in the player's gear, somebody says something, and after the choice the stage plays what came of it before the window tells it. All of it is drawn by code on one canvas of 223 x 102 art pixels, in `apps/web/src/components/roadScenes`. The servers know nothing about it. Players can choose from the first moment on and skip the rest. Nothing moves for those whose device asks for less motion.
+
+| File | What it does |
+|---|---|
+| `stagings/*.ts` | All scenes by their key: who is there, the opening, and the ends of each option |
+| `acts.ts` | What people and things do: `walk`, `say`, `hold`, `reachFor`, `leap`, `burning`... Pieces of fight animations work here too (`effect`) |
+| `signs.ts` | What a choice brings: `coins`, `timeWon`, `hurt`, `heal`, `treasure`, `camp`, `omen` |
+| `pictures.constants.ts` | The people, animals and things that were drawn for the scenes, with their poses |
+| `heroPictures.ts` | Puts the hero together from the strips of the gear, and lets the legs walk and sit |
+| `zoneLooks.constants.ts` | Ground, water and air of each zone |
+| `play.ts`, `drawStage.ts`, `RoadSceneStage.tsx` | The clock, the drawing, and the canvas in the window |
+
+### A staging
+
+```ts
+export const nest: Staging = {
+  cast: { hero: hero(), rock: thing('nest_rock', 160), harpy: being('Harpy', RIGHT, { y: 60 }) },
+  opening: inTurn(enter(), say(HERO, 'EGGS?')),
+  ends: {
+    climb: {
+      gold: inTurn(walk(HERO, 150, 900), coins('rock')),
+      hurt: inTurn(walk(HERO, 150, 900), move('harpy', { x: 170 }, 500), hurt(), omen('Harpy')),
+    },
+    around: goOn(),
+  },
+};
+```
+
+- `cast` says where everybody is at first. People who don't appear before an option is chosen wait outside, at `LEFT` or `RIGHT`. A picture is one of `SCENE_PICTURES` or `PAINTED`, a monster by its name, or `resource:Iron Ore`.
+- `opening` ends where the text of the scene begins, after five seconds at most.
+- `ends` has one act for an option with one outcome. An option with several has one for each kind of result. The first of `hurt`, `healed`, `gold`, `turns`, `cache`, `camp`, `effect` and `nothing` that fits the result and has an act is played. It lasts eight seconds at most.
+- An act is a function of the time. For each frame the stage is built anew and every act runs from its beginning. So an act starts from where everybody is at that moment, and nothing has to be put back.
+- Everything that a result brings needs its sign. The signs take their numbers from the result, so a staging never names one.
+- Words are in capital letters and short, because the window tells the story. A `/` begins a new line.
+
+`stagings.test.ts` plays the opening and every end of every scene in the migrations. It fails if a scene or an option has no staging, if a sign, a picture or a pose is missing, or if something takes too long. Whether a scene looks right, only you can see. This lets one wait for a local character after the next reload of the website:
+
+```sql
+INSERT INTO player_road_scenes (player_id, scene_key, zone_id) SELECT id, 'nest', current_zone_id FROM players WHERE username = 'Ragnar';
+```
+
+### New people and things
+
+`scripts/monster-art/scenes.py` writes the orders for Codex and cuts its drawings, see `drawing-with-codex.md`. They are in `public/assets/scenes`, one file for each with its poses side by side, in their real size. Everybody stands on the lower edge, in the middle of their frame, and looks to the left. What is only an ellipse or a few lines is painted by code in `paintedPictures.ts`.
 
 ## How often, and how to switch it off
 

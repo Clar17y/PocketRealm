@@ -4,7 +4,7 @@ import type { Picture } from './roadScenes.types';
 
 /** A strip in public/assets/hero has three poses of this size. */
 export const STRIP = { width: 96, height: 80 };
-/** Between the legs of the standing hero, and where his feet are. */
+/** Between the legs of the standing hero, and where the feet are. */
 const FOOT = { x: 34, y: 77 };
 const HIP = 52;
 /** Who sits stretches both legs forward, and the rest of the body comes down. */
@@ -80,7 +80,7 @@ function bend(x: number, y: number, isFront: boolean): [x: number, y: number] {
   ];
 }
 
-/** Puts the hero together from his strips, in every pose. */
+/** Puts the hero together from the strips of the gear, in every pose. */
 export function dressHero(layers: { slot: LayerSlot; pixels: Uint32Array }[]): Picture[] {
   const { width, height } = STRIP;
 

@@ -186,7 +186,7 @@ function puffs(stage: Stage, name: string, ms: number, way: Direction): void {
   });
 }
 
-/** The hero goes on and on, and the view goes with him. */
+/** The hero goes on and on, and the view goes along. */
 export function journey(way: number, lasts: number, { isRunning, name = HERO }: WalkOptions & { name?: string } = {}): Act {
   const walking: Act = {
     lasts,
@@ -416,12 +416,12 @@ export function enter(x = 62): Act {
   return inTurn(walk(HERO, x, (x - LEFT) * MS_PER_PX), wait(150));
 }
 
-/** Goes on his way, out of sight. */
+/** Walks on, out of sight. */
 export function goOn(lasts = 2000): Act {
   return inTurn(set(HERO, { pose: 'stand' }), walk(HERO, RIGHT, lasts));
 }
 
-/** Puts his weapons away, goes there, bends down for a while and stands up again. */
+/** Puts the weapons away, goes there, bends down for a while and stands up again. */
 export function reachFor(x: number, lasts: number, staysFor = 500, ...meanwhile: Act[]): Act {
   return inTurn(
     set(HERO, { pose: 'free' }),
