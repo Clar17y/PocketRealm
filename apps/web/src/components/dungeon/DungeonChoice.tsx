@@ -75,7 +75,7 @@ function NextFloor({ floor: { floor, mobFamilyName, mobs, turnCost } }: { floor:
       <ul className="mt-2 flex justify-around gap-2">
         {mobs.map((mob) => (
           <li key={mob.mobId} className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center text-xs leading-tight text-[var(--rpg-text-primary)]">
-            <img src={monsterImageSrc(mobBaseName(mob))} alt="" className="size-14 image-rendering-pixelated" />
+            <img src={monsterImageSrc(mobBaseName(mob), mob.prefix)} alt="" className="size-14 image-rendering-pixelated" />
             {formatEncounterMobDisplayName(mob, { includeRole: false })}
             <MobRolePill role={mob.role} />
           </li>
