@@ -126,7 +126,9 @@ function OrderForm({
   const perPiece = estimateCraftOrder({ ...terms, rarity });
   const turnsPerCraft = perPiece.turns / perPiece.crafts;
   const craftsInStock = Math.min(...recipe.materials.map(({ owned, required }) => Math.floor(owned / required)));
-  const craftsInTurns = Math.floor(effectiveTurns(turns, guildTaxRate) / turnsPerCraft);
+  // What the forge will cost is only an average, so an order can begin with the turns for a single craft
+  const spendableTurns = effectiveTurns(turns, guildTaxRate);
+  const craftsInTurns = spendableTurns < terms.craftTurns ? 0 : Math.max(1, Math.floor(spendableTurns / turnsPerCraft));
   const limits = getOrderLimits(perPiece.crafts, pieces, Math.min(offer.maxCrafts, craftsInStock, craftsInTurns));
   const chosen = Math.min(limitIndex, limits.length - 1);
   const mostCrafts = limits[chosen]?.crafts ?? 0;

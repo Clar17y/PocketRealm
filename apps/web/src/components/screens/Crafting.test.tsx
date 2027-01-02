@@ -215,6 +215,17 @@ describe('Crafting', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Another season has begun.');
   });
 
+  it('takes an order as soon as the turns are enough for one craft', () => {
+    renderCrafting([bow], { orders: { ...getOrders(), turns: 15 }, availableSlots: 20 });
+    click('Order');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Order epic' }).disabled).toBe(false);
+    cleanup();
+
+    renderCrafting([bow], { orders: { ...getOrders(), turns: 14 }, availableSlots: 20 });
+    click('Order');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Not enough turns' }).disabled).toBe(true);
+  });
+
   it('crafts into the stash when the backpack is full', () => {
     const onCraft = vi.fn();
     renderCrafting([bow], { orders: getOrders(), onCraft, backpackFull: true, availableSlots: 0 });
