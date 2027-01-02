@@ -3,4 +3,5 @@
 export { recipesRouter } from './recipes';
 export { craftRouter } from './craft';
 export { forgeRouter } from './forge';
+export { orderRouter } from './order';
 export { salvageRouter } from './salvage';

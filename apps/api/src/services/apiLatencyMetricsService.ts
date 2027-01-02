@@ -205,6 +205,7 @@ const API_LATENCY_ROUTE_DEFINITIONS: ApiLatencyRouteDefinition[] = [
       '/api/v1/crafting/craft',
       '/api/v1/crafting/forge/reroll',
       '/api/v1/crafting/forge/upgrade',
+      '/api/v1/crafting/order',
       '/api/v1/crafting/salvage',
       '/api/v1/crafting/salvage/batch',
     ]),

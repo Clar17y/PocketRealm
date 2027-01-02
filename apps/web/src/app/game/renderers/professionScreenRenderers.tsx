@@ -1,26 +1,50 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import type { ItemStats, SkillType } from '@pocketrealm/shared';
-import { calculateEfficiency } from '@pocketrealm/game-engine';
+import { PREMIUM_CONSTANTS, type ItemStats, type ItemType, type SkillType } from '@pocketrealm/shared';
+import { calculateEfficiency, getPossibleBonuses } from '@pocketrealm/game-engine';
 import { Crafting } from '@/components/screens/Crafting';
 import { Forge } from '@/components/screens/Forge';
 import { Gathering } from '@/components/screens/Gathering';
+import { useGameNumbers } from '@/hooks/useGameNumbers';
+import type { CraftingRecipeResponse } from '@/lib/api';
 import { itemImageSrc, resourceImageSrc } from '@/lib/assets';
 import { titleCaseFromSnake } from '@/lib/format';
+import { hasActivePremium } from '@/lib/premium';
 import { buildRecipeDiscountLookup, getRecipeSkillInfo } from '@/lib/recipeDiscount';
 import { rarityFromTier } from '@/lib/rarity';
 import { CRAFTING_SKILL_TABS, GATHERING_SKILL_TABS, SKILL_META } from '../pageConstants';
 import { useEquipmentStats } from '../hooks/useEquipmentStats';
-import type { GameControllerState } from './gameScreenRenderer.types';
+import type { GameControllerState, GameScreenPlayer } from './gameScreenRenderer.types';
 
-export function CraftingScreenRenderer({ gc }: { gc: GameControllerState }) {
+export function CraftingScreenRenderer({ gc, player }: { gc: GameControllerState; player: GameScreenPlayer | null }) {
   const activeCraftingSkillMeta = SKILL_META[gc.activeCraftingSkill];
   const activeCraftingSkillData = gc.skills.find((skill) => skill.skillType === gc.activeCraftingSkill);
+  const skillLevel = activeCraftingSkillData?.level ?? 1;
   const filteredCraftingRecipes = useMemo(
     () => gc.craftingRecipes.filter((recipe) => recipe.skillType === gc.activeCraftingSkill),
     [gc.craftingRecipes, gc.activeCraftingSkill]
   );
+
+  // What the chances of an order depend on, as the server counts it
+  const { 'CHARACTER_CONSTANTS.PROFESSION_LUCK_PER_LUCK': professionLuckPerLuck } = useGameNumbers();
+  const gearLuck = useEquipmentStats(gc.equipment).luck;
+  const ownLuck = gc.characterProgression.attributes.luck;
+  const getOrderTerms = ({ requiredLevel, turnCost, resultTemplate }: CraftingRecipeResponse) => {
+    const baseStats = resultTemplate.baseStats as ItemStats;
+    if (resultTemplate.stackable || getPossibleBonuses({ ...resultTemplate, baseStats }).length === 0) return undefined;
+    return {
+      craft: {
+        skillLevel,
+        requiredLevel,
+        luckStat: gearLuck + ownLuck * professionLuckPerLuck + (gc.craftOrders?.guildLuck ?? 0),
+        itemType: resultTemplate.itemType as ItemType,
+        championMultiplier: hasActivePremium(player) ? PREMIUM_CONSTANTS.BONUS_MULTIPLIER : 1,
+      },
+      forgeLuck: gearLuck + ownLuck,
+      craftTurns: turnCost,
+    };
+  };
 
   return (
     <div className="space-y-3">
@@ -42,9 +66,11 @@ export function CraftingScreenRenderer({ gc }: { gc: GameControllerState }) {
       <Crafting
         skillType={gc.activeCraftingSkill}
         skillName={activeCraftingSkillMeta?.name ?? 'Crafting'}
-        skillLevel={activeCraftingSkillData?.level ?? 1}
+        skillLevel={skillLevel}
         xpRate={Math.round(calculateEfficiency(activeCraftingSkillData?.dailyXpGained ?? 0, gc.activeCraftingSkill as SkillType) * 100)}
+        orders={gc.craftOrders && { offer: gc.craftOrders, turns: gc.turns, onOrder: gc.handleCraftOrder }}
         recipes={filteredCraftingRecipes.map((recipe) => ({
+          orderTerms: getOrderTerms(recipe),
           id: recipe.id,
           name: recipe.resultTemplate.name,
           imageSrc: itemImageSrc(recipe.resultTemplate.name, recipe.resultTemplate.itemType),

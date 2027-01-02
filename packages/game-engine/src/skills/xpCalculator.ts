@@ -103,16 +103,21 @@ export function getWindowCap(skillType: SkillType): number {
 /**
  * Apply XP gain with efficiency modifier.
  * Returns details about the XP gain and any level ups.
+ * `times` is for the same gain many times in one action: the efficiency falls from one to the next.
  */
 export function applyXpGain(
   currentXp: number,
   currentLevel: number,
   windowXpGained: number,
   rawXpGain: number,
-  skillType: SkillType
+  skillType: SkillType,
+  times = 1,
 ): SkillXpResult {
   const efficiency = calculateEfficiency(windowXpGained, skillType);
-  const xpAfterEfficiency = Math.round(rawXpGain * efficiency);
+  let xpAfterEfficiency = 0;
+  for (let i = 0; i < times; i++) {
+    xpAfterEfficiency += Math.round(rawXpGain * calculateEfficiency(windowXpGained + xpAfterEfficiency, skillType));
+  }
 
   const newTotalXp = currentXp + xpAfterEfficiency;
   const newLevel = levelFromXp(newTotalXp);
@@ -120,7 +125,7 @@ export function applyXpGain(
   const atDailyCap = calculateEfficiency(newWindowXpGained, skillType) === 0;
 
   return {
-    xpGained: rawXpGain,
+    xpGained: rawXpGain * times,
     xpAfterEfficiency,
     efficiency,
     leveledUp: newLevel > currentLevel,

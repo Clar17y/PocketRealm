@@ -106,6 +106,7 @@ export {
   mine,
   getCraftingRecipes,
   craft,
+  orderCraft,
   salvage,
   salvageBatch,
   forgeUpgrade,
@@ -121,6 +122,9 @@ export {
   fetchPendingLoot,
 } from './items';
 export type {
+  CraftOrderRequest,
+  CraftOrderResponse,
+  CraftResponse,
   PendingLootItem,
   CraftingConsumableEffect,
   CraftingRecipeResponse,

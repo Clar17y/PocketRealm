@@ -98,6 +98,13 @@ export function assertZoneAllowsRecipeLevel(zone: { maxCraftingLevel: number | n
   }
 }
 
+// ── Luck ─────────────────────────────────────────────────────────────
+
+/** What a bonus to the chance of a crafting crit is worth in points of Luck */
+export function getLuckOfCritBonus(critBonus: number): number {
+  return Math.floor(critBonus / CRAFTING_CONSTANTS.LUCK_CRIT_BONUS_PER_POINT);
+}
+
 // ── Material helpers ─────────────────────────────────────────────────
 
 export function parseMaterials(value: unknown): CraftingMaterial[] {
@@ -242,9 +249,20 @@ export async function takeUnwornItems(tx: Prisma.TransactionClient, playerId: st
 
 // ── Zod schemas ──────────────────────────────────────────────────────
 
+const craftDestinationSchema = z.enum(['inventory', 'stash']).default('inventory');
+
 export const craftSchema = z.object({
   recipeId: z.guid(),
   quantity: z.number().int().positive().max(CRAFTING_CONSTANTS.MAX_CRAFT_QUANTITY_SANITY).default(1),
+  destination: craftDestinationSchema,
+});
+
+export const craftOrderSchema = z.object({
+  recipeId: z.guid(),
+  rarity: z.enum(CRAFTING_CONSTANTS.ORDER_RARITIES),
+  pieces: z.number().int().positive().max(CRAFTING_CONSTANTS.ORDER_MAX_PIECES).default(1),
+  maxCrafts: z.number().int().positive().max(CRAFTING_CONSTANTS.ORDER_MAX_CRAFTS),
+  destination: craftDestinationSchema,
 });
 
 export const salvageSchema = z.object({

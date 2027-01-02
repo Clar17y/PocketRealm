@@ -266,6 +266,16 @@ describe('applyXpGain', () => {
     expect(result.xpAfterEfficiency).toBe(0);
   });
 
+  it('counts many gains of one action one after the other', () => {
+    let single = 0;
+    for (let i = 0; i < 200; i++) single += applyXpGain(0, 1, single, 90, 'weaponsmithing').xpAfterEfficiency;
+
+    const together = applyXpGain(0, 1, 0, 90, 'weaponsmithing', 200);
+    expect(together.xpAfterEfficiency).toBe(single);
+    expect(together.xpGained).toBe(18_000);
+    expect(together.xpAfterEfficiency).toBeLessThan(getWindowCap('weaponsmithing'));
+  });
+
   it('diminishing returns reduce XP for non-combat skills', () => {
     const cap = getWindowCap('mining');
     const halfCap = Math.floor(cap / 2);
