@@ -10,9 +10,10 @@ import { RoomProgressBar, TemplateQuickSwitch, CombatRoundLog } from '@/componen
 import { FirstVisitHowTo } from '@/components/common/FirstVisitHowTo';
 import { LootCard } from '@/components/common/LootCard';
 import { ANNOUNCED_ATTACKS_HOW_TO } from '@/components/combat/announcedAttacks.constants';
+import { ROUND_MS } from '@/components/combat/beatTiming';
 import { FightModeBar } from '@/components/combat/FightModeBar';
 import { FightStage } from '@/components/combat/FightStage';
-import { beatsOfRounds, ROUND_MS } from '@/components/combat/fightStageUtils';
+import { beatsOfRounds } from '@/components/combat/fightStageUtils';
 import { MoveBar } from '@/components/combat/MoveBar';
 import { RoundCaption } from '@/components/combat/RoundCaption';
 import { TEMPLATE_BONUS } from '@/components/combat/templateBonus.constants';

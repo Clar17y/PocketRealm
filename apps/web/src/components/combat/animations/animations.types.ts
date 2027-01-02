@@ -7,7 +7,7 @@ export interface Figure {
   size: number;
 }
 
-export type Outcome = 'hit' | 'miss' | 'blocked';
+export type Outcome = 'hit' | 'miss' | 'blocked' | 'healed';
 
 /** Everything that an animation has to know about the stage. */
 export interface Scene {

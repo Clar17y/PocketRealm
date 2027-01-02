@@ -11,21 +11,25 @@ import type {
 } from '@pocketrealm/shared';
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { PixelButton } from '@/components/PixelButton';
-import { PixelCard } from '@/components/PixelCard';
-import { CombatRoundLog, roomTypeBadge, RoomProgressBar, TemplateQuickSwitch } from '@/components/common/combat';
+import { AnnouncedAttacks } from '@/components/combat/RoundCaption';
+import { CombatRoundLog, roomTypeBadge, TemplateQuickSwitch } from '@/components/common/combat';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { DockedActionBar } from '@/components/common/DockedActionBar';
 import { AttemptBadge, MemberList } from '@/components/guild/ExpeditionViews';
+import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
 import { activateTemplate, getTemplates } from '@/lib/api/templates';
-import { RaidScene } from './RaidScene';
+import { RaidStage } from './RaidStage';
+import type { RaidPlayback } from './useRaidPlayback';
 
 export type RaidOrders = Omit<CompanionRaidOrders, keyof CompanionRaidPosition>;
 export type RaidReport = Pick<CompanionRaidFight, 'outcome' | 'tokensAwarded'>;
 
 interface RaidFightProps {
+  /** As the stage shows it */
   raid: CompanionRaidData;
   /** What the last fight brought, if there was one since the page opened. */
   report: RaidReport | null;
+  playback: RaidPlayback;
   companions: CompanionData[];
   playerId: string | null;
   isBusy: boolean;
@@ -34,6 +38,8 @@ interface RaidFightProps {
   /** From a raid that is over back to the choice of raids. */
   onLeave: () => void;
 }
+
+const HINT = 'Tap the enemy that everybody attacks, and the member who gets the heals.';
 
 const countTokens = (count: number) => `${count} ${count === 1 ? 'token' : 'tokens'}`;
 
@@ -54,7 +60,9 @@ function getNews({ status, attempt, currentRoom, tokensEarned }: CompanionRaidDa
 }
 
 /** A raid that has begun, and its result once it is over. */
-export function RaidFight({ raid, report, companions, playerId, isBusy, onFight, onAbandon, onLeave }: RaidFightProps) {
+export function RaidFight({
+  raid, report, playback, companions, playerId, isBusy, onFight, onAbandon, onLeave,
+}: RaidFightProps) {
   const [chosenTargetId, setChosenTargetId] = useState<string | null>(null);
   const [healTargetId, setHealTargetId] = useState<string | null>(null);
   const [templates, setTemplates] = useState<CombatTemplateData[]>([]);
@@ -66,56 +74,72 @@ export function RaidFight({ raid, report, companions, playerId, isBusy, onFight,
   }, []);
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
 
+  const { attempt, currentRoom, roundNumber, roomTypes, mobs } = raid;
   const isOver = raid.status !== 'in_progress';
-  const targetId = raid.mobs.some(({ id }) => id === chosenTargetId) ? chosenTargetId : null;
-  const room = roomTypeBadge(raid.roomTypes[raid.currentRoom]);
-  const news = getNews(raid, report);
+  /** The room is decided, and only the last rounds still have to be seen. */
+  const isRoomPlaying = playback.isPlaying && playback.isDecided;
+  const canChoose = !isOver && !isRoomPlaying;
+  const { stageRef } = useFightInView([attempt, currentRoom, roundNumber].join(), false);
 
-  const fight = (mode: RaidOrders['mode']) => onFight({
-    mode,
-    ...(targetId && { targetMobId: targetId }),
-    ...(healTargetId && { healTargetId }),
-  });
+  const standing = mobs.filter(({ hp }) => hp > 0);
+  const targetId = standing.some(({ id }) => id === chosenTargetId) ? chosenTargetId : null;
+  const warnings = roundNumber > 0
+    ? raid.roundLogs.at(-1)?.telegraphs.filter(({ mobId }) => standing.some(({ id }) => id === mobId)) ?? []
+    : [];
+  const room = roomTypeBadge(roomTypes[currentRoom]);
+
+  const fight = (mode: RaidOrders['mode']) => {
+    playback.skip();
+    onFight({ mode, ...(targetId && { targetMobId: targetId }), ...(healTargetId && { healTargetId }) });
+  };
+
+  let message = getNews(raid, report);
+  if (isRoomPlaying) message = `Round ${roundNumber} of ${playback.lastRound}`;
+  else if (!message && warnings.length === 0) message = HINT;
 
   return (
     <>
-      <PixelCard>
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--rpg-gold)]">
-              {EXPEDITION_THEMES_BY_ID.get(raid.themeId)?.name ?? 'Raid'}
-            </h2>
-            <p className="text-xs" style={{ color: room.color }}>{room.label}</p>
-          </div>
-          <div className="text-right text-xs text-[var(--rpg-text-secondary)]">
-            <AttemptBadge attemptNumber={raid.attempt} />
-            <p>{raid.roundNumber > 0 ? `Round ${raid.roundNumber}` : `${countTokens(raid.tokensEarned)} so far`}</p>
-          </div>
-        </div>
-        {news && <p role="status" className="mb-2 text-sm text-[var(--rpg-text-primary)]">{news}</p>}
-        {!isOver && <RoomProgressBar currentRoom={raid.currentRoom} totalRooms={raid.roomTypes.length} zeroIndexed />}
-      </PixelCard>
-
-      <RaidScene
-        raid={raid}
-        companions={companions}
-        targetId={targetId}
-        healTargetId={healTargetId}
-        onSetTarget={isOver ? undefined : setChosenTargetId}
-        onSetHealTarget={isOver ? undefined : setHealTargetId}
-      />
+      <div ref={stageRef} className={CLEAR_OF_BARS}>
+        <RaidStage
+          key={`${attempt}-${currentRoom}`}
+          raid={raid}
+          companions={companions}
+          isPlayed={playback.moment !== undefined}
+          pace={playback.pace}
+          warnings={warnings}
+          targetId={targetId}
+          healTargetId={healTargetId}
+          onSetTarget={canChoose ? setChosenTargetId : undefined}
+          onSetHealTarget={canChoose ? setHealTargetId : undefined}
+          header={
+            <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-2 text-xs text-[var(--rpg-text-secondary)]">
+              <h2 className="font-pixel text-sm text-[var(--rpg-gold)]">
+                {EXPEDITION_THEMES_BY_ID.get(raid.themeId)?.name ?? 'Raid'}
+              </h2>
+              <p className="text-right text-[var(--rpg-text-primary)]">Room {currentRoom + 1} / {roomTypes.length}</p>
+              <p style={{ color: room.color }}>{room.label}</p>
+              <div className="flex justify-end gap-2">
+                <AttemptBadge attemptNumber={attempt} />
+                <p>{roundNumber > 0 ? `Round ${roundNumber}` : `${countTokens(raid.tokensEarned)} so far`}</p>
+              </div>
+            </div>
+          }
+          caption={
+            // On a phone, the button of the chat lies over the right end.
+            <div className="text-balance px-9">
+              {message}
+              <AnnouncedAttacks telegraphs={warnings} />
+            </div>
+          }
+        />
+      </div>
 
       {!isOver && (
-        <>
-          <p className="text-xs text-[var(--rpg-text-secondary)]">
-            Tap an enemy and everybody attacks it. Tap a member of your party and the heals go there.
-          </p>
-          <TemplateQuickSwitch
-            templates={templates}
-            activeTemplateId={templates.find(({ isActive }) => isActive)?.id ?? null}
-            onActivate={(id) => void activateTemplate(id).then(loadTemplates)}
-          />
-        </>
+        <TemplateQuickSwitch
+          templates={templates}
+          activeTemplateId={templates.find(({ isActive }) => isActive)?.id ?? null}
+          onActivate={(id) => void activateTemplate(id).then(loadTemplates)}
+        />
       )}
 
       <CombatRoundLog roundLogs={raid.roundLogs} playerId={playerId} />
@@ -134,7 +158,7 @@ export function RaidFight({ raid, report, companions, playerId, isBusy, onFight,
       {isAskingToAbandon && (
         <ConfirmModal
           title="Abandon Raid?"
-          message={`The gold and the turns are gone, the tokens stay yours.${raid.currentRoom > 0
+          message={`The gold and the turns are gone, the tokens stay yours.${currentRoom > 0
             ? ' You have cleared a room, so this raid only opens again a week after its start.'
             : ''}`}
           confirmLabel="Abandon"
@@ -145,16 +169,16 @@ export function RaidFight({ raid, report, companions, playerId, isBusy, onFight,
       )}
 
       <DockedActionBar className="flex gap-2">
-        {isOver ? (
-          <PixelButton onClick={onLeave} className="w-full">Back to the raids</PixelButton>
-        ) : (
+        {isOver && <PixelButton onClick={onLeave} className="w-full">Back to the raids</PixelButton>}
+        {isRoomPlaying && <PixelButton variant="secondary" onClick={playback.skip} className="w-full">Skip</PixelButton>}
+        {canChoose && (
           <>
             <PixelButton variant="secondary" onClick={() => fight('round')} disabled={isBusy} className="flex-1">
               Fight one round
             </PixelButton>
             <PixelButton onClick={() => fight('room')} disabled={isBusy} className="flex-1">
               Fight the room
-              {raid.roundNumber === 0 && <span className="block text-xs">for more tokens</span>}
+              {roundNumber === 0 && <span className="block text-xs">for more tokens</span>}
             </PixelButton>
           </>
         )}
