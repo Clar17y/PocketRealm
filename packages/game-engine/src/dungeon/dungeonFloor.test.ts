@@ -46,6 +46,12 @@ describe('rollDungeonFloor', () => {
     expect(miniBoss.mobs.map((mob) => mob.mobTemplateId)).toEqual(['wolf-spider', 'wolf-spider', 'brood-mother']);
   });
 
+  it('knows a mini-boss that the database still calls a boss', () => {
+    const family = { id: 'rats', members: [{ mobTemplateId: 'rat', role: 'trash' }, { mobTemplateId: 'rat-king', role: 'boss' }] };
+    expect(rollDungeonFloor(10, [family], always(0))?.mobs.at(-1))
+      .toMatchObject({ mobTemplateId: 'rat-king', role: 'mini_boss' });
+  });
+
   it('lets an ordinary monster lead a family that has no leader', () => {
     const family = { id: 'bats', members: [{ mobTemplateId: 'bat', role: 'trash' }] };
     expect(rollDungeonFloor(10, [family], always(0))?.mobs.at(-1))

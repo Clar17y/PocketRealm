@@ -203,7 +203,9 @@ Entrance ──→ READY ──(won)──→ CHOOSING ──(bonus)──→ RE
 - One dungeon a week for everybody on all three servers, from Monday 00:00 UTC. One run at a time, as many as the player likes
 - A run has its own HP, stamina and mana. Nobody is knocked out, and nothing outside waits for the run
 - Coming in and beginning a fight need what every activity needs: not recovering, not over-encumbered. It works in towns and in the wild
+- Every monster of a cleared floor drops from its own drop table, the deeper the more often
 - The template alone earns 1.5 times the loot. One move or target of the player's own, or another template in the middle of the fight, makes the floor pay the ordinary loot
+- A bonus that is taken again adds half of what it added the time before. What heals or refills at once always works in full
 - Loot goes into the backpack when the run ends. What has no room waits as pending loot
 - Pays skill XP and counts for quests, but not for achievements or the bestiary
 - All rules and numbers: [Endless Dungeon](reference/endless-dungeon.md)

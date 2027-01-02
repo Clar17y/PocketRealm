@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.93',
+    date: '2027-01-02',
+    title: 'Spoils of the Dungeon',
+    summary:
+      'In the Endless Dungeon you now find what its monsters carry: fangs from wolves, silk from spiders, and more from an Elite or a Mini-Boss. The deeper the floor, the more often each of them drops something. Different bonuses now bring you deeper than always the same one: a bonus that you take again adds only half of what it added the time before, and Battle Rhythm brings back 20% more stamina and mana each round instead of 40%. What heals or refills you at once still works in full every time. From the next dungeon on, the Mini-Boss of a family leads every 10th floor, with its own name and picture. The computer players in the ranking no longer get as deep as before.',
+  },
+  {
     version: '0.92',
     date: '2027-01-02',
     title: 'Open the Chest',

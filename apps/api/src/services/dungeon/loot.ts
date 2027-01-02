@@ -1,8 +1,6 @@
 import { prisma, type Prisma } from '@pocketrealm/database';
-import type { DungeonBonusId, DungeonLootItem, DungeonPayout, EncounterMobRole } from '@pocketrealm/shared';
-import { getDungeonLootDifficulty, getDungeonLootRarity, rollDungeonLootCount } from '@pocketrealm/game-engine';
-import { pickWeighted } from '../../utils/pickWeighted';
-import { getChestDropEntriesTx } from '../chestService';
+import type { DungeonBonusId, DungeonLootItem, DungeonPayout, ExpeditionMobState } from '@pocketrealm/shared';
+import { rollDungeonDrops } from '@pocketrealm/game-engine';
 import { grantDropsTx, rollDrop } from '../dropRollingService';
 import { storePendingLoot } from '../pendingLootService';
 import type { GrantedItemIds } from '../stateUpdateHelpers';
@@ -18,31 +16,38 @@ export function addDungeonLoot(loot: DungeonLoot, more: DungeonLoot): DungeonLoo
   return [...quantities].map(([itemTemplateId, quantity]) => ({ itemTemplateId, quantity }));
 }
 
-/** Rolls what a cleared floor gives: finds from the chests of the monsters in those zones that suit the player's level. */
-export async function rollDungeonFinds({ floor, level, roles, bonuses, byHand, seasonId }: {
+interface MobDrop {
+  mobTemplateId: string;
+  itemTemplateId: string;
+  dropChance: number;
+  minQuantity: number;
+  maxQuantity: number;
+}
+
+/** Rolls what the beaten monsters of a floor drop: the same as everywhere, but the deeper the more often. */
+export async function rollDungeonFinds({ floor, mobs, bonuses, byHand, seasonId }: {
   floor: number;
-  level: number;
-  roles: EncounterMobRole[];
+  mobs: ExpeditionMobState[];
   bonuses: DungeonBonusId[];
   byHand: boolean;
   seasonId: string | null;
 }): Promise<DungeonLoot> {
-  const count = rollDungeonLootCount(roles, bonuses, byHand);
-  // In a fixed order and one find after the other, so that the same dice find the same on every server
-  const sources = await prisma.zoneMobFamily.findMany({
-    where: { zone: { seasonId, difficulty: getDungeonLootDifficulty(level) } },
-    orderBy: [{ zoneId: 'asc' }, { mobFamilyId: 'asc' }],
-    select: { zoneId: true, mobFamilyId: true },
+  // The monsters are those of the permanent realm. The player gets the items of the same names from their own.
+  const drops = await prisma.$queryRaw<MobDrop[]>`
+    SELECT
+      d."mob_template_id" AS "mobTemplateId", own."id" AS "itemTemplateId", d."drop_chance"::float8 AS "dropChance",
+      d."min_quantity" AS "minQuantity", d."max_quantity" AS "maxQuantity"
+    FROM "drop_tables" d
+    JOIN "item_templates" t ON t."id" = d."item_template_id"
+    JOIN "item_templates" own ON own."name" = t."name" AND own."season_id" IS NOT DISTINCT FROM ${seasonId}
+    WHERE d."mob_template_id" = ANY(${mobs.map(({ mobTemplateId }) => mobTemplateId)})
+    ORDER BY d."id"`;
+  // One monster after the other, so that the same dice find the same on every server
+  const finds = mobs.flatMap(({ mobTemplateId, role }) => {
+    const ownDrops = drops.filter((drop) => drop.mobTemplateId === mobTemplateId);
+    return Array.from({ length: rollDungeonDrops(role ?? 'trash', floor, bonuses, byHand) }, () => rollDrop(ownDrops));
   });
-  const finds: DungeonLoot = [];
-  for (let i = 0; i < count; i++) {
-    const source = pickWeighted(sources, () => 1);
-    const find = source && rollDrop(await getChestDropEntriesTx(
-      prisma, source.mobFamilyId, getDungeonLootRarity(floor), source.zoneId, seasonId,
-    ));
-    if (find) finds.push(find);
-  }
-  return addDungeonLoot([], finds);
+  return addDungeonLoot([], finds.filter((find) => find !== null));
 }
 
 export async function describeDungeonLoot(loot: DungeonLoot): Promise<DungeonLootItem[]> {

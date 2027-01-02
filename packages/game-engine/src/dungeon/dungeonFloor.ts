@@ -5,6 +5,7 @@ import {
   type DungeonBonusKind,
   type DungeonMobSlot,
   type EncounterMobRole,
+  normalizeEncounterMobRole,
 } from '@pocketrealm/shared';
 import { rollMobPrefix } from '../combat/mobPrefixes';
 
@@ -68,7 +69,9 @@ export function rollDungeonFloor(
 }
 
 function membersOf(family: DungeonFamily, role: EncounterMobRole): string[] {
-  return family.members.filter((member) => member.role === role).map((member) => member.mobTemplateId);
+  return family.members
+    .filter((member) => normalizeEncounterMobRole(member.role) === role)
+    .map((member) => member.mobTemplateId);
 }
 
 function pick<T>(list: readonly T[], rng: () => number): T {

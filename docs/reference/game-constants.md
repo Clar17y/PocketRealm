@@ -33,7 +33,7 @@ All balance values in `packages/shared/src/constants/gameConstants.ts` (1254 lin
 | `BOSS_ENCOUNTER_CONSTANTS` | Boss HP scaling, round timing |
 | `EXPEDITION_SET_CONSTANTS` | Bonuses for two and four pieces of a raid set |
 | `JEWELLERY_SET_CONSTANTS` | Bonuses for two and three pieces of a jewellery set |
-| `DUNGEON_CONSTANTS` / `DUNGEON_BONUSES` | Strength of the floors, rest, loot and ranking of the [Endless Dungeon](endless-dungeon.md), its twelve bonuses |
+| `DUNGEON_CONSTANTS` / `DUNGEON_BONUSES` | Strength of the floors, rest, loot and ranking of the [Endless Dungeon](endless-dungeon.md), its twelve bonuses and what they add when they are taken again |
 | `WORLD_EVENT_CONSTANTS` | Event durations, modifiers |
 | `LEADERBOARD_CONSTANTS` | Refresh intervals, categories |
 | `GUILD_CONSTANTS` | Creation cost, member cap, tax rates |

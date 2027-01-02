@@ -149,13 +149,11 @@ async function settleRounds(
 ): Promise<DungeonFightReport> {
   fight.rounds.push(...rounds);
   const { initialMobs, telegraphs, byHand, xpReward } = fight;
-  const { floor, level, bonuses } = run;
+  const { floor, bonuses } = run;
   const outcome = getEncounterFightOutcome(fight);
   const cleared = outcome === 'cleared';
 
-  const found = cleared
-    ? await rollDungeonFinds({ floor, level, roles: initialMobs.map(({ role }) => role), bonuses, byHand, seasonId })
-    : [];
+  const found = cleared ? await rollDungeonFinds({ floor, mobs: fight.mobs, bonuses, byHand, seasonId }) : [];
   const next = continueRun(run, fight, outcome, found);
   // Only the end of the run pays out its loot
   const backpack = next ? null : await getInventoryState(playerId);

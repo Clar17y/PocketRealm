@@ -67,7 +67,8 @@ The first player who gets to a floor rolls it, on whatever server. It is inserte
 so two who get there together meet the same one. To see the next floor is enough, so it exists before anybody fights on it.
 
 1. One family, each with the same chance, of those that have an ordinary monster. Only monsters of the permanent realm count
-   (`mob_templates.season_id IS NULL`), and only the roles `trash`, `elite` and `mini_boss` of `mob_family_members`.
+   (`mob_templates.season_id IS NULL`), and only the roles `trash`, `elite` and `mini_boss` of `mob_family_members`. `boss` is the
+   older name of `mini_boss`, which the live database still uses.
 2. Every 10th floor has a mini-boss, every other 5th an elite. Those have 1 or 2 ordinary monsters in front, other floors 2 to 4.
    The leader has the last slot. A family without one sends an ordinary monster, with the role of a leader.
 3. Each monster is picked from the family with equal chances, and rolls a prefix like any other.
@@ -87,7 +88,7 @@ Each monster of the floor goes through four steps:
    - The mob level is that of the player, above 30 only half as fast.
    - `percent` is the strength of the floor for HP and damage, 60 for XP, 100 for the rest.
    - `divisor` takes out what a named elite or mini-boss has by itself. It depends on the role in `mob_family_members`, the first
-     by name if there are several. Ordinary monsters have 100. Accuracy and evasion always have 100.
+     by name if there are several, with `boss` as `mini_boss`. Ordinary monsters have 100. Accuracy and evasion always have 100.
    - HP, accuracy, damage and XP stay at 1 or more, defence, magic defence and evasion at 0 or more. The highest damage is never
      below the lowest.
 3. The role on this floor, as in a room of an encounter site. It changes every value.
@@ -106,7 +107,9 @@ number for each, in the order of the floor and before anything else is rolled. T
 round are saved with the fight.
 
 The rounds know nothing about the bonuses. Those change the player's values before the fight begins, after the bonuses of the guild
-(`applyDungeonBonuses`). The same effect of several bonuses is added up first.
+(`applyDungeonBonuses`). The same effect of several bonuses is added up first (`sumDungeonBonus`). A bonus that is taken again adds half
+of what it added the time before: all of it, then 1/2, 1/4, 1/8 and so on. These sums are not rounded. What works at once always works in
+full.
 
 | Effect | What it changes |
 | --- | --- |
@@ -144,22 +147,18 @@ A cleared floor:
 
 ## Loot
 
-`0.4` finds per monster, `1` more for an elite and `2` more for a mini-boss, times `1 + lootPercent / 100`, times `1.5` if the
-template has won alone. The fraction is the chance of one more.
+Every monster of a cleared floor drops from its own entries in `drop_tables`, as it does elsewhere. How often (`rollDungeonDrops`):
 
-For each find:
+`DROPS[role] × (1 + (floor - 1) / 5) × (1 + lootPercent / 100)`, times `1.5` if the template has won alone. `DROPS` is 1, for an elite
+2 and for a mini-boss 3, by the role on this floor. The fraction is the chance of one more.
 
-1. One pair of zone and family from `zone_mob_families`, each with the same chance, in the zones of the player's own realm (season,
-   or the permanent one) with the difficulty for the level of the run (`getDungeonLootDifficulty`).
-2. The chest of that family in that zone, in the quality for the floor (`getDungeonLootRarity`), or the one without a zone if it has
-   no entry there. Only items of the player's own realm count (`item_templates.season_id`).
-3. One entry by its chance, in the quantity of that entry, at least one. Without an entry there is nothing.
+Each drop is one entry of the monster, picked by its chance, in the quantity of that entry, at least one.
 
-Here too the order of the dice is fixed: first the one for the fraction, then one find after the other. The pairs are read in the order
-of the ids of their zones and families.
-
-The entries count as they stand in `chest_drop_tables`. Most families have nothing but a potion in a common chest, so the first two
-floors give little.
+- The monsters are those of the permanent realm. A player of a season gets the item of the same name from their own realm
+  (`item_templates.season_id`). An entry without one doesn't count. The statement is in `apps/api/src/services/dungeon/loot.ts`.
+- Here too the order of the dice is fixed: one monster after the other, as they stand on the floor. Each takes one die for the
+  fraction, even if there is none, and then two for each drop: for the entry and for its quantity. The entries are read in the order of
+  their ids.
 
 Everything comes as a common item when the run ends. What has no room in the backpack waits as pending loot, as after a chest. It is
 stored before the end of the run is saved, so that it can't get lost in between.
@@ -172,8 +171,8 @@ The 20 deepest of a week in the player's own realm, and the player's own place. 
 first is ahead. The record of a run counts for the week of the run.
 
 Computer players don't really go down. Their depth and the moment when they get there follow from their id and the week:
-4 floors plus half the product of two dice from 0 to 8, rounded down, and most of them are there early in the week. So of 90 computer
-players the best is at floor 32 or 36 by Sunday, and the twentieth at floor 18. The statement is in
+4 floors plus half the product of two dice from 0 to 6, rounded down, and most of them are there early in the week. So of 90 computer
+players the best is at floor 19 or 22 by Sunday, and the twentieth at floor 12. The statement is in
 `apps/api/src/services/dungeon/ranking.ts`. All servers use it word for word, so that all show the same.
 
 ## Requests
