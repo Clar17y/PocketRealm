@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.95',
+    date: '2027-01-02',
+    title: 'Roads With Decisions',
+    summary:
+      'Explorations and journeys can now end with a short scene that asks what you want to do: an injured bandit at the roadside, a goblin who collects a toll, a kettle that nobody is watching. Every option shows its price, what can come of it and how likely that is. How the story goes, you only find out afterwards. Some choices change a zone for a day, for you alone, and some people remember what you did. A scene waits until you have decided or leave the zone, and none of them can knock you out. There are 41 to find.',
+  },
+  {
     version: '0.94',
     date: '2027-01-02',
     title: 'Arrows, Bolts and Blades',
