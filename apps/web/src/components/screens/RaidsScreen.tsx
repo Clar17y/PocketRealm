@@ -10,6 +10,7 @@ import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { ExpeditionShopTab } from '@/components/guild/ExpeditionShopTab';
 import { RaidFight, type RaidOrders, type RaidReport } from '@/components/raids/RaidFight';
 import { RaidLobby } from '@/components/raids/RaidLobby';
+import { useRaidPlayback } from '@/components/raids/useRaidPlayback';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import type { ApiResponse } from '@/lib/api/core';
 import { abandonCompanionRaid, fightCompanionRaid, getCompanionRaids, startCompanionRaid } from '@/lib/api/raids';
@@ -43,6 +44,8 @@ export function RaidsScreen({
   const [hiredIds, setHiredIds] = useState<string[]>([]);
   const [raid, setRaid] = useState<CompanionRaidData | null>(null);
   const [report, setReport] = useState<RaidReport | null>(null);
+  const playback = useRaidPlayback();
+  const { reset: resetPlayback } = playback;
   const { run: runLoad, error: loadError } = useAsyncAction();
   const { run: runAction, loading: isBusy, error: actionError } = useAsyncAction();
 
@@ -54,7 +57,8 @@ export function RaidsScreen({
     setOverview(data);
     setRaid(data.raid);
     setReport(null);
-  }), [runLoad]);
+    resetPlayback();
+  }), [runLoad, resetPlayback]);
 
   useEffect(() => { void loadRaids(); }, [loadRaids]);
 
@@ -68,8 +72,9 @@ export function RaidsScreen({
   const openThemes = overview?.themes.filter(({ opensAt }) => opensAt === null) ?? [];
   const themeId = (openThemes.find(({ id }) => id === chosenThemeId) ?? openThemes[0])?.id;
 
-  const sceneTheme = raid?.themeId ?? themeId;
-  const isBossRoom = raid?.roomTypes[raid.currentRoom] === 'final_boss';
+  const shownRaid = playback.moment ?? raid;
+  const sceneTheme = shownRaid?.themeId ?? themeId;
+  const isBossRoom = shownRaid?.roomTypes[shownRaid.currentRoom] === 'final_boss';
   useEffect(() => {
     if (!sceneTheme) return;
     onSceneChange({ theme: sceneTheme, isBossRoom });
@@ -90,6 +95,7 @@ export function RaidsScreen({
     if (!raid) return;
     const { id, attempt, currentRoom, roundNumber } = raid;
     act(() => fightCompanionRaid({ id, attempt, currentRoom, roundNumber, ...orders }), (data) => {
+      playback.play(raid, data);
       setRaid(data.raid);
       setReport(data);
       onStateUpdates(data.stateUpdates);
@@ -119,11 +125,12 @@ export function RaidsScreen({
   let content = <SkeletonCard count={3} />;
   if (tab === 'shop') {
     content = <ExpeditionShopTab onPurchased={onItemPurchased} />;
-  } else if (raid && overview) {
+  } else if (shownRaid && overview) {
     content = (
       <RaidFight
-        raid={raid}
+        raid={shownRaid}
         report={report}
+        playback={playback}
         companions={overview.companions}
         playerId={playerId}
         isBusy={isBusy}

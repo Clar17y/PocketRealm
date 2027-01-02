@@ -6,23 +6,28 @@ import type { BossActiveEffect, WornGear } from '@pocketrealm/shared';
 import { EffectPill } from '@/components/common/combat';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { cn } from '@/lib/utils';
-import { act, canAnimate, cutShort, play, react } from './figureMotion';
-import { damageLandsAt, effectsLandAt, isPlayerMove, STAGE_HERO } from './fightStageUtils';
-import type { StagePop, StageWarning, TimedBeat } from './fightStageUtils';
+import { effectsLandAt, flashesAt } from './beatTiming';
+import type { TimedBeat } from './beatTiming';
+import { act, canAnimate, cutShort, MIN_FLASH_PACE, play, react } from './figureMotion';
+import { isHeroSide, isPlayerMove } from './fightStageUtils';
+import type { StagePop, StageWarning } from './fightStageUtils';
 import { HeroFigure } from './HeroFigure';
 import { MoveImage } from './MoveImage';
 import { measureGround } from './spriteGround';
 import type { SpriteGround } from './spriteGround';
 
 const POP_TONE: Record<StagePop['tone'], string> = {
-  damage: 'text-2xl text-white',
-  critical: 'text-2xl text-[#ffd76a]',
-  heal: 'text-2xl text-[#8fe07a]',
+  damage: 'text-white',
+  critical: 'text-[#ffd76a]',
+  heal: 'text-[#8fe07a]',
   // Small, so it needs a dark ground in front of light clothes. A long name takes a second line.
   note: 'w-max max-w-full whitespace-normal rounded bg-black/70 px-1 py-0.5 text-center text-sm leading-none text-[#8fd3e8]',
 };
 
-/** Where numbers that rise at the same time start, right and down from the middle of the figure. */
+/** Numbers are large, but not where ten figures share a stage. The pixel font is sharp at multiples of 8. */
+const NUMBER_PX = 24;
+const SMALL_NUMBER_PX = 16;
+/** Where numbers that rise at the same time start, right and down from the middle of the figure, for large ones. */
 const NUMBER_PLACES_PX = [[0, 0], [-46, 8], [46, 8], [-24, 32], [24, 32]];
 const NUMBERS_PER_ROW = 3;
 const ROW_PX = 32;
@@ -32,8 +37,6 @@ const SIGN_MS = 780;
 
 /** Short, so that it doesn't hide what hits the figure. */
 const FLASH_MS = 70;
-/** A faster playback would flash more than three times a second, which can trigger seizures. */
-export const MIN_FLASH_PACE = 0.42;
 
 /** Where the shadow of a dressed figure lies. That of a monster follows from its picture. */
 const HERO_GROUND: SpriteGround = { left: 0.14, right: 0.14, bottom: 0.06 };
@@ -79,24 +82,27 @@ interface StageFigureProps {
   warning?: StageWarning;
   /** Stands at the right edge of the stage. */
   isLast?: boolean;
+  hasSmallNumbers?: boolean;
   className: string;
 }
 
 export function StageFigure({
-  id, imageSrc, gear = {}, beats, pace, isDuel, effects, isFallen, warning, isLast, className,
+  id, imageSrc, gear = {}, beats, pace, isDuel, effects, isFallen, warning, isLast, hasSmallNumbers, className,
 }: StageFigureProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const figureRef = useRef<HTMLDivElement>(null);
   const poseRef = useRef<HTMLDivElement>(null);
   const [ground, setGround] = useState(HERO_GROUND);
-  const isHero = id === STAGE_HERO;
+  const isOurs = isHeroSide(id);
+  const isLying = isOurs && isFallen;
   const beat = beats.at(-1);
-  const answers = beat?.moves.filter(({ by }) => by !== STAGE_HERO) ?? [];
+  const answers = beat?.moves.filter(({ by, actionId, isAnswer }) => !isHeroSide(by) && (actionId || isAnswer)) ?? [];
   const shownWarning = useDelayedValue(warning, Math.max(0, ...answers.map(({ startsAt }) => startsAt)) * pace);
   const currentWarning = isFallen ? undefined : shownWarning;
   const shownEffects = useDelayedValue(effects, (effectsLandAt(beat, id) ?? 0) * pace) ?? [];
   const ownMove = imageSrc ? undefined : beat?.moves.find(({ by, actionId }) => by === id && isPlayerMove(actionId));
+  const numberPx = hasSmallNumbers ? SMALL_NUMBER_PX : NUMBER_PX;
 
   useEffect(() => {
     const root = rootRef.current;
@@ -106,12 +112,12 @@ export function StageFigure({
     act(parts, beat.moves.filter(({ by }) => by === id), isDuel, pace);
     react(parts, id, beat.moves, pace);
 
-    const hitAt = damageLandsAt(beat, id);
-    if (hitAt !== undefined && pace >= MIN_FLASH_PACE) {
+    const flashAt = flashesAt(beat, id);
+    if (flashAt !== undefined && pace >= MIN_FLASH_PACE) {
       play(
         figureRef.current,
         [{ filter: 'brightness(0) invert(1)' }, { filter: 'brightness(0) invert(1)' }],
-        { duration: FLASH_MS * pace, delay: hitAt * pace },
+        { duration: FLASH_MS * pace, delay: flashAt * pace },
       );
     }
     // A beat plays once, when it arrives.
@@ -125,15 +131,21 @@ export function StageFigure({
         className={cn(
           'absolute inset-0 transition-opacity duration-500',
           // In front of the monsters, so that a weapon reaches them.
-          isHero && 'z-10',
-          isFallen && 'opacity-0 delay-200',
+          isOurs ? 'z-10' : isFallen && 'opacity-0 delay-200',
         )}
       >
         <div
           className="absolute h-[8%] rounded-[50%] bg-black/60"
           style={{ left: percent(ground.left), right: percent(ground.right), bottom: percent(ground.bottom - 0.03) }}
         />
-        <div ref={figureRef} className={cn('stage-idle absolute inset-0', currentWarning && 'stage-preparing')}>
+        <div
+          ref={figureRef}
+          className={cn(
+            'absolute inset-0',
+            isLying ? 'stage-lying' : 'stage-idle',
+            currentWarning && 'stage-preparing',
+          )}
+        >
           {imageSrc ? (
             <img
               src={imageSrc}
@@ -142,8 +154,8 @@ export function StageFigure({
               className="absolute inset-0 size-full image-rendering-pixelated"
             />
           ) : (
-            <div className={cn('absolute inset-0', !isHero && '-scale-x-100')}>
-              <HeroFigure ref={poseRef} gear={gear} pose={isHero && beat?.isHeroGuarding ? 'guard' : 'stand'} />
+            <div className={cn('absolute inset-0', !isOurs && '-scale-x-100')}>
+              <HeroFigure ref={poseRef} gear={gear} pose={beat?.guarding.includes(id) ? 'guard' : 'stand'} />
             </div>
           )}
         </div>
@@ -153,7 +165,7 @@ export function StageFigure({
         <div
           key={`${beat?.key}-move`}
           className="stage-sign pointer-events-none absolute bottom-[98%] left-1/2 z-20 size-[21%] min-h-8 min-w-8 -translate-x-1/2 rounded border border-[var(--rpg-gold)] bg-[#1a1420]/90 p-0.5"
-          style={{ animationDuration: `${SIGN_MS * pace}ms` }}
+          style={{ animationDuration: `${SIGN_MS * pace}ms`, animationDelay: `${ownMove.startsAt * pace}ms` }}
         >
           <MoveImage actionId={ownMove.actionId} gear={gear} className="size-full" />
         </div>
@@ -168,7 +180,7 @@ export function StageFigure({
             <EffectPill
               key={index}
               effect={effect}
-              isDebuff={!isHero || undefined}
+              isDebuff={!isOurs || undefined}
               align={isLast ? 'right' : 'left'}
             />
           ))}
@@ -181,7 +193,7 @@ export function StageFigure({
         ));
         return ownPops.map((pop, index) => {
           const { text, tone, landsAt } = pop;
-          const [right, down] = placeOf(pop, ownPops);
+          const [right, down] = placeOf(pop, ownPops).map((px) => px * (numberPx / NUMBER_PX));
           return (
             <span
               key={`${key}-${index}`}
@@ -194,6 +206,7 @@ export function StageFigure({
               style={{
                 left: `calc(50% + ${right}px)`,
                 top: `calc(25% + ${down}px)`,
+                fontSize: tone === 'note' ? undefined : numberPx,
                 animationDelay: `${landsAt * pace}ms`,
               }}
             >

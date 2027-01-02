@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Look, Stance } from './animations/animations.types';
-import { STAGE_FOE, STAGE_HERO } from './fightStageUtils';
-import type { TimedMove } from './fightStageUtils';
+import type { TimedMove } from './beatTiming';
+import { STAGE_FOE, STAGE_HERO, stageAlly } from './fightStageUtils';
 import { placeOf, sceneOf } from './stageShow';
 
 const SWORD: Look['muzzle'] = [1.4, 0.5];
@@ -63,12 +63,14 @@ describe('sceneOf', () => {
   const figures: Record<string, ReturnType<typeof at>> = { [STAGE_HERO]: at(0, 40), [STAGE_FOE]: at(100, 40) };
   const figureOf = (id: string) => figures[id];
 
-  it('turns the one on the right side round', () => {
+  it('turns everybody on the right side round', () => {
     const mine = sceneOf(move('cast', STAGE_HERO, [1, 0.5]), figureOf, true);
     const theirs = sceneOf(move('cast', STAGE_FOE, [1, 0.5]), figureOf, true);
+    const ally = sceneOf({ ...move('cast', stageAlly('nim'), [1, 0.5]), targets: [] }, () => at(0, 40), false);
 
     expect(mine).toMatchObject({ direction: 1, muzzle: { x: 64, y: 72 }, targets: [{ x: 100, outcome: 'hit' }] });
     expect(theirs).toMatchObject({ direction: -1, muzzle: { x: 100, y: 72 }, targets: [{ x: 0, outcome: 'hit' }] });
+    expect(ally).toMatchObject({ direction: 1, muzzle: { x: 64, y: 72 } });
   });
 
   it('shows nothing of a fighter who is not on the stage', () => {

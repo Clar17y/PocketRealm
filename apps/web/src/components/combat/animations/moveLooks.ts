@@ -569,6 +569,20 @@ const MOVE_LOOKS: Record<string, Look> = {
   ),
 };
 
+/** In a party somebody else can be the one who is helped. Then light flies to them. */
+const LOOKS_FOR_ALLIES: Record<string, Look> = {
+  heal_ally: {
+    stance: 'cast',
+    landsMs: 340,
+    parts: [
+      ...bolt(gold, 4.6, 130, 340),
+      [340, 1140, aura(gold, 'targets')],
+      [340, 1240, rising(SPRITES.cross, 8, 'targets')],
+      [340, 1240, stamp(SPRITES.heart, { where: 'targets' })],
+    ],
+  },
+};
+
 /** What a weapon is follows from its name. All others are swords: blades, sabres. */
 const WEAPON_NAMES: [words: RegExp, kind: WeaponKind][] = [
   [/crossbow/i, 'crossbow'],
@@ -600,6 +614,7 @@ const BOON = atHome([0, 900, aura(gold)]);
 export function playerLook(actionId: string, hasTarget: boolean, weapon?: string): Look {
   const kind = weaponKind(weapon);
   const attacks = WEAPON_LOOKS[kind];
-  const look = MOVE_LOOKS[actionId] ?? attacks[actionId] ?? (hasTarget ? attacks.normal_attack : BOON);
+  const look = (hasTarget ? LOOKS_FOR_ALLIES[actionId] : undefined)
+    ?? MOVE_LOOKS[actionId] ?? attacks[actionId] ?? (hasTarget ? attacks.normal_attack : BOON);
   return { ...look, muzzle: muzzleOf(look.stance, kind) };
 }

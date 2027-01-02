@@ -1,7 +1,7 @@
 import type { Figure, Look, Scene } from './animations/animations.types';
 import { PixelCanvas } from './animations/pixelCanvas';
-import { STAGE_HERO } from './fightStageUtils';
-import type { TimedMove } from './fightStageUtils';
+import type { TimedMove } from './beatTiming';
+import { isHeroSide } from './fightStageUtils';
 
 /** The pictures of all fighters are so wide, in art pixels. */
 export const FIGURE_PX = 64;
@@ -20,13 +20,13 @@ const EDGE = 0.1;
 const BELOW = 0.8;
 
 export function directionOf({ by }: TimedMove): 1 | -1 {
-  return by === STAGE_HERO ? 1 : -1;
+  return isHeroSide(by) ? 1 : -1;
 }
 
 /**
- * Where a figure makes its move. In a group the hero runs so far that the tip of his weapon reaches the
- * target. Without room at its left, or with several targets, he comes from below, so that he doesn't
- * hide what he hits. A monster of a group stays where it is.
+ * Where a figure makes its move. In a group a player runs so far that the tip of the weapon reaches the
+ * target. Without room at its left, or with several targets, they come from below, so that they don't
+ * hide what they hit. A monster of a group stays where it is.
  */
 export function placeOf(move: TimedMove, home: Figure, targets: Figure[], isDuel: boolean): Figure {
   const { look: { stance, muzzle } } = move;
