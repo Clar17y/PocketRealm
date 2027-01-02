@@ -1,46 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getDungeonLootDifficulty,
-  getDungeonLootRarity,
-  keepDungeonLootAfterDefeat,
-  rollDungeonLootCount,
-} from './dungeonLoot';
+import { keepDungeonLootAfterDefeat, rollDungeonDrops } from './dungeonLoot';
 
 const never = () => 0.999;
 const always = () => 0;
 
-describe('getDungeonLootRarity', () => {
-  it('gets better on deeper floors', () => {
-    expect([1, 2, 3, 5, 6, 10, 11, 15, 16, 40].map(getDungeonLootRarity)).toEqual([
-      'common', 'common', 'uncommon', 'uncommon', 'rare', 'rare', 'epic', 'epic', 'legendary', 'legendary',
-    ]);
-  });
-});
-
-describe('getDungeonLootDifficulty', () => {
-  it('follows the level of the player', () => {
-    expect([1, 4, 5, 9, 10, 17, 18, 27, 28, 95].map(getDungeonLootDifficulty)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
-  });
-});
-
-describe('rollDungeonLootCount', () => {
-  it('pays for the number of monsters, and more if the template wins alone', () => {
-    // 3 x 0.4 = 1.2, for the template 1.8
-    expect(rollDungeonLootCount(['trash', 'trash', 'trash'], [], true, never)).toBe(1);
-    expect(rollDungeonLootCount(['trash', 'trash', 'trash'], [], true, always)).toBe(2);
-    expect(rollDungeonLootCount(['trash', 'trash', 'trash'], [], false, () => 0.75)).toBe(2);
-    expect(rollDungeonLootCount(['trash', 'trash', 'trash'], [], false, () => 0.85)).toBe(1);
+describe('rollDungeonDrops', () => {
+  it('lets a monster drop something once on the first floor, and more often the deeper it is', () => {
+    expect([1, 6, 11, 21].map((floor) => rollDungeonDrops('trash', floor, [], true, never))).toEqual([1, 2, 3, 5]);
   });
 
-  it('pays more for elites and mini-bosses', () => {
-    // 0.8 + 1 = 1.8 and 0.8 + 2 = 2.8
-    expect(rollDungeonLootCount(['trash', 'elite'], [], true, never)).toBe(1);
-    expect(rollDungeonLootCount(['trash', 'mini_boss'], [], true, never)).toBe(2);
+  it('lets elites and mini-bosses drop more', () => {
+    expect(rollDungeonDrops('elite', 1, [], true, never)).toBe(2);
+    expect(rollDungeonDrops('mini_boss', 1, [], true, never)).toBe(3);
   });
 
-  it('pays more with Treasure Sense', () => {
-    // 2.8 x 1.5 = 4.2
-    expect(rollDungeonLootCount(['trash', 'mini_boss'], ['treasure_sense', 'treasure_sense'], true, never)).toBe(4);
+  it('takes what is left of a whole drop as the chance of one more', () => {
+    // On floor 3: 1 + 2 / 5 = 1.4
+    expect(rollDungeonDrops('trash', 3, [], true, () => 0.35)).toBe(2);
+    expect(rollDungeonDrops('trash', 3, [], true, () => 0.45)).toBe(1);
+  });
+
+  it('pays more if the template wins alone, and with Treasure Sense', () => {
+    // 2 x 1.5 = 3, and 3 x (1 + 0.25 + 0.125) = 4.125
+    expect(rollDungeonDrops('elite', 1, [], false, never)).toBe(3);
+    expect(rollDungeonDrops('elite', 1, ['treasure_sense', 'treasure_sense'], false, never)).toBe(4);
+    expect(rollDungeonDrops('elite', 1, ['treasure_sense', 'treasure_sense'], false, always)).toBe(5);
   });
 });
 
@@ -53,8 +37,9 @@ describe('keepDungeonLootAfterDefeat', () => {
     ]);
   });
 
-  it('costs less with Safe Bag and nothing with three of them', () => {
-    expect(keepDungeonLootAfterDefeat(loot, ['safe_bag'])[0]).toEqual({ itemTemplateId: 'silk', quantity: 5 });
-    expect(keepDungeonLootAfterDefeat(loot, ['safe_bag', 'safe_bag', 'safe_bag'])).toEqual(loot);
+  it('costs less with each Safe Bag, but always something', () => {
+    const silkAfter = (bags: number) =>
+      keepDungeonLootAfterDefeat([{ quantity: 100 }], Array.from({ length: bags }, () => 'safe_bag' as const))[0]?.quantity;
+    expect([0, 1, 2, 3, 20].map(silkAfter)).toEqual([50, 70, 80, 85, 90]);
   });
 });

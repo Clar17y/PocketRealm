@@ -15,7 +15,6 @@ const hasDatabase = /@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_UR
 const WEEK = '1999-12-27';
 const NOW = new Date('1999-12-30T12:00:00Z');
 const TURN_COST = 50;
-const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 describe.skipIf(!hasDatabase)('the endless dungeon', () => {
   let seasonId: string;
@@ -25,6 +24,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
   let toughMobId: string;
   let deadlyMobId: string;
   let itemTemplateId: string;
+  let permanentItemIds: string[];
   let accountIds: string[];
   let playerId: string;
   const player = () => ({ playerId, username: 'Ann', seasonId });
@@ -39,7 +39,6 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
     const family = await prisma.mobFamily.create({
       data: {
         name: 'Test Moles', siteNounSmall: 'Hole', siteNounMedium: 'Hole', siteNounLarge: 'Hole',
-        zoneMappings: { create: { zoneId, minSize: 'small', maxSize: 'large' } },
       },
     });
     mobFamilyId = family.id;
@@ -50,15 +49,17 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       data: { ...mob, name: 'Mole King', hp: 100_000, damageMin: 5000, damageMax: 5000 },
     })).id;
     await prisma.mobFamilyMember.create({ data: { mobFamilyId, mobTemplateId: weakMobId, role: 'trash' } });
-    const item = await prisma.itemTemplate.create({
-      data: { name: 'Mole Claw', seasonId, itemType: 'material', stackable: true },
-    });
-    itemTemplateId = item.id;
-    await prisma.chestDropTable.createMany({
-      data: RARITIES.map((chestRarity) => ({
-        mobFamilyId, zoneId, chestRarity, itemTemplateId, dropChance: 1, minQuantity: 4, maxQuantity: 4,
-      })),
-    });
+    // The monsters drop items of the permanent realm. The player is in a season, which has items of the same names.
+    permanentItemIds = [];
+    for (const [name, mobTemplateId] of [['Mole Claw', weakMobId], ['Mole Fur', toughMobId]] as const) {
+      const item = { name, itemType: 'material', stackable: true };
+      const { id } = await prisma.itemTemplate.create({
+        data: { ...item, dropTables: { create: { mobTemplateId, dropChance: 0.5, minQuantity: 4, maxQuantity: 4 } } },
+      });
+      permanentItemIds.push(id);
+      await prisma.itemTemplate.create({ data: { ...item, seasonId } });
+    }
+    itemTemplateId = (await prisma.itemTemplate.findFirstOrThrow({ where: { name: 'Mole Claw', seasonId } })).id;
   });
 
   beforeEach(async () => {
@@ -75,7 +76,7 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
   });
 
   afterAll(async () => {
-    await prisma.itemTemplate.deleteMany({ where: { seasonId } });
+    await prisma.itemTemplate.deleteMany({ where: { OR: [{ seasonId }, { id: { in: permanentItemIds } }] } });
     await prisma.mobTemplate.deleteMany({ where: { zoneId } });
     await prisma.mobFamily.deleteMany({ where: { id: mobFamilyId } });
     await prisma.zone.deleteMany({ where: { seasonId } });
@@ -170,14 +171,20 @@ describe.skipIf(!hasDatabase)('the endless dungeon', () => {
       });
     });
 
-    it('finds loot from the season of the character', async () => {
-      await setFloor(1, [weakMobId, weakMobId, weakMobId]);
+    it('finds what each monster of the floor drops, as items from the season of the character', async () => {
+      await setFloor(11, [weakMobId, toughMobId]);
       await enterDungeon(playerId);
+      await prisma.dungeonRun.update({ where: { playerId }, data: { floor: 11 } });
 
-      // 3 monsters × 0.4, times 1.5 for the template: one find, and four out of five times a second one
       const { found } = await finishDungeonFight(player());
 
-      expect([claws(4), claws(8)]).toContainEqual(found);
+      // Three times as often as on the first floor, times 1.5 for the template: 4 drops each, or 5. Each drop is 4 pieces.
+      const seasonItem = async (name: string) => (await prisma.itemTemplate.findFirstOrThrow({ where: { name, seasonId } })).id;
+      const quantity = expect.toSatisfy((pieces: number) => pieces === 16 || pieces === 20);
+      expect(found).toEqual([
+        { itemTemplateId: await seasonItem('Mole Claw'), name: 'Mole Claw', itemType: 'material', quantity },
+        { itemTemplateId: await seasonItem('Mole Fur'), name: 'Mole Fur', itemType: 'material', quantity },
+      ]);
     });
 
     it('pays out everything to a player who leaves', async () => {

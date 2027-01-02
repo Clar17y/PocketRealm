@@ -58,11 +58,11 @@ export interface RolledDrop extends Pick<DropTableEntry, 'itemTemplateId' | 'ite
 }
 
 /** Pick an entry of a drop table by its chance, and how many of it. */
-export function rollDrop(dropEntries: DropTableEntry[]): RolledDrop | null {
-  const picked = pickWeighted(dropEntries, (e: DropTableEntry) => Math.max(0, decimalLikeToNumber(e.dropChance)));
-  if (!picked) return null;
-  const { itemTemplateId, itemTemplate, minQuantity, maxQuantity } = picked;
-  return { itemTemplateId, itemTemplate, quantity: Math.max(1, randomIntInclusive(minQuantity, maxQuantity)) };
+export function rollDrop<T extends Pick<DropTableEntry, 'dropChance' | 'minQuantity' | 'maxQuantity'>>(
+  dropEntries: T[],
+): (T & { quantity: number }) | null {
+  const picked = pickWeighted(dropEntries, (e) => Math.max(0, decimalLikeToNumber(e.dropChance)));
+  return picked && { ...picked, quantity: Math.max(1, randomIntInclusive(picked.minQuantity, picked.maxQuantity)) };
 }
 
 /**

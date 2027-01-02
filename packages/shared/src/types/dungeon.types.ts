@@ -11,7 +11,7 @@ import type { MobTelegraphEntry } from './expedition.types';
 /** What a bonus helps with. After each floor the player chooses between one of each kind. */
 export type DungeonBonusKind = 'might' | 'guard' | 'fortune';
 
-/** What one bonus of its kind adds. Taken twice, it adds twice as much. */
+/** What a bonus adds when it is taken for the first time. Taken again, it adds less (`REPEATED_BONUS_SHARE`). */
 export interface DungeonBonusEffect {
   /** Percent of the player's own value */
   damagePercent?: number;
@@ -28,9 +28,9 @@ export interface DungeonBonusEffect {
   avoidPercent?: number;
   /** Percent of maximum HP that come back after each floor, on top of the usual rest */
   restHpPercent?: number;
-  /** At once: percent of maximum HP */
+  /** At once, and always in full: percent of maximum HP */
   healPercent?: number;
-  /** At once: percent of maximum stamina and mana */
+  /** At once, and always in full: percent of maximum stamina and mana */
   refillPercent?: number;
   /** Percent more loot on the floors that follow */
   lootPercent?: number;

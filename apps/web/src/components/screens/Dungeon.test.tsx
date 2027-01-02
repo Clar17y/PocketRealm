@@ -220,6 +220,15 @@ describe('Dungeon', () => {
     expect(within(screen.getByRole('list', { name: 'Your bonuses' })).getByText('Stone Skin')).toBeTruthy();
   });
 
+  it('says how much less a bonus adds that the player already has', async () => {
+    const bonuses = ['stone_skin', 'second_wind', 'stone_skin'] as const;
+    await renderDungeon(overview({ run: { ...afterFirstFloor(), bonuses: [...bonuses] } }));
+
+    expect(screen.getByRole('button', { name: /^Stone Skin.*You have it 2 times, so this one adds only 25% of that\.$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Keen Edge.*more damage\.$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Second Wind.*of your HP now\.$/ })).toBeTruthy();
+  });
+
   it('shows what the monsters announce before the first round and after each one but the last', async () => {
     const [young, old] = wolves;
     vi.mocked(api.finishDungeonFight).mockResolvedValue({

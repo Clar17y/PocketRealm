@@ -45,11 +45,11 @@ describe('scaleDungeonMob', () => {
     expect(scaled({}, 'trash', 10, 10)).toMatchObject({ hp: 89, damageMin: 7, damageMax: 16, defence: 8, xpReward: 12 });
   });
 
-  it('takes out what a named leader has by itself, because its role adds it again', () => {
-    expect(scaled({ hp: 100, damageMin: 8, damageMax: 18, defence: 16, magicDefence: 8, xpReward: 40 }, 'mini_boss', 10, 1))
-      .toEqual({
-        hp: 40, accuracy: 20, defence: 10, magicDefence: 5, evasion: 6, damageMin: 4, damageMax: 9, xpReward: 12,
-      });
+  // The live database still calls the mini-bosses of most families bosses
+  it.each(['mini_boss', 'boss'])('takes out what a named %s has by itself, because its role adds it again', (role) => {
+    expect(scaled({ hp: 100, damageMin: 8, damageMax: 18, defence: 16, magicDefence: 8, xpReward: 40 }, role, 10, 1)).toEqual({
+      hp: 40, accuracy: 20, defence: 10, magicDefence: 5, evasion: 6, damageMin: 4, damageMax: 9, xpReward: 12,
+    });
   });
 
   it('never goes below one HP, one damage and one XP', () => {

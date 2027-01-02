@@ -266,22 +266,18 @@ function remainingSlotsAfter(
   return Math.max(0, availableSlots - consumed);
 }
 
-/** What can be in a chest. With `seasonId`, only the items of that season, or with null those of the permanent realm. */
-export async function getChestDropEntriesTx(
+async function getChestDropEntriesTx(
   tx: Prisma.TransactionClient,
   mobFamilyId: string,
   chestRarity: ChestRarity | { in: ChestRarity[] },
   zoneId?: string | null,
-  seasonId?: string | null,
 ): Promise<ChestDropEntry[]> {
-  const itemTemplate = seasonId === undefined ? undefined : { seasonId };
   if (zoneId) {
     const zoneEntries = await tx.chestDropTable.findMany({
       where: {
         mobFamilyId,
         zoneId,
         chestRarity,
-        itemTemplate,
       },
       include: CHEST_DROP_ENTRY_INCLUDE,
     });
@@ -293,7 +289,6 @@ export async function getChestDropEntriesTx(
       mobFamilyId,
       zoneId: null,
       chestRarity,
-      itemTemplate,
     },
     include: CHEST_DROP_ENTRY_INCLUDE,
   });

@@ -1,5 +1,5 @@
-import { DUNGEON_BONUSES, formatEncounterMobDisplayName, mobBaseName } from '@pocketrealm/shared';
-import type { DungeonBonusId, DungeonFloorView, DungeonRunView } from '@pocketrealm/shared';
+import { DUNGEON_BONUSES, DUNGEON_CONSTANTS, formatEncounterMobDisplayName, mobBaseName } from '@pocketrealm/shared';
+import type { DungeonBonusDefinition, DungeonBonusId, DungeonFloorView, DungeonRunView } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
 import { PixelCard } from '@/components/PixelCard';
 import { XpGrantList } from '@/components/combat/XpGrantList';
@@ -94,9 +94,10 @@ interface BonusCardProps {
 }
 
 function BonusCard({ bonusId, taken, disabled, onTake }: BonusCardProps) {
-  const { kind, name, description } = DUNGEON_BONUSES[bonusId];
+  const { kind, name, description, effect }: DungeonBonusDefinition = DUNGEON_BONUSES[bonusId];
   const Icon = DUNGEON_BONUS_ICONS[bonusId];
   const color = DUNGEON_BONUS_COLORS[kind];
+  const addsPercent = Math.round(100 * DUNGEON_CONSTANTS.REPEATED_BONUS_SHARE ** taken);
   return (
     <button
       type="button"
@@ -108,9 +109,10 @@ function BonusCard({ bonusId, taken, disabled, onTake }: BonusCardProps) {
       <span className="text-sm leading-snug text-[var(--rpg-text-primary)]">
         <strong className={`block text-base ${color}`}>{name}</strong>
         {description}
-        {taken > 0 && (
+        {/* What heals at once works in full every time */}
+        {taken > 0 && !effect.healPercent && (
           <span className="text-[var(--rpg-text-secondary)]">
-            {' '}You have it {taken === 1 ? 'once' : `${taken} times`}.
+            {' '}You have it {taken === 1 ? 'once' : `${taken} times`}, so this one adds only {addsPercent}% of that.
           </span>
         )}
       </span>
