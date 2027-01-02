@@ -29,6 +29,18 @@ function sprite(rows: string, colours: Ramp, others: Readonly<Record<string, num
   };
 }
 
+const BUBBLE = `
+  .bbb.
+  ba..b
+  b...b
+  b...c
+  .bcc.`;
+
+/** A bubble in the colour of what it rises from: a potion, a poison. */
+export function bubble(colours: Ramp): Sprite {
+  return sprite(BUBBLE, colours);
+}
+
 /** The shaft of an arrow. */
 const WOOD = { w: COLOURS.steel[0], x: COLOURS.wood[0], y: COLOURS.wood[1] };
 
@@ -140,35 +152,12 @@ const SMALL = {
     ....a....
     ....b....
     ....b....`, COLOURS.gold),
-  bubble: sprite(`
-    .bbb.
-    ba..b
-    b...b
-    b...c
-    .bcc.`, COLOURS.water),
 };
 
 /** Cut out of the skill icons and made smaller, so that a move and its icon look alike. */
 const MOTIFS = {
   /** From execute. */
   skull: sprite(`
-    .....edddd.....
-    ...ecbaaabcd...
-    .eecaaaaaabcee.
-    .dbaaaaaaabbcee
-    ecaaaaaababbcce
-    daabaaaaaabcbce
-    dabedaabaadecce
-    dabeeecbceeecde
-    dbbdeebbbeedbde
-    ecabbbcebccbcde
-    .edccacedbcdde.
-    ..edcabcbbdee..
-    ...ebbababde...
-    ....cdadbcd....
-    ....dededde....`, ramp('fff8ee cec3bf 8a7c81 44393c 040003')),
-  /** From death_mark. */
-  darkSkull: sprite(`
     ........................ff...
     .......................gbf...
     ......................gbbfggg

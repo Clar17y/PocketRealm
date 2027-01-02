@@ -1,16 +1,15 @@
-import type { Look } from './animations.types';
+import type { Look, Stance } from './animations.types';
 import {
   aura, building, burst, claws, cloud, crosshair, debris, dome, dust, flames, flying, glow, nocked, orb, rain, rings,
   ripples, rising, shot, sparks, spikes, stab, stamp, storm, stream, stuck, swing, thunder, together, tornado, waves,
 } from './parts';
 import type { Ramp, Sprite } from './pixelCanvas';
-import { COLOURS, SPRITES } from './sprites.constants';
+import { bubble, COLOURS, SPRITES } from './sprites.constants';
 
 const { steel, fire, ice, arcane, shadow, venom, gold, blood, earth, nature, water, smoke, lightning } = COLOURS;
 const STONES = [SPRITES.rock, SPRITES.pebble];
 
 export type WeaponKind = 'sword' | 'dagger' | 'mace' | 'bow' | 'crossbow' | 'staff' | 'fist';
-type WeaponMove = 'light_attack' | 'normal_attack' | 'heavy_attack';
 type Parts = Look['parts'];
 
 /** An arrow is drawn back, flies and stays in the target for a moment. */
@@ -30,7 +29,7 @@ function bolt(colours: Ramp, size: number, releaseMs: number, landsMs: number): 
   ];
 }
 
-function shooting(sprite: Sprite): Record<WeaponMove, Look> {
+function shooting(sprite: Sprite): Record<string, Look> {
   return {
     light_attack: {
       stance: 'aim',
@@ -64,7 +63,7 @@ function shooting(sprite: Sprite): Record<WeaponMove, Look> {
 }
 
 /** The three attacks that everybody can do look like the weapon in the hand. */
-export const WEAPON_LOOKS: Record<WeaponKind, Record<WeaponMove, Look>> = {
+const WEAPON_LOOKS: Record<WeaponKind, Record<string, Look>> = {
   sword: {
     light_attack: {
       stance: 'charge',
@@ -142,6 +141,7 @@ export const WEAPON_LOOKS: Record<WeaponKind, Record<WeaponMove, Look>> = {
     heavy_attack: {
       stance: 'charge',
       landsMs: 210,
+      isQuake: true,
       parts: [
         [70, 370, swing(smoke, { width: 13, radius: 34, arc: [-170, 40] })],
         [210, 640, dust(26)],
@@ -211,17 +211,16 @@ function atHome(...parts: Parts): Look {
   return { stance: 'stay', landsMs: 0, parts };
 }
 
-function drinking([light, main, dark]: Ramp, ...more: Parts): Look {
-  const colours = { a: light, b: main, c: dark };
+function drinking(colours: Ramp, ...more: Parts): Look {
   return atHome(
-    [0, 900, aura([light, main, dark])],
-    [0, 1000, rising({ ...SPRITES.bubble, colours }, 12)],
+    [0, 900, aura(colours.slice(0, 3))],
+    [0, 1000, rising(bubble(colours), 12)],
     ...more,
   );
 }
 
 /** Every other move has a look of its own, whatever its owner holds. */
-export const MOVE_LOOKS: Record<string, Look> = {
+const MOVE_LOOKS: Record<string, Look> = {
   defend: atHome(
     [0, 700, stamp(SPRITES.shield, { where: 'self', across: 0.9, up: 0.44, from: [-10, 0] })],
     [180, 480, burst(gold, 14, { where: 'self', across: 1.02, up: 0.44 })],
@@ -265,6 +264,7 @@ export const MOVE_LOOKS: Record<string, Look> = {
   devastating_blow: {
     stance: 'charge',
     landsMs: 240,
+    isQuake: true,
     parts: [
       [60, 340, swing(smoke, { width: 9, radius: 34, arc: [-165, 20] })],
       [240, 840, dust(36)],
@@ -291,6 +291,7 @@ export const MOVE_LOOKS: Record<string, Look> = {
   titans_wrath: {
     stance: 'charge',
     landsMs: 260,
+    isQuake: true,
     parts: [
       [60, 430, swing(gold, { width: 14, radius: 38, arc: [-175, 75] })],
       [200, 600, thunder(lightning)],
@@ -396,7 +397,7 @@ export const MOVE_LOOKS: Record<string, Look> = {
       [0, 420, rings(shadow, 30, 8, { where: 'targets', count: 2, width: 3 })],
       ...arrow(SPRITES.shadowArrow, 280, 430, { trail: shadow, trailWidth: 9 }),
       [430, 1000, cloud(shadow.slice(1), 28)],
-      [430, 1150, stamp(SPRITES.darkSkull, { up: 0.6, from: [0, 12] })],
+      [430, 1150, stamp(SPRITES.skull, { up: 0.6, from: [0, 12] })],
       [430, 800, sparks(shadow, 20, 34)],
     ],
   },
@@ -492,6 +493,7 @@ export const MOVE_LOOKS: Record<string, Look> = {
   meteor_strike: {
     stance: 'cast',
     landsMs: 540,
+    isQuake: true,
     parts: [
       [0, 300, glow(fire, 9)],
       [0, 540, ripples(fire, 32, 14, { where: 'targets', width: 2, count: 2 })],
@@ -566,3 +568,34 @@ export const MOVE_LOOKS: Record<string, Look> = {
     [100, 1050, rising(SPRITES.star, 5)],
   ),
 };
+
+/** What a weapon is follows from its name. All others are swords: blades, sabres. */
+const WEAPON_NAMES: [words: RegExp, kind: WeaponKind][] = [
+  [/crossbow/i, 'crossbow'],
+  [/bow\b/i, 'bow'],
+  [/staff|sceptre/i, 'staff'],
+  [/mace/i, 'mace'],
+  [/dagger/i, 'dagger'],
+];
+
+export function weaponKind(weapon?: string): WeaponKind {
+  if (!weapon) return 'fist';
+  return WEAPON_NAMES.find(([words]) => words.test(weapon))?.[1] ?? 'sword';
+}
+
+/** The string of a bow, the end of a raised staff, or the free hand. */
+function muzzleOf(stance: Stance, weapon: WeaponKind): Look['muzzle'] {
+  if (stance === 'cast') return weapon === 'staff' ? [0.93, 1.1] : [0.74, 0.72];
+  return weapon === 'crossbow' ? [1.28, 0.48] : [0.95, 0.48];
+}
+
+/** What an unknown move does to the one who makes it. Against a target it looks like an ordinary attack. */
+const BOON = atHome([0, 900, aura(gold)]);
+
+/** How the move of a player looks with this weapon in the hand. */
+export function playerLook(actionId: string, hasTarget: boolean, weapon?: string): Look {
+  const kind = weaponKind(weapon);
+  const attacks = WEAPON_LOOKS[kind];
+  const look = MOVE_LOOKS[actionId] ?? attacks[actionId] ?? (hasTarget ? attacks.normal_attack : BOON);
+  return { ...look, muzzle: muzzleOf(look.stance, kind) };
+}

@@ -10,6 +10,11 @@ import { cn } from '@/lib/utils';
 const POSES = ['stand', 'strike', 'guard'] as const;
 export type HeroPose = (typeof POSES)[number];
 
+/** Which part of the picture shows a pose. */
+export function posePosition(pose: HeroPose): string {
+  return `${(POSES.indexOf(pose) / (POSES.length - 1)) * 100}% 0`;
+}
+
 /** From front to back. An empty slot shows the linen clothes under the armour, if it has any. */
 const LAYERS: { slot: EquipmentSlot | 'body'; empty?: string }[] = [
   { slot: 'off_hand' },
@@ -62,7 +67,7 @@ export const HeroFigure = forwardRef<HTMLDivElement, HeroFigureProps>(function H
       style={{
         backgroundImage: names.map((name) => `url(${heroGearSrc(name)})`).join(', '),
         backgroundSize: `${POSES.length * 100}% 100%`,
-        backgroundPosition: `${(POSES.indexOf(pose) / (POSES.length - 1)) * 100}% 0`,
+        backgroundPosition: posePosition(pose),
       }}
     />
   );

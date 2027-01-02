@@ -32,4 +32,8 @@ export interface Look {
   landsMs: number;
   /** From when to when each part is seen, in milliseconds, the rearmost first. */
   parts: [from: number, to: number, part: Part][];
+  /** From where arrows and spells leave the figure, as shares of its picture: from its back and from its lower edge. */
+  muzzle?: [forward: number, up: number];
+  /** So heavy that the whole stage trembles when it lands. */
+  isQuake?: boolean;
 }

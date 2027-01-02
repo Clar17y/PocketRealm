@@ -63,16 +63,19 @@ function thrust(colours: Ramp = steel): Attack {
 
 /** Fists of stone, roots as thick as trees, a tail. */
 function smash(colours: Ramp = earth): Attack {
-  return (isStrong) => strike(isStrong ? 200 : 150, isStrong ? [
-    [200, 760, dust(38)],
-    [200, 620, ripples(colours, 12, 48)],
-    [200, 460, burst(gold, 20)],
-    [200, 820, debris(STONES, 9, 36, { height: 30 })],
-  ] : [
+  return (isStrong) => (isStrong ? {
+    ...strike(200, [
+      [200, 760, dust(38)],
+      [200, 620, ripples(colours, 12, 48)],
+      [200, 460, burst(gold, 20)],
+      [200, 820, debris(STONES, 9, 36, { height: 30 })],
+    ]),
+    isQuake: true,
+  } : strike(150, [
     [150, 380, burst(gold, 13)],
     [150, 560, dust(22)],
     [150, 560, debris([SPRITES.pebble], 4, 18)],
-  ]);
+  ]));
 }
 
 function bolt(colours: Ramp, ...more: Parts): Attack {
@@ -183,7 +186,7 @@ const SPELLS: [words: RegExp, look: Look][] = [
     [0, 180, glow(shadow, 8)],
     [140, 340, shot(orb(shadow, 6))],
     [340, 900, cloud(shadow.slice(1), 28)],
-    [340, 1050, stamp(SPRITES.darkSkull, { up: 0.58, from: [0, 12] })],
+    [340, 1050, stamp(SPRITES.skull, { up: 0.58, from: [0, 12] })],
   ])],
   [/arcane|lance|spike|beam|sparkle|fae/, bolt(arcane)(true)],
   [/shadow|void|necro|dark|soul|ghost|wrath/, bolt(shadow.slice(1))(true)],
@@ -199,7 +202,7 @@ const SPELLS: [words: RegExp, look: Look][] = [
 /** A move without a target: the monster helps itself. */
 const BOONS: [words: RegExp, look: Look][] = [
   [/heal|regenerat|blessing/, atHome([0, 900, aura(nature)], [0, 1000, rising(SPRITES.cross, 10)])],
-  [/shield|harden|shell|ward|guard/, atHome([0, 950, dome(gold)])],
+  [/shield|harden|shell|ward|guard|defend/, atHome([0, 950, dome(gold)])],
   [/submerge|burrow/, atHome([0, 900, dust(40, 'self')], [0, 700, debris(STONES, 7, 30, { where: 'self' })])],
   [/summon|raise/, atHome([0, 900, cloud(shadow.slice(1), 30, { where: 'self', up: 0.3 })], [0, 900, aura(shadow)])],
   [/howl|screech|\bcry|whip/, atHome([0, 800, waves(blood, { up: 0.62 })], [0, 900, aura(blood)])],
