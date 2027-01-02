@@ -118,6 +118,24 @@ body {
   text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000;
   animation: stage-pop 0.95s ease-out both;
 }
+/* The chest of a camp: it falls onto the stage, and shines once it is open */
+@keyframes chest-drop {
+  from { opacity: 0; transform: translateY(-160px); }
+  15% { opacity: 1; }
+  80% { transform: translateY(0); }
+  90% { transform: translateY(-12px); }
+}
+@keyframes chest-shine {
+  to { transform: rotate(1turn); }
+}
+.chest-drop {
+  animation: chest-drop 0.5s steps(8);
+}
+.chest-shine {
+  background: repeating-conic-gradient(#ffdf8a80 0 9deg, #0000 9deg 24deg);
+  mask: radial-gradient(closest-side, #000 30%, #0000);
+  animation: chest-shine 24s linear infinite;
+}
 /* The page's picture lies like a film over everything, but a fight brings its own. */
 .page-picture {
   transition: opacity 500ms ease;
@@ -388,7 +406,9 @@ body:has(.fight-stage) .page-picture {
   .rainbow-title,
   .stage-idle,
   .stage-preparing,
-  .stage-pop {
+  .stage-pop,
+  .chest-drop,
+  .chest-shine {
     animation: none !important;
   }
   .stage-preparing {

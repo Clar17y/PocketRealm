@@ -16,6 +16,7 @@ import {
   monsterImageSrc,
   moveImageSrc,
   heroGearSrc,
+  chestImageSrc,
   screenBackgroundSrc,
 } from './assets';
 
@@ -131,6 +132,15 @@ describe('heroGearSrc', () => {
     const pictures = [...names, ...linen, 'body'].map((name) => ({ name, src: heroGearSrc(name) }));
     // Missing ones are drawn by scripts/hero-gear/build.ts.
     expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+});
+
+describe('chestImageSrc', () => {
+  it('has a picture of every chest, closed and open', () => {
+    const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+    const pictures = rarities.flatMap((rarity) => [false, true].map((isOpen) => ({ name: rarity, src: chestImageSrc(rarity, isOpen) })));
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+    expect(new Set(pictures.map(({ src }) => src)).size).toBe(4);
   });
 });
 

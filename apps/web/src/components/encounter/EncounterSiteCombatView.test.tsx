@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeEncounterMobId } from '@pocketrealm/shared';
 import type { CombatTemplateData, ExpeditionRoundLog, MobTelegraphEntry } from '@pocketrealm/shared';
 import type {
-  EncounterAutoResolveResponse, EncounterManualRoundResponse, EncounterRoundSnapshot, EncounterStartRoomResponse,
+  ChestReward, EncounterAutoResolveResponse, EncounterManualRoundResponse, EncounterRoundSnapshot, EncounterStartRoomResponse,
 } from '@/lib/api/combat';
 import { EncounterSiteCombatView } from './EncounterSiteCombatView';
 
@@ -70,6 +70,12 @@ const result: EncounterAutoResolveResponse = {
   ],
 };
 
+const goldenChest: ChestReward = {
+  rarity: 'rare',
+  materials: [{ itemTemplateId: 'hide', name: 'Wolf Hide', quantity: 3 }],
+  recipe: { recipeId: 'r1', name: 'Wolfhide Boots' },
+};
+
 /** A room that has just begun, with a template that attacks next */
 const started: EncounterStartRoomResponse = {
   currentRoom: 1,
@@ -123,6 +129,7 @@ function renderRoom(props: Partial<React.ComponentProps<typeof EncounterSiteComb
       onAbandon={vi.fn()}
       onAdvanceRoom={vi.fn()}
       onComplete={vi.fn()}
+      onPendingLoot={vi.fn()}
       onActivateTemplate={vi.fn()}
       setError={vi.fn()}
       {...props}
@@ -131,7 +138,8 @@ function renderRoom(props: Partial<React.ComponentProps<typeof EncounterSiteComb
   const monsters = () => [...container.querySelectorAll('section[aria-label="Fight"] img')].map((image) => image.getAttribute('src'));
   const caption = () => container.querySelector('[aria-live="polite"]')?.textContent;
   const warnings = () => container.querySelectorAll('.stage-preparing').length;
-  return { monsters, caption, warnings };
+  const roomsDone = () => screen.getAllByRole('progressbar')[0].getAttribute('aria-valuenow');
+  return { monsters, caption, warnings, roomsDone };
 }
 
 describe('EncounterSiteCombatView', () => {
@@ -159,7 +167,7 @@ describe('EncounterSiteCombatView', () => {
   });
 
   it('plays the rounds, warns of an announced attack and then shows the result', async () => {
-    const { caption, warnings } = renderRoom();
+    const { caption, warnings, roomsDone } = renderRoom();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Auto-Resolve/ })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
 
@@ -169,8 +177,10 @@ describe('EncounterSiteCombatView', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(caption()).toBe('Round 2 / 2Power Strike');
     expect(warnings()).toBe(0);
+    expect(roomsDone()).toBe('0');
 
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(roomsDone()).toBe('1');
     const button = screen.getByRole('button', { name: 'Continue to Room 2' });
     expect((scrollIntoView.mock.contexts.at(-1) as HTMLElement).contains(button)).toBe(true);
   });
@@ -270,17 +280,98 @@ describe('EncounterSiteCombatView', () => {
     expect(screen.getByRole('button', { name: 'Next Round' })).toBeTruthy();
   });
 
+  it('brings the chest once the last monster has fallen, and shows its contents once it is open', async () => {
+    const onComplete = vi.fn();
+    const { monsters } = renderRoom({
+      onAutoResolve: async () => ({ ...result, outcome: 'site_cleared', chestReward: goldenChest }),
+      onComplete,
+    });
+    await click(/Auto-Resolve/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2300); });
+    expect(monsters()).toHaveLength(2);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(monsters()).toEqual(['/assets/chests/chest_gold-pixelated-128.webp']);
+    expect(screen.queryByText('Wolf Hide')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+
+    await click('Open the Chest');
+    expect(monsters()).toEqual(['/assets/chests/chest_gold_open-pixelated-128.webp']);
+    for (const text of ['Rare Chest', 'Wolf Hide', 'x3', 'Recipe: Wolfhide Boots']) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open the Chest' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Done' });
+    expect((scrollIntoView.mock.contexts.at(-1) as HTMLElement).contains(button)).toBe(true);
+
+    await click('Done');
+    expect(onComplete).toHaveBeenCalledWith('cleared');
+  });
+
+  it('gives the last blow by hand its time before the chest comes', async () => {
+    renderRoom({
+      onStartRoom: async () => started,
+      onResolveRound: async () => playedRound(1, [], { outcome: 'site_cleared', siteCleared: true, chestReward: goldenChest }),
+    });
+    await click(/^Round by Round/);
+    await click(/^Next Round/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(screen.queryByRole('button', { name: 'Open the Chest' })).toBeNull();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(screen.getByRole('button', { name: 'Open the Chest' })).toBeTruthy();
+  });
+
+  it('asks what to keep of too much loot only after the player has left the chest', async () => {
+    const onPendingLoot = vi.fn();
+    renderRoom({
+      onAutoResolve: async () => ({ ...result, outcome: 'site_cleared', chestReward: goldenChest, pendingLootSessionId: 'loot-1' }),
+      onPendingLoot,
+    });
+    await click(/Auto-Resolve/);
+    await click('Skip');
+    await click('Open the Chest');
+    expect(screen.getByText(/^Your backpack has no room for all of it/)).toBeTruthy();
+    expect(onPendingLoot).not.toHaveBeenCalled();
+
+    cleanup();
+    expect(onPendingLoot.mock.calls).toEqual([['loot-1']]);
+  });
+
+  it('asks what to keep also if the player leaves before the server answers', async () => {
+    const cleared = { outcome: 'site_cleared', chestReward: goldenChest, pendingLootSessionId: 'loot-1' } as const;
+    const onPendingLoot = vi.fn();
+    const leaveAfter = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name }));
+      cleanup();
+      await act(async () => {});
+    };
+
+    renderRoom({ onPendingLoot, onAutoResolve: async () => ({ ...result, ...cleared }) });
+    await leaveAfter(/Auto-Resolve/);
+    expect(onPendingLoot.mock.calls).toEqual([['loot-1']]);
+
+    renderRoom({ onPendingLoot, onStartRoom: async () => ({ ...started, ...cleared, siteAutoCleared: true }) });
+    await leaveAfter(/^Round by Round/);
+    expect(onPendingLoot).toHaveBeenCalledTimes(2);
+
+    renderRoom({
+      onPendingLoot,
+      onStartRoom: async () => started,
+      onResolveRound: async () => playedRound(1, [], { ...cleared, siteCleared: true }),
+    });
+    await click(/^Round by Round/);
+    await leaveAfter(/^Next Round/);
+    expect(onPendingLoot).toHaveBeenCalledTimes(3);
+  });
+
   it('shows the chest if all monsters have left before the fight', async () => {
     // Nothing else is in the server's answer then.
-    const empty = {
-      siteAutoCleared: true,
-      chestReward: { rarity: 'common', materials: [{ itemTemplateId: 'hide', name: 'Wolf Hide', quantity: 3 }], recipe: null },
-    } as unknown as EncounterStartRoomResponse;
-    renderRoom({ onStartRoom: async () => empty });
+    const empty = { siteAutoCleared: true, chestReward: { ...goldenChest, rarity: 'common' } } as unknown as EncounterStartRoomResponse;
+    const { monsters } = renderRoom({ onStartRoom: async () => empty });
     await click(/^Round by Round/);
+    expect(monsters()).toEqual(['/assets/chests/chest_wood-pixelated-128.webp']);
 
-    expect(screen.getByText('Site Cleared!')).toBeTruthy();
-    expect(screen.getByText('Wolf Hide x3')).toBeTruthy();
+    await click('Open the Chest');
+    expect(screen.getByText('Common Chest')).toBeTruthy();
   });
 
   it('abandons the site only after a second look', async () => {

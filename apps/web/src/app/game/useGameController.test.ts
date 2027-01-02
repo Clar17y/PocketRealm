@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyStateUpdates } from './applyStateUpdates';
 import { useGameController } from './useGameController';
 import { useVisibleInterval } from '@/hooks/usePageVisible';
 import { getCraftingRecipes, getZoneEvents, getZones } from '@/lib/api';
@@ -449,6 +450,23 @@ describe('useGameController', () => {
         imageSrc: '/items/Boar Hide Boots',
       },
     ]);
+  });
+
+  it('leaves loot to the screen that shows it already', async () => {
+    const hook = renderHook(() => useGameController({ isAuthenticated: false }));
+    const inventoryAdded = [makeInventoryItem({ id: 'rare-boots', rarity: 'rare' })];
+    vi.mocked(applyStateUpdates).mockImplementation((_updates, setters) => setters.onInventoryAdded?.(inventoryAdded));
+
+    await act(async () => {
+      await hook.result.current.handleStateUpdates({ inventoryAdded }, { isLootShown: true });
+    });
+    expect(hook.result.current.lootRevealItems).toBeNull();
+
+    await act(async () => {
+      await hook.result.current.handleStateUpdates({ inventoryAdded });
+    });
+    expect(hook.result.current.lootRevealItems).toHaveLength(1);
+    vi.mocked(applyStateUpdates).mockReset();
   });
 
   it('refreshes crafting context after a generic state update changes the active zone', async () => {

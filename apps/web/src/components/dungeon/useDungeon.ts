@@ -10,6 +10,7 @@ import type {
   EncounterRoundSnapshot,
   MobTelegraphEntry,
 } from '@pocketrealm/shared';
+import { useHasLeft } from '@/hooks/useHasLeft';
 import type { ApiResponse } from '@/lib/api/core';
 import * as api from '@/lib/api/dungeon';
 
@@ -55,6 +56,7 @@ export function useDungeon({ onSideEffects, onPendingLoot, setError }: UseDungeo
   const [isBusy, setIsBusy] = useState(false);
   const [foughtFloor, setFoughtFloor] = useState<StagedFloor | null>(null);
   const [endedRun, setEndedRun] = useState<EndedRun | null>(null);
+  const hasLeft = useHasLeft();
   const run = overview?.run ?? null;
 
   const load = useCallback(async () => {
@@ -101,7 +103,10 @@ export function useDungeon({ onSideEffects, onPendingLoot, setError }: UseDungeo
     const stage = stageOf(run);
     const { telegraphs = [], rounds } = result;
     setFoughtFloor({ ...stage, telegraphs, rounds: [...stage.rounds, ...rounds], result });
-    if (result.payout) setEndedRun({ how: 'defeated', depth: run.depth, payout: result.payout });
+    if (!result.payout) return;
+    setEndedRun({ how: 'defeated', depth: run.depth, payout: result.payout });
+    const { pendingLootSessionId } = result.payout;
+    if (hasLeft.current && pendingLootSessionId) onPendingLoot(pendingLootSessionId);
   }
 
   async function leave() {

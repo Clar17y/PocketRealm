@@ -55,6 +55,13 @@ describe('FightStage', () => {
     expect(theirs[0]).toBe('ironbark_shield');
   });
 
+  it('has a place opposite the hero for what the player has won', () => {
+    render(<FightStage hero={hero} foes={[]} prize={<p>A chest</p>} beats={[]} />);
+
+    const stage = screen.getByRole('region', { name: 'Fight' });
+    expect(stage.contains(screen.getByText('A chest'))).toBe(true);
+  });
+
   it('lets the player choose a target and take it back, but not a fallen monster', () => {
     const onSetTarget = vi.fn();
     const foes = [wolf, boar, { ...wolf, id: 'dead', name: 'Old Wolf', hp: 0 }];

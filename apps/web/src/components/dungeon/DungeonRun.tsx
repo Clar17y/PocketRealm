@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { getDungeonLootLoss } from '@pocketrealm/game-engine';
 import type { CombatTemplateData, DungeonRunView } from '@pocketrealm/shared';
 import { PixelButton } from '@/components/PixelButton';
@@ -12,6 +12,7 @@ import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { CopyButton } from '@/components/common/CopyButton';
 import { DockedActionBar } from '@/components/common/DockedActionBar';
 import { CLEAR_OF_BARS, useFightInView } from '@/hooks/useFightInView';
+import { usePendingLootAfter } from '@/hooks/usePendingLootAfter';
 import { useRoundPlayback } from '@/hooks/useRoundPlayback';
 import { formatEncounterSiteShareText } from '@/lib/combatShare';
 import { DungeonBag } from './DungeonBag';
@@ -226,17 +227,4 @@ function formatShareText({ floor, rounds, result }: StagedFloor): string {
       loot: result?.found.map(({ itemTemplateId, name, quantity }) => ({ itemTemplateId, itemName: name, quantity })),
     },
   });
-}
-
-/** Waits for the end of the playback. Before it, the choice would give away how the fight ends. */
-function usePendingLootAfter(isPlaying: boolean, sessionId: string | null, onPendingLoot: (sessionId: string) => void) {
-  const open = useRef(onPendingLoot);
-  useEffect(() => {
-    open.current = onPendingLoot;
-  });
-  useEffect(() => {
-    if (!isPlaying || !sessionId) return;
-    // Also when the player goes to another screen in the meantime.
-    return () => open.current(sessionId);
-  }, [isPlaying, sessionId]);
 }
