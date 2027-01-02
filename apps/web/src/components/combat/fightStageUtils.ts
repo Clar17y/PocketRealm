@@ -1,35 +1,30 @@
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import type { ExpeditionRoundLog, MobTelegraphEntry, PlayerAttackEntry } from '@pocketrealm/shared';
 import type { LastCombatLogEntry } from '@/app/game/gameController.types';
-import type { Look, Outcome } from './animations/animations.types';
+import type { Outcome } from './animations/animations.types';
 
 export const STAGE_HERO = 'hero';
 /** The only opponent of a single fight. In a room every monster goes by its own id. */
 export const STAGE_FOE = 'foe';
+const ALLY = 'ally-';
 
-/** So long the stage shows a round in a room before the next one comes. */
-export const ROUND_MS = 1200;
+/** Somebody who fights beside the hero, in a raid. */
+export function stageAlly(id: string): string {
+  return `${ALLY}${id}`;
+}
 
-/** A second blow begins when the first has landed. A second arrow flies right behind the first. */
-const SECOND_BLOW_PAUSE_MS = 90;
-const SECOND_SHOT_MS = 150;
-/** In a room all monsters answer in the same round, one after the other, once the player's attack has landed. */
-const ANSWER_DELAY_MS = 480;
-const ANSWER_PAUSE_MS = 160;
-const ANSWER_GAP_MS = 160;
-/** However many they are, the last one begins so long after the first. */
-const ANSWERS_MS = 300;
-/** Then the last answer has landed, so that its number and the health bar still belong to this round. */
-const LAST_LANDING_MS = ROUND_MS - 100;
-/** After its last blow in a room the hero stays a moment with the monster, and then runs back. */
-export const STAY_MS = 100;
-export const RETURN_MS = 190;
+/** The hero and those who fight beside them stand on the left, all others on the right. */
+export function isHeroSide(id: string): boolean {
+  return id === STAGE_HERO || id.startsWith(ALLY);
+}
 
 /** A number or a word that rises from a figure. */
 export interface StagePop {
   target: string;
   text: string;
   tone: 'damage' | 'critical' | 'heal' | 'note';
+  /** What it adds to the health of the figure, or takes from it. */
+  hp?: number;
 }
 
 /** What one fighter does, or an effect that goes on by itself. */
@@ -42,7 +37,7 @@ export interface StageMove {
   /** They rise when the move lands. */
   pops: StagePop[];
   isSecondHit?: boolean;
-  /** The move of a monster in a room, after that of the player. */
+  /** The move of a monster in a room, after those of the players. */
   isAnswer?: boolean;
 }
 
@@ -50,28 +45,22 @@ export interface StageMove {
 export interface StageBeat {
   key: number;
   moves: StageMove[];
-  isHeroGuarding: boolean;
-}
-
-/** A move with its animation, and when that begins and lands, in milliseconds after the beat. */
-export interface TimedMove extends StageMove {
-  look: Look;
-  startsAt: number;
-  landsAt: number;
-}
-
-export interface TimedBeat extends StageBeat {
-  moves: TimedMove[];
+  /** Who holds up a shield or a weapon to defend, for the whole beat. */
+  guarding: string[];
 }
 
 /** An attack that a monster has announced and not made yet. */
 export type StageWarning = Pick<MobTelegraphEntry, 'actionLabel' | 'damageType' | 'expectedDamage'>;
 
-const RESOURCE_SUFFIX = { hp: '', stamina: ' STA', mana: ' MP' } as const;
+const RESOURCE_SUFFIX = { stamina: ' STA', mana: ' MP' } as const;
 const LOST_MOVES = { staggered: 'Staggered', pinned: 'Pinned' } as const;
 
 function damagePop(target: string, damage: number, isCritical = false): StagePop {
-  return { target, text: `-${damage}`, tone: isCritical ? 'critical' : 'damage' };
+  return { target, text: `-${damage}`, tone: isCritical ? 'critical' : 'damage', hp: -damage };
+}
+
+function healPop(target: string, amount: number): StagePop {
+  return { target, text: `+${amount}`, tone: 'heal', hp: amount };
 }
 
 function notePop(target: string, text: string): StagePop {
@@ -79,11 +68,7 @@ function notePop(target: string, text: string): StagePop {
 }
 
 function missPop(target: string): StagePop {
-  return notePop(target, target === STAGE_HERO ? 'Dodged' : 'Miss');
-}
-
-function isDamage({ tone }: StagePop): boolean {
-  return tone === 'damage' || tone === 'critical';
+  return notePop(target, isHeroSide(target) ? 'Dodged' : 'Miss');
 }
 
 /** Nobody acts: a wound bleeds on, or a monster has lost its move. */
@@ -108,11 +93,10 @@ export function beatOfLogEntry(log: readonly LastCombatLogEntry[], index: number
   else if (entry.damage) pops.push(damagePop(opponent, entry.damage, entry.isCritical));
   else if (isAttack) pops.push(missPop(opponent));
   if (entry.healAmount) {
-    pops.push({
-      target: actor,
-      text: `+${entry.healAmount}${RESOURCE_SUFFIX[entry.healResourceType ?? 'hp']}`,
-      tone: 'heal',
-    });
+    const { healAmount, healResourceType: resource = 'hp' } = entry;
+    pops.push(resource === 'hp'
+      ? healPop(actor, healAmount)
+      : { target: actor, text: `+${healAmount}${RESOURCE_SUFFIX[resource]}`, tone: 'heal' });
   }
   if (entry.wasExhausted) pops.push(notePop(actor, 'Exhausted'));
   if (lostMove) pops.push(notePop(actor, lostMove));
@@ -137,12 +121,9 @@ export function beatOfLogEntry(log: readonly LastCombatLogEntry[], index: number
     });
   }
 
-  return {
-    key: index,
-    moves,
-    isHeroGuarding: log.some(({ round, actor: by, action }) =>
-      round === entry.round && by === 'combatantA' && action === 'defend'),
-  };
+  const isGuarding = log.some(({ round, actor: by, action }) =>
+    round === entry.round && by === 'combatantA' && action === 'defend');
+  return { key: index, moves, guarding: isGuarding ? [STAGE_HERO] : [] };
 }
 
 /** What the opponent of a single fight has announced, until its own move in the same round. */
@@ -154,10 +135,10 @@ export function warningAt(log: readonly LastCombatLogEntry[], index: number): St
   return { actionLabel: actionName, ...announcement };
 }
 
-/** The player's attack in a room: its log has a line for every monster that it was aimed at. */
-function attackOf(hits: PlayerAttackEntry[], isSecondHit: boolean): StageMove {
+/** The attack of a player in a room: its log has a line for every monster that it was aimed at. */
+function attackOf(by: string, hits: PlayerAttackEntry[], isSecondHit: boolean): StageMove {
   const [{ actionId, actionLabel }] = hits;
-  const move: StageMove = { by: STAGE_HERO, actionId, label: actionLabel, targets: [], pops: [], isSecondHit };
+  const move: StageMove = { by, actionId, label: actionLabel, targets: [], pops: [], isSecondHit };
   const land = (id: string, damage: number, isCritical?: boolean) => {
     move.targets.push({ id, outcome: 'hit' });
     move.pops.push(damagePop(id, damage, isCritical));
@@ -204,113 +185,83 @@ function withoutRepeatedWords(moves: StageMove[]): StageMove[] {
   return moves.map((move) => ({ ...move, pops: move.pops.filter(isNew) }));
 }
 
-/** One round in a room: first the player's move, then the answers of all monsters. */
-export function beatOfRound(log: ExpeditionRoundLog): StageBeat {
+/** Who is who on the stage, by the ids of a log. */
+export type FigureOf = (playerId: string) => string;
+const ONLY_HERO: FigureOf = () => STAGE_HERO;
+
+/** One round in a room: first what the players do, then the answers of all monsters, then the wounds that bleed on. */
+export function beatOfRound(log: ExpeditionRoundLog, figureOf = ONLY_HERO): StageBeat {
   const { playerAttacks, defences, healing, effectTicks, mobActions } = log.phases;
-  const moves: StageMove[] = defences.map(({ actionId, actionLabel }) => (
-    { by: STAGE_HERO, actionId, label: actionLabel, targets: [], pops: [] }
+  const moves: StageMove[] = defences.map(({ playerId, actionId, actionLabel }) => (
+    { by: figureOf(playerId), actionId, label: actionLabel, targets: [], pops: [] }
   ));
 
-  const hits: PlayerAttackEntry[] = [];
+  const attacks = new Map<string, PlayerAttackEntry[]>();
   for (const entry of playerAttacks) {
+    const by = figureOf(entry.playerId);
     if (entry.entryType === 'exhausted') {
       const { fallbackActionId: actionId, fallbackActionLabel: label } = entry;
-      moves.push({ by: STAGE_HERO, actionId, label, targets: [], pops: [notePop(STAGE_HERO, 'Exhausted')] });
+      moves.push({ by, actionId, label, targets: [], pops: [notePop(by, 'Exhausted')] });
     } else if (entry.entryType !== 'defensive') {
-      hits.push(entry);
+      attacks.set(by, [...attacks.get(by) ?? [], entry]);
     }
   }
-  const isHeroGuarding = moves.length > 0;
-  for (const isSecondHit of [false, true]) {
-    // Only a second hit has no roll.
-    const ownHits = hits.filter(({ hitRollValue }) => (hitRollValue === undefined) === isSecondHit);
-    if (ownHits.length > 0) moves.push(attackOf(ownHits, isSecondHit));
+  const guarding = moves.map(({ by }) => by);
+  for (const [by, hits] of attacks) {
+    for (const isSecondHit of [false, true]) {
+      // Only a second hit has no roll.
+      const ownHits = hits.filter(({ hitRollValue }) => (hitRollValue === undefined) === isSecondHit);
+      if (ownHits.length > 0) moves.push(attackOf(by, ownHits, isSecondHit));
+    }
   }
 
-  for (const { actionLabel, amountHealed } of healing) {
-    const actionId = actionIdOf(actionLabel);
-    // A buff that is also a defence has a line in both lists.
-    if (amountHealed === 0 && moves.some((move) => move.actionId === actionId)) continue;
-    moves.push({
-      by: STAGE_HERO,
-      actionId,
-      label: actionLabel,
-      targets: [],
-      pops: amountHealed > 0 ? [{ target: STAGE_HERO, text: `+${amountHealed}`, tone: 'heal' }] : [],
-    });
-  }
-  for (const { targetType, targetId, effectName, damage } of effectTicks) {
-    const id = targetType === 'mob' ? targetId : STAGE_HERO;
-    moves.push(effectOn(id, effectName, [damagePop(id, damage)]));
+  for (const { playerId, targetPlayerId, actionLabel, amountHealed } of healing) {
+    const by = figureOf(playerId);
+    const target = figureOf(targetPlayerId);
+    const label = actionLabel.replace(' (splash)', '');
+    const actionId = actionIdOf(label);
+    const pops = amountHealed > 0 ? [healPop(target, amountHealed)] : [];
+    const targets: StageMove['targets'] = target === by ? [] : [{ id: target, outcome: 'healed' }];
+    // A buff that is also a defence has a line in both lists, and a heal has one for each who gets a part of it.
+    const own = moves.find((move) => move.by === by && move.actionId === actionId);
+    if (own) {
+      own.pops.push(...pops);
+      own.targets.push(...targets);
+    } else {
+      moves.push({ by, actionId, label, targets, pops });
+    }
   }
 
-  for (const { mobId, actionId, actionLabel, targets: [hit] } of mobActions) {
+  for (const { mobId, actionId, actionLabel, targets: hits } of mobActions) {
     if (actionId in LOST_MOVES) {
       moves.push({ ...effectOn(mobId, actionLabel, [notePop(mobId, actionLabel)]), isAnswer: true });
       continue;
     }
-    const outcome = hit?.blocked ? 'blocked' : hit?.dodged ? 'miss' : 'hit';
-    const pop = !hit ? notePop(mobId, actionLabel)
-      : outcome === 'blocked' ? notePop(STAGE_HERO, 'Blocked')
-        : outcome === 'miss' ? missPop(STAGE_HERO) : damagePop(STAGE_HERO, hit.damageTaken);
-    moves.push({
-      by: mobId,
-      actionId,
-      label: actionLabel,
-      targets: hit ? [{ id: STAGE_HERO, outcome }] : [],
-      pops: [pop],
-      isAnswer: true,
-    });
+    const move: StageMove = { by: mobId, actionId, label: actionLabel, targets: [], pops: [], isAnswer: true };
+    if (hits.length === 0) move.pops.push(notePop(mobId, actionLabel));
+    for (const { playerId, blocked, dodged, damageTaken } of hits) {
+      const id = figureOf(playerId);
+      const outcome = blocked ? 'blocked' : dodged ? 'miss' : 'hit';
+      move.targets.push({ id, outcome });
+      move.pops.push(outcome === 'blocked' ? notePop(id, 'Blocked')
+        : outcome === 'miss' ? missPop(id) : damagePop(id, damageTaken));
+    }
+    moves.push(move);
   }
 
-  return { key: log.round, moves: withoutRepeatedWords(moves), isHeroGuarding };
+  for (const { targetType, targetId, effectName, damage } of effectTicks) {
+    const id = targetType === 'mob' ? targetId : figureOf(targetId);
+    moves.push(effectOn(id, effectName, [damagePop(id, damage)]));
+  }
+
+  return { key: log.round, moves: withoutRepeatedWords(moves), guarding };
 }
 
 /** So many rounds can still have numbers rising on the stage. */
 const SHOWN_ROUNDS = 2;
 
-export function beatsOfRounds(logs: readonly ExpeditionRoundLog[]): StageBeat[] {
-  return logs.slice(-SHOWN_ROUNDS).map(beatOfRound);
-}
-
-/** Lets each move begin when it is its turn: the player, a second hit, then the monsters one after the other. */
-export function timeBeat(beat: StageBeat, lookOf: (move: StageMove) => Look): TimedBeat {
-  const begin = (move: StageMove, startsAt: number): TimedMove => {
-    const look = lookOf(move);
-    return { ...move, look, startsAt, landsAt: startsAt + look.landsMs };
-  };
-  const lastLandingOf = (moves: TimedMove[]) => Math.max(0, ...moves.map(({ landsAt }) => landsAt));
-
-  const own = beat.moves.filter(({ isAnswer, isSecondHit }) => !isAnswer && !isSecondHit).map((move) => begin(move, 0));
-  own.push(...beat.moves.filter(({ isSecondHit }) => isSecondHit).map((move) => {
-    const isBlow = lookOf(move).stance === 'charge';
-    return begin(move, isBlow ? lastLandingOf(own) + SECOND_BLOW_PAUSE_MS : SECOND_SHOT_MS);
-  }));
-  const answers = beat.moves.filter(({ isAnswer }) => isAnswer);
-  const firstAt = Math.max(ANSWER_DELAY_MS, lastLandingOf(own) + ANSWER_PAUSE_MS);
-  // Nothing hits the place of a hero who is still on the way back.
-  const isAway = own.some(({ look }) => look.stance === 'charge');
-  const backAt = isAway ? lastLandingOf(own) + STAY_MS + RETURN_MS : 0;
-  const gap = Math.min(ANSWER_GAP_MS, Math.min(ANSWERS_MS, LAST_LANDING_MS - backAt) / Math.max(1, answers.length - 1));
-  return {
-    ...beat,
-    moves: [...own, ...answers.map((move, index) => {
-      // After a slow attack time is short. The answers then begin while it is still on its way, and land after it.
-      const latestAt = LAST_LANDING_MS - (answers.length - 1 - index) * gap - lookOf(move).landsMs;
-      return begin(move, Math.min(firstAt + index * gap, latestAt));
-    })],
-  };
-}
-
-/** When the health of a figure changes: with the first attack that hurts it, or else with a wound that bleeds on. */
-export function damageLandsAt(beat: TimedBeat | undefined, id: string): number | undefined {
-  const hurting = beat?.moves.filter(({ pops }) => pops.some((pop) => pop.target === id && isDamage(pop))) ?? [];
-  return (hurting.find(({ actionId }) => actionId) ?? hurting.at(0))?.landsAt;
-}
-
-/** When the effects on a figure change: with the first move that is aimed at it. */
-export function effectsLandAt(beat: TimedBeat | undefined, id: string): number | undefined {
-  return beat?.moves.find(({ actionId, targets }) => actionId && targets.some((target) => target.id === id))?.landsAt;
+export function beatsOfRounds(logs: readonly ExpeditionRoundLog[], figureOf?: FigureOf): StageBeat[] {
+  return logs.slice(-SHOWN_ROUNDS).map((log) => beatOfRound(log, figureOf));
 }
 
 /** The moves of players have a picture, those of monsters have none. */

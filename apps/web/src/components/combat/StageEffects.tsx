@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { canAnimate, placeIn } from './figureMotion';
+import type { TimedBeat } from './beatTiming';
+import { canAnimate, MIN_FLASH_PACE, placeIn, play } from './figureMotion';
 import { STAGE_HERO } from './fightStageUtils';
-import type { TimedBeat } from './fightStageUtils';
 import { FIGURE_PX, sceneOf, StageShow } from './stageShow';
+
+const QUAKE: Keyframe[] = ['0', '0 4px', '0 -3px', '0 2px', '0'].map((translate) => ({ translate }));
+const QUAKE_MS = 260;
 
 interface StageEffectsProps {
   /** The latest moves. Their animations play once, when they arrive. */
@@ -13,7 +16,10 @@ interface StageEffectsProps {
   isDuel: boolean;
 }
 
-/** Arrows, magic bolts and the traces of blades: a layer over the whole stage, in pixels as large as those of the hero. */
+/**
+ * Arrows, magic bolts and the traces of blades: a layer over the element that it is in, in pixels as large as
+ * those of the hero. A heavy blow lets that whole element tremble.
+ */
 export function StageEffects({ beat, pace, isDuel }: StageEffectsProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const showRef = useRef<StageShow | null>(null);
@@ -22,6 +28,9 @@ export function StageEffects({ beat, pace, isDuel }: StageEffectsProps) {
     const canvas = canvasRef.current;
     const stage = canvas?.parentElement;
     if (!beat || !stage || !canAnimate(canvas)) return;
+
+    const quake = beat.moves.find(({ look, targets }) => look.isQuake && targets.some(({ outcome }) => outcome === 'hit'));
+    if (quake && pace >= MIN_FLASH_PACE) play(stage, QUAKE, { duration: QUAKE_MS * pace, delay: quake.landsAt * pace });
 
     const figures = new Map([...stage.querySelectorAll<HTMLElement>('[data-figure]')]
       .map((element) => [element.dataset.figure, element]));

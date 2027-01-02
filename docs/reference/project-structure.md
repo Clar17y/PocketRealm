@@ -33,6 +33,7 @@ pocketrealm/                       # npm workspaces monorepo
 │       │   │   ├── guild/         # 15 guild UI components
 │       │   │   ├── leaderboard/   # Leaderboard table
 │       │   │   ├── playback/      # Turn-based animation
+│       │   │   ├── raids/         # Raids for one player: choice of companions, stage, playback
 │       │   │   ├── common/        # 74 shared components
 │       │   │   └── ui/            # Base UI primitives (Slider, ToggleSwitch)
 │       │   ├── hooks/             # 24 shared hooks

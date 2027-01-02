@@ -1,16 +1,19 @@
 import type { Figure, Look } from './animations/animations.types';
-import { RETURN_MS, STAGE_HERO, STAY_MS } from './fightStageUtils';
-import type { TimedMove } from './fightStageUtils';
+import { RETURN_MS, STAY_MS } from './beatTiming';
+import type { TimedMove } from './beatTiming';
+import { isHeroSide } from './fightStageUtils';
 import { posePosition } from './HeroFigure';
 import type { HeroPose } from './HeroFigure';
 import { FIGURE_PX, placeOf } from './stageShow';
 
 /** A monster of a group only jumps a little forward. */
 const SIGN_OF_ATTACK = '-20px 16px';
-/** So long the hero runs to a monster in a group, before the attack itself begins. */
+/** So long a player runs to a monster in a group, before the attack itself begins. */
 const RUN_MS = 130;
+/** A faster playback would flash or tremble more than three times a second, which can trigger seizures. */
+export const MIN_FLASH_PACE = 0.42;
 
-/** In a group the hero has to run up first, if it is an attack with a weapon in the hand. */
+/** In a group a player has to run up first, if it is an attack with a weapon in the hand. */
 export function afterRun(look: Look): Look {
   if (look.stance !== 'charge') return look;
   return {
@@ -85,12 +88,12 @@ export function act({ root, body, pose }: FigureParts, own: TimedMove[], isDuel:
   const [charge, ...further] = own.filter(({ look }) => look.stance === 'charge');
   if (charge) {
     const { by, startsAt, landsAt } = charge;
-    const isHeroInGroup = !isDuel && by === STAGE_HERO;
+    const isPlayerInGroup = !isDuel && isHeroSide(by);
     // A second hit lands before the figure goes back.
     const strikes = (further.at(-1)?.landsAt ?? landsAt) - startsAt;
-    const going = isHeroInGroup ? RUN_MS + 20 : landsAt - startsAt - 10;
-    const trip: Trip = isHeroInGroup ? [going, strikes + STAY_MS - going, RETURN_MS] : [going, strikes + 30 - going, 180];
-    goAndReturn(body, isDuel || isHeroInGroup ? wayOf(charge) : SIGN_OF_ATTACK, startsAt, trip, pace);
+    const going = isPlayerInGroup ? RUN_MS + 20 : landsAt - startsAt - 10;
+    const trip: Trip = isPlayerInGroup ? [going, strikes + STAY_MS - going, RETURN_MS] : [going, strikes + 30 - going, 180];
+    goAndReturn(body, isDuel || isPlayerInGroup ? wayOf(charge) : SIGN_OF_ATTACK, startsAt, trip, pace);
     hold(pose, 'strike', startsAt, startsAt + trip[0] + trip[1] + trip[2], pace);
   }
 
@@ -111,11 +114,11 @@ export function act({ root, body, pose }: FigureParts, own: TimedMove[], isDuel:
 export function react(
   { figure }: FigureParts, id: string, moves: TimedMove[], pace: number,
 ): void {
-  const back = id === STAGE_HERO ? -1 : 1;
+  const back = isHeroSide(id) ? -1 : 1;
   for (const { actionId, targets, landsAt } of moves) {
     const outcome = targets.find((target) => target.id === id)?.outcome;
-    // What goes on by itself, a burn or a poison, moves nobody.
-    if (!outcome || !actionId) continue;
+    // A heal moves nobody, and neither does what goes on by itself: a burn or a poison.
+    if (!outcome || outcome === 'healed' || !actionId) continue;
     if (outcome === 'miss') {
       goAndReturn(figure, `${back * 20}px 0`, landsAt - 90, [100, 110, 180], pace);
     } else {

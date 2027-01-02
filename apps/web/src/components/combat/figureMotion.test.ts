@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Look, Outcome, Stance } from './animations/animations.types';
+import { timeBeat } from './beatTiming';
 import { act, react } from './figureMotion';
-import { STAGE_HERO, timeBeat } from './fightStageUtils';
+import { STAGE_HERO } from './fightStageUtils';
 import type { StageMove } from './fightStageUtils';
 
 const STANCES: Stance[] = ['charge', 'aim', 'cast', 'stay'];
@@ -37,7 +38,7 @@ describe('the motion of the figures', () => {
             ...own, by, targets: [{ id: STAGE_HERO, outcome: OUTCOMES[index % 3] }], isAnswer: true,
           }));
           const look: Look = { stance, landsMs, parts: [] };
-          const { moves } = timeBeat({ key: 1, moves: [own, { ...own, isSecondHit: true }, ...answers], isHeroGuarding: false }, () => look);
+          const { moves } = timeBeat({ key: 1, moves: [own, { ...own, isSecondHit: true }, ...answers], guarding: [] }, () => look);
           for (const id of [STAGE_HERO, ...IDS]) {
             const figure = createFigure();
             const parts = { root: figure, body: figure, figure, pose: id === STAGE_HERO ? figure : null };

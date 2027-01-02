@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ExpeditionRoundLog, MobActionLogEntry, PlayerAttackEntry } from '@pocketrealm/shared';
 import type { LastCombatLogEntry } from '@/app/game/gameController.types';
-import type { Look, Stance } from './animations/animations.types';
 import {
-  actionIdOf, beatOfLogEntry, beatOfRound, damageLandsAt, isPlayerMove, STAGE_FOE, STAGE_HERO, timeBeat, warningAt,
+  actionIdOf, beatOfLogEntry, beatOfRound, isPlayerMove, STAGE_FOE, STAGE_HERO, stageAlly, warningAt,
 } from './fightStageUtils';
-import type { StageBeat, StageMove } from './fightStageUtils';
+import type { StageBeat } from './fightStageUtils';
 
 function line(entry: Partial<LastCombatLogEntry>): LastCombatLogEntry {
   return { round: 1, actor: 'combatantA', action: 'attack', message: '', ...entry };
@@ -50,6 +49,16 @@ describe('beatOfLogEntry', () => {
     expect(seen(beatOfLogEntry([potion], 0))).toEqual({ words: ['hero: +20 STA (heal)'], attacks: [] });
   });
 
+  it('knows what each number does to the health of a fighter', () => {
+    const healthOf = (entry: Partial<LastCombatLogEntry>) => (
+      beatOfLogEntry([line(entry)], 0).moves.flatMap(({ pops }) => pops).map(({ target, hp }) => [target, hp])
+    );
+
+    expect(healthOf({ roll: 80, damage: 12, healAmount: 4 })).toEqual([[STAGE_FOE, -12], [STAGE_HERO, 4]]);
+    expect(healthOf({ action: 'potion', actionId: 'use_mana_potion', healAmount: 9, healResourceType: 'mana' }))
+      .toEqual([[STAGE_HERO, undefined]]);
+  });
+
   it('aims a move without damage at the opponent if it weakens them', () => {
     const buff = line({ action: 'spell', actionId: 'eagle_eye', spellName: 'Eagle Eye', effectsApplied: [] });
     const weakened = { stat: 'evasion', modifier: -20, duration: 3, target: 'combatantB' as const };
@@ -69,7 +78,7 @@ describe('beatOfLogEntry', () => {
 
   it('keeps the guard up for the whole round of a defence', () => {
     const log = [line({ action: 'defend' }), line({ actor: 'combatantB', roll: 50, damage: 5 }), line({ round: 2, roll: 50, damage: 9 })];
-    expect(log.map((_, index) => beatOfLogEntry(log, index).isHeroGuarding)).toEqual([true, true, false]);
+    expect(log.map((_, index) => beatOfLogEntry(log, index).guarding)).toEqual([[STAGE_HERO], [STAGE_HERO], []]);
   });
 
   it('says that a staggered monster loses its move', () => {
@@ -193,7 +202,7 @@ describe('beatOfRound', () => {
       mobActions: [answer('wolf')],
     }));
 
-    expect(beat.isHeroGuarding).toBe(true);
+    expect(beat.guarding).toEqual([STAGE_HERO]);
     expect(beat.moves.map(({ by, label }) => `${by}: ${label}`)).toEqual(['hero: Ward', 'wolf: Howl']);
     expect(seen(beat)).toEqual({ words: ['wolf: Howl (note)'], attacks: [] });
   });
@@ -235,7 +244,53 @@ describe('beatOfRound', () => {
       words: ['hero: Exhausted (note)', 'hero: +15 (heal)', 'wolf: -3 (damage)', 'hero: -2 (damage)'],
       attacks: [],
     });
-    expect(beat.isHeroGuarding).toBe(true);
+    expect(beat.guarding).toEqual([STAGE_HERO]);
+  });
+
+  describe('with a party', () => {
+    const figureOf = (playerId: string) => (playerId === 'p1' ? STAGE_HERO : stageAlly(playerId));
+    const heal = { playerId: 'mira', username: 'Mira', actionLabel: 'Heal Ally', amountHealed: 30, targetPlayerId: 'p1', targetUsername: 'Ragnar' };
+
+    it('lets everybody attack, and a monster hit several at once', () => {
+      const [target] = answer('wolf', {}).targets;
+      const beat = beatOfRound(round({
+        defences: [{ entryType: 'defensive', playerId: 'torvin', username: 'Torvin', actionId: 'taunt', actionLabel: 'Taunt' }],
+        playerAttacks: [
+          attack,
+          { ...attack, playerId: 'nim', targetMobId: 'boar', totalDamage: 9 },
+          { ...attack, playerId: 'nim', targetMobId: 'boar', totalDamage: 4, hitRollValue: undefined },
+        ],
+        mobActions: [{
+          ...answer('wolf'),
+          targets: [{ ...target, damageTaken: 7 }, { ...target, playerId: 'nim', dodged: true }, { ...target, playerId: 'torvin', blocked: true }],
+        }],
+        effectTicks: [{
+          targetType: 'player', targetId: 'nim', targetName: 'Nim', effectName: 'Bleed', damage: 2, damageType: 'physical', hpAfter: 1,
+        }],
+      }), figureOf);
+
+      expect(seen(beat)).toEqual({
+        words: [
+          'wolf: -20 (damage)', 'boar: -9 (damage)', 'boar: -4 (damage)',
+          'hero: -7 (damage)', 'ally-nim: Dodged (note)', 'ally-torvin: Blocked (note)', 'ally-nim: -2 (damage)',
+        ],
+        attacks: ['hero hit wolf', 'ally-nim hit boar', 'ally-nim hit boar', 'wolf hit hero miss ally-nim blocked ally-torvin'],
+      });
+      expect(beat.guarding).toEqual(['ally-torvin']);
+    });
+
+    it('sends a heal to the one who gets it, and the part that splashes over with it', () => {
+      const beat = beatOfRound(round({
+        healing: [heal, { ...heal, actionLabel: 'Heal Ally (splash)', amountHealed: 8, targetPlayerId: 'nim' }, { ...heal, playerId: 'nim', targetPlayerId: 'nim' }],
+      }), figureOf);
+
+      expect(beat.moves.map(({ by, actionId, label }) => [by, actionId, label]))
+        .toEqual([['ally-mira', 'heal_ally', 'Heal Ally'], ['ally-nim', 'heal_ally', 'Heal Ally']]);
+      expect(seen(beat)).toEqual({
+        words: ['hero: +30 (heal)', 'ally-nim: +8 (heal)', 'ally-nim: +30 (heal)'],
+        attacks: ['ally-mira healed hero healed ally-nim'],
+      });
+    });
   });
 });
 
@@ -249,44 +304,5 @@ describe('actionIdOf', () => {
     expect(ids).toEqual(['minor_heal', 'use_hp_potion', 'use_cleanse_potion', 'use_resist_potion', 'use_elixir_of_power']);
     expect(ids.every(isPlayerMove)).toBe(true);
     expect(isPlayerMove(actionIdOf('Something new'))).toBe(false);
-  });
-});
-
-describe('timeBeat', () => {
-  const landsIn = (landsMs: number, stance: Stance = 'charge') => (): Look => ({ stance, landsMs, parts: [] });
-  const moveOf = (by: string, changes: Partial<StageMove> = {}): StageMove => ({
-    by, actionId: 'x', label: 'x', targets: [], pops: [{ target: by === STAGE_HERO ? 'wolf' : STAGE_HERO, text: '-1', tone: 'damage' }], ...changes,
-  });
-  const beatOf = (...moves: StageMove[]): StageBeat => ({ key: 1, moves, isHeroGuarding: false });
-
-  it('lets a second hit follow the first, and the monsters one after the other once both have landed', () => {
-    for (const stance of ['charge', 'aim'] as const) {
-      const { moves } = timeBeat(beatOf(
-        moveOf('wolf', { isAnswer: true }), moveOf('boar', { isAnswer: true }), moveOf(STAGE_HERO), moveOf(STAGE_HERO, { isSecondHit: true }),
-      ), landsIn(200, stance));
-
-      expect(moves.map(({ by }) => by)).toEqual([STAGE_HERO, STAGE_HERO, 'wolf', 'boar']);
-      const [first, second, wolf, boar] = moves;
-      expect(first).toMatchObject({ startsAt: 0, landsAt: 200 });
-      // One sword can't strike twice at once. A second arrow flies while the first still does.
-      if (stance === 'charge') expect(second.startsAt).toBeGreaterThan(first.landsAt);
-      else expect(second.startsAt).toBeLessThan(first.landsAt);
-      expect(second.landsAt).toBeGreaterThan(first.landsAt);
-      expect(wolf.startsAt).toBeGreaterThan(second.landsAt);
-      expect(boar.startsAt).toBeGreaterThan(wolf.startsAt);
-    }
-  });
-
-  it('knows when the health of a figure changes: a wound that bleeds on does not wait for it', () => {
-    const wound = { by: STAGE_HERO, label: 'Bleed', targets: [], pops: [{ target: STAGE_HERO, text: '-2', tone: 'damage' as const }] };
-    const beat = timeBeat(beatOf(
-      moveOf(STAGE_HERO), wound, moveOf('wolf', { isAnswer: true, pops: [] }), moveOf('boar', { isAnswer: true }),
-    ), landsIn(300));
-
-    expect(damageLandsAt(beat, 'wolf')).toBe(300);
-    expect(damageLandsAt(beat, STAGE_HERO)).toBe(beat.moves[3].landsAt);
-    expect(damageLandsAt({ ...beat, moves: beat.moves.slice(0, 2) }, STAGE_HERO)).toBe(300);
-    expect(damageLandsAt(beat, 'rat')).toBeUndefined();
-    expect(damageLandsAt(undefined, 'wolf')).toBeUndefined();
   });
 });

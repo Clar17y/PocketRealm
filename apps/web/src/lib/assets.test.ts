@@ -7,6 +7,7 @@ import { EXPEDITION_THEMES } from '@pocketrealm/shared/constants/expeditionDefin
 import { getAllItemTemplates } from '../../../../packages/database/prisma/seed-data/items';
 import { getAllMobTemplates } from '../../../../packages/database/prisma/seed-data/mobs';
 import { getAllResourceNodes } from '../../../../packages/database/prisma/seed-data/resources';
+import { companionGear } from '../components/raids/companionGear.constants';
 import {
   uiIconSrc,
   skillIconSrc,
@@ -141,6 +142,13 @@ describe('heroGearSrc', () => {
     const linen = ['head', 'chest', 'gloves', 'legs', 'boots'].map((slot) => `linen ${slot}`);
     const pictures = [...names, ...linen, 'body'].map((name) => ({ name, src: heroGearSrc(name) }));
     // Missing ones are drawn by scripts/hero-gear/build.ts.
+    expect(namesWithoutPicture(pictures)).toEqual([]);
+  });
+
+  it('has a picture of everything that the companions of a raid wear', () => {
+    const outfits = ['torvin', 'ysolde', 'tamsin', 'corvin', 'ragna', 'nim'].map((id) => companionGear(id, 'damage'));
+    expect(new Set(outfits).size).toBe(outfits.length);
+    const pictures = outfits.flatMap((gear) => Object.values(gear)).map((name = '') => ({ name, src: heroGearSrc(name) }));
     expect(namesWithoutPicture(pictures)).toEqual([]);
   });
 });

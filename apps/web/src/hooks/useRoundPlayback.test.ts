@@ -4,8 +4,11 @@ import { useRoundPlayback } from './useRoundPlayback';
 
 const ROUND_MS = 1000;
 
-function renderPlayback(total: number) {
-  const { result, rerender } = renderHook((rounds: number) => useRoundPlayback(rounds, ROUND_MS), { initialProps: total });
+function renderPlayback(total: number, lastRoundMs?: number) {
+  const { result, rerender } = renderHook(
+    (rounds: number) => useRoundPlayback(rounds, ROUND_MS, lastRoundMs),
+    { initialProps: total },
+  );
   const now = () => [result.current.shown, result.current.isPlaying];
   const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
   return { rerender, now, pass, skip: () => act(() => result.current.skip()) };
@@ -46,5 +49,24 @@ describe('useRoundPlayback', () => {
     rerender(5);
     skip();
     expect(now()).toEqual([5, false]);
+  });
+
+  it('can show the last round for longer', () => {
+    const { rerender, now, pass } = renderPlayback(0, ROUND_MS * 2);
+    rerender(2);
+    pass(ROUND_MS);
+    expect(now()).toEqual([2, true]);
+    pass(ROUND_MS);
+    expect(now()).toEqual([2, true]);
+    pass(ROUND_MS);
+    expect(now()).toEqual([2, false]);
+  });
+
+  it('plays the next fight from its first round', () => {
+    const { rerender, now } = renderPlayback(5);
+    rerender(0);
+    expect(now()).toEqual([0, false]);
+    rerender(3);
+    expect(now()).toEqual([1, true]);
   });
 });

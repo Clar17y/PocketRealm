@@ -9,7 +9,8 @@
  * Weapons and shields are the item's own picture, shrunk and put into the hands.
  *
  * After adding an item to the seed data and its picture to public/assets/items, run this again. A weapon or shield
- * also needs an entry in WEAPONS or SHIELDS.
+ * also needs an entry in WEAPONS or SHIELDS. What the companions in the raids wear is in
+ * apps/web/src/components/raids/companionGear.constants.ts.
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -139,6 +140,10 @@ const WEAPONS: Record<string, Weapon> = {
   'Wraith Bow': { hold: 'bow', grip: [34, 31], tip: [26, 3], reach: 22 },
   'Ancient Bow': { hold: 'bow', grip: [28, 33], tip: [28, 3], reach: 23, mirror: true },
   'Bat Wing Crossbow': { hold: 'crossbow', grip: [26, 32], tip: [58, 31], reach: 20 },
+};
+/** Only a companion in the raids carries it. It is no item, so its picture lies next to this script. */
+const COMPANION_WEAPONS: Record<string, Weapon & { file: string }> = {
+  'Coldiron Axe': { file: 'coldiron-axe.png', hold: 'blade', grip: [30, 50], tip: [30, 5], reach: 30 },
 };
 
 const SHIELD_AT: Record<(typeof FRAMES)[number], Point> = { stand: [21, 46], strike: [31, 49], guard: [34, 43] };
@@ -381,6 +386,12 @@ async function main(): Promise<void> {
       const like = COLOURED_LIKE[name] ?? name;
       await drawPiece(strip, slot === 'legs' && cut !== 'plate' ? 'linen' : cut, slot as Slot, coloursOf(like, await pictureOf(like)));
     }
+    await save(strip, name);
+  }
+
+  for (const [name, { file, ...weapon }] of Object.entries(COMPANION_WEAPONS)) {
+    const strip = newStrip();
+    drawWeapon(strip, await Picture.read(path.join(__dirname, file)), weapon);
     await save(strip, name);
   }
 }

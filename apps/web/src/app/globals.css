@@ -113,6 +113,25 @@ body {
 .stage-preparing {
   animation: stage-idle 1.3s steps(2) infinite, stage-preparing 0.9s ease-in-out infinite;
 }
+/* Whoever falls on the player's side lies on the ground until the fight is over. Monsters vanish.
+   The figure turns first and then sinks, or its feet would leave the stage. */
+@keyframes stage-fall {
+  from { translate: none; rotate: none; filter: none; }
+  70% { translate: none; rotate: -90deg; }
+}
+.stage-lying {
+  translate: 0 28%;
+  rotate: -90deg;
+  filter: brightness(0.6) grayscale(0.4);
+  animation: stage-fall 0.45s steps(4) 0.2s backwards;
+}
+/* A monster that another one has called */
+@keyframes stage-appear {
+  from { opacity: 0; translate: 0 12px; }
+}
+.stage-appear {
+  animation: stage-appear 0.4s steps(5) backwards;
+}
 .stage-pop {
   transform: translateX(-50%);
   text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000;
@@ -417,6 +436,8 @@ body:has(.fight-stage) .page-picture {
   .rainbow-title,
   .stage-idle,
   .stage-preparing,
+  .stage-lying,
+  .stage-appear,
   .stage-pop,
   .stage-sign,
   .chest-drop,

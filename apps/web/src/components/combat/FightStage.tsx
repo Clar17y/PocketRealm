@@ -1,18 +1,21 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { BossActiveEffect, EncounterMobRole, WornGear } from '@pocketrealm/shared';
 import { HpBar, MobRolePill } from '@/components/common/combat';
-import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { cn } from '@/lib/utils';
 import { lookOf } from './animations/looks';
-import { afterRun, play } from './figureMotion';
-import { damageLandsAt, STAGE_HERO, timeBeat } from './fightStageUtils';
-import type { StageBeat, StageMove, StageWarning, TimedBeat } from './fightStageUtils';
+import { timeBeat } from './beatTiming';
+import type { TimedBeat } from './beatTiming';
+import { afterRun } from './figureMotion';
+import { STAGE_HERO } from './fightStageUtils';
+import type { StageBeat, StageMove, StageWarning } from './fightStageUtils';
 import { useHeroGear } from './HeroFigure';
 import { StageEffects } from './StageEffects';
-import { MIN_FLASH_PACE, StageFigure } from './StageFigure';
+import { StageFigure } from './StageFigure';
+import { StageBackdrop, StageFrame } from './StageFrame';
+import { usePlayedBeats } from './usePlayedBeats';
+import { useStageHealth } from './useStageHealth';
 
 export interface StageFighter {
   name: string;
@@ -78,6 +81,8 @@ function StagePlate({ fighter, role }: { fighter: StageFighter; role?: Encounter
 
 interface StageOpponentProps {
   foe: StageFoe;
+  /** What the stage shows by now. */
+  hp: number;
   beats: TimedBeat[];
   pace: number;
   isGroup: boolean;
@@ -90,9 +95,8 @@ interface StageOpponentProps {
 }
 
 function StageOpponent({
-  foe, beats, pace, isGroup, isLast, isTarget, onSetTarget, className, figureClassName,
+  foe, hp, beats, pace, isGroup, isLast, isTarget, onSetTarget, className, figureClassName,
 }: StageOpponentProps) {
-  const hp = useDelayedValue(foe.hp, (damageLandsAt(beats.at(-1), foe.id) ?? 0) * pace);
   const isFallen = hp <= 0;
   return (
     <div
@@ -165,39 +169,15 @@ export function FightStage({
     // Only another player has no picture.
     return lookOf(move, { name: foe?.name ?? '', gear: foe?.imageSrc ? undefined : foe?.gear ?? {} });
   };
-  const timedBeats = beats.map((beat) => timeBeat(beat, lookOfMove));
+  const timedBeats = usePlayedBeats(beats).map((beat) => timeBeat(beat, lookOfMove));
   const beat = timedBeats.at(-1);
-  const heroHp = useDelayedValue(hero.hp, (damageLandsAt(beat, STAGE_HERO) ?? 0) * pace);
-
-  const sceneRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const quake = beat?.moves.find(({ look, targets }) => look.isQuake && targets.some(({ outcome }) => outcome === 'hit'));
-    if (!quake || pace < MIN_FLASH_PACE) return;
-    play(
-      sceneRef.current,
-      [{ translate: '0' }, { translate: '0 4px' }, { translate: '0 -3px' }, { translate: '0 2px' }, { translate: '0' }],
-      { duration: 260 * pace, delay: quake.landsAt * pace },
-    );
-    // A beat plays once, when it arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beat?.key]);
+  const healthOf = useStageHealth([{ id: STAGE_HERO, hp: hero.hp }, ...foes], beat, pace);
+  const heroHp = healthOf(STAGE_HERO);
 
   return (
-    <section
-      aria-label="Fight"
-      className="fight-stage @container relative isolate overflow-hidden rounded-lg border border-[var(--rpg-border)] bg-[var(--rpg-background)]"
-    >
-      {header && (
-        <div className="border-b border-black/60 bg-[var(--rpg-surface)]/90 px-3 py-2">{header}</div>
-      )}
-
-      <div ref={sceneRef} className="relative">
-        {backgroundSrc && (
-          <div
-            className="absolute inset-0 -z-10 bg-cover bg-[center_85%]"
-            style={{ backgroundImage: `linear-gradient(#0009, #0000 40%, #0000 75%, #0009), url(${backgroundSrc})` }}
-          />
-        )}
+    <StageFrame header={header} caption={caption}>
+      <div className="relative">
+        {backgroundSrc && <StageBackdrop src={backgroundSrc} className="bg-[center_85%]" />}
 
         <div
           className={cn(
@@ -247,6 +227,7 @@ export function FightStage({
               <StageOpponent
                 key={foe.id}
                 foe={foe}
+                hp={healthOf(foe.id)}
                 beats={timedBeats}
                 pace={pace}
                 isGroup={isGroup}
@@ -266,15 +247,6 @@ export function FightStage({
 
         <StageEffects beat={beat} pace={pace} isDuel={!isGroup} />
       </div>
-
-      {caption && (
-        <div
-          aria-live="polite"
-          className="flex min-h-14 items-center justify-center gap-2 border-t border-black/60 bg-[var(--rpg-surface)]/90 px-3 py-1 text-center text-sm"
-        >
-          {caption}
-        </div>
-      )}
-    </section>
+    </StageFrame>
   );
 }

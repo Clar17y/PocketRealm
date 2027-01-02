@@ -30,14 +30,19 @@ export function RoundCaption({ log, totalRounds, hint, telegraphs }: RoundCaptio
         {move && (
           <span className="ml-2 text-[var(--rpg-text-primary)]">{isExhausted ? 'Exhausted' : move.label}</span>
         )}
-        {telegraphs.length > 0 && (
-          <div className="font-bold text-[var(--rpg-red-light)]">
-            {telegraphs.length === 1
-              ? telegraphs[0].warningText
-              : `${telegraphs.length} monsters are preparing strong attacks!`}
-          </div>
-        )}
+        <AnnouncedAttacks telegraphs={telegraphs} />
       </div>
     </>
+  );
+}
+
+export function AnnouncedAttacks({ telegraphs }: Pick<RoundCaptionProps, 'telegraphs'>) {
+  if (telegraphs.length === 0) return null;
+  return (
+    <div className="font-bold text-[var(--rpg-red-light)]">
+      {telegraphs.length === 1
+        ? telegraphs[0].warningText
+        : `${telegraphs.length} monsters are preparing strong attacks!`}
+    </div>
   );
 }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatActionDefinitions';
 import { getAllItemTemplates } from '../../../../../../packages/database/prisma/seed-data/items';
 import { getAllMobTemplates } from '../../../../../../packages/database/prisma/seed-data/mobs';
-import { RETURN_MS, ROUND_MS, STAGE_FOE, STAGE_HERO, STAY_MS, timeBeat } from '../fightStageUtils';
+import { RAID_ROUND_MS, RETURN_MS, ROUND_MS, STAY_MS, timeBeat } from '../beatTiming';
+import { isHeroSide, STAGE_FOE, STAGE_HERO, stageAlly } from '../fightStageUtils';
 import type { StageMove } from '../fightStageUtils';
 import { afterRun } from '../figureMotion';
 import { drawLook, sceneOf } from '../stageShow';
@@ -13,11 +14,12 @@ import { PixelCanvas } from './pixelCanvas';
 
 const FIGURES = { [STAGE_HERO]: { x: 4, y: 40, size: 64 }, [STAGE_FOE]: { x: 62, y: 40, size: 64 } };
 const OUTCOMES: Outcome[] = ['hit', 'miss', 'blocked'];
+const WEAPONS = ['Iron Longsword', 'Boar Tusk Mace', 'Maple Longbow', 'Oak Staff'];
 
 /** Plays an animation and counts the pixels of each moment. */
 function pixelsOf(move: StageMove, look: Look): number[] {
   const canvas = new PixelCanvas(130, 110);
-  const { moves: [timed] } = timeBeat({ key: 1, moves: [move], isHeroGuarding: false }, () => look);
+  const { moves: [timed] } = timeBeat({ key: 1, moves: [move], guarding: [] }, () => look);
   const scene = sceneOf(timed, (id) => FIGURES[id as keyof typeof FIGURES], true);
   if (!scene) throw new Error('Nobody stands on the stage');
   const lastsMs = Math.max(...look.parts.map(([, to]) => to));
@@ -63,6 +65,14 @@ describe('playerLook', () => {
 });
 
 describe('the animations', () => {
+  it('let the light of a heal fly to an ally, and stay with a healer who heals themselves', () => {
+    const [forAlly, forSelf] = [STAGE_FOE, undefined].map((targetId) => move(STAGE_HERO, 'heal_ally', targetId, 'healed'));
+    const [light, own] = [forAlly, forSelf].map((made) => lookOf(made, { name: 'Mira', gear: { main_hand: 'Oak Staff' } }));
+
+    expect([light.stance, own.stance]).toEqual(['cast', 'stay']);
+    expect(Math.max(...pixelsOf(forAlly, light))).toBeGreaterThan(20);
+  });
+
   it('draw something for every move of a player and nothing once it is over', () => {
     const broken: string[] = [];
     for (const [id, { category, effect }] of Object.entries(BASE_ACTION_DEFINITIONS)) {
@@ -96,26 +106,32 @@ describe('the animations', () => {
 });
 
 describe('a round in a room', () => {
-  it('has time for five answers, even after two slow blows', () => {
+  // A bite is quick, a burst of magic is slow.
+  const ANSWERS = ['trash_attack', 'trash_magic_burst', 'trash_attack', 'trash_magic_burst', 'trash_magic_burst'];
+
+  it.each([
+    ['a camp', [STAGE_HERO], ROUND_MS],
+    ['a raid', [STAGE_HERO, ...['a', 'b', 'c', 'd'].map(stageAlly)], RAID_ROUND_MS],
+  ])('has time in %s for five answers, even if everybody strikes two slow blows first', (_, party, roundMs) => {
     const wrong: string[] = [];
     for (const actionId of Object.keys(BASE_ACTION_DEFINITIONS)) {
-      for (const weapon of ['Iron Longsword', 'Boar Tusk Mace', 'Maple Longbow', 'Oak Staff']) {
-        const own = move(STAGE_HERO, actionId, 'mob 0', 'hit');
-        // A bite is quick, a burst of magic is slow.
-        const answers = ['trash_attack', 'trash_magic_burst', 'trash_attack', 'trash_magic_burst', 'trash_magic_burst']
-          .map((id, index) => ({ ...move(`mob ${index}`, id, STAGE_HERO, 'hit'), isAnswer: true }));
-        const { moves: [, secondHit, ...timed] } = timeBeat(
-          { key: 1, moves: [own, { ...own, isSecondHit: true }, ...answers], isHeroGuarding: false },
+      for (const weapon of WEAPONS) {
+        const own = party.map((by) => move(by, actionId, 'mob 0', 'hit'));
+        const answers = ANSWERS.map((id, index) => ({ ...move(`mob ${index}`, id, STAGE_HERO, 'hit'), isAnswer: true }));
+        const { moves } = timeBeat(
+          { key: 1, moves: [...own, ...own.map((blow) => ({ ...blow, isSecondHit: true })), ...answers], guarding: [] },
           (each) => {
-            if (each.by !== STAGE_HERO) return lookOf(each, { name: 'Forest Wolf' });
+            if (!isHeroSide(each.by)) return lookOf(each, { name: 'Forest Wolf' });
             const look = lookOf(each, { name: 'Ragnar', gear: { main_hand: weapon } });
             return each.isSecondHit ? look : afterRun(look);
           },
+          roundMs,
         );
-        const landings = timed.map(({ landsAt }) => landsAt);
+        const landings = moves.filter(({ isAnswer }) => isAnswer).map(({ landsAt }) => landsAt);
         // Whoever ran to the monster is back before something hits them.
-        const readyAt = secondHit.landsAt + (secondHit.look.stance === 'charge' ? STAY_MS + RETURN_MS : 0);
-        if (Math.min(...landings) < readyAt || Math.max(...landings) >= ROUND_MS) {
+        const readyAt = Math.max(...moves.filter(({ isSecondHit }) => isSecondHit)
+          .map(({ landsAt, look }) => landsAt + (look.stance === 'charge' ? STAY_MS + RETURN_MS : 0)));
+        if (Math.min(...landings) < readyAt || Math.max(...landings) >= roundMs) {
           wrong.push(`${actionId} ${weapon}: ready at ${readyAt}, hit at ${landings.join(' ')}`);
         }
       }

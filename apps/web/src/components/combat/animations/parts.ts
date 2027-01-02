@@ -405,8 +405,8 @@ export function ripples(colours: Ramp, from: number, to: number, options: RingOp
 }
 
 /** Rings of light that run up a figure: something makes it stronger. */
-export function aura(colours: Ramp): Part {
-  return rings(colours, 20, 17, { up: GROUND, squash: FLAT, width: 3, count: 4, rise: 0.8 });
+export function aura(colours: Ramp, where: Where = 'self'): Part {
+  return rings(colours, 20, 17, { where, up: GROUND, squash: FLAT, width: 3, count: 4, rise: 0.8 });
 }
 
 /** Points that grow out of the ground: rock or ice. */

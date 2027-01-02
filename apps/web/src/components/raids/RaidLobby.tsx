@@ -7,11 +7,14 @@ import { BASE_ACTION_DEFINITIONS } from '@pocketrealm/shared/constants/combatAct
 import { EXPEDITION_THEMES_BY_ID } from '@pocketrealm/shared/constants/expeditionDefinitions';
 import { PixelButton } from '@/components/PixelButton';
 import { PixelCard } from '@/components/PixelCard';
+import { HeroFigure } from '@/components/combat/HeroFigure';
+import { MoveImage } from '@/components/combat/MoveImage';
 import { DockedActionBar } from '@/components/common/DockedActionBar';
 import { useGameNumbers } from '@/hooks/useGameNumbers';
 import { monsterImageSrc, raidBackgroundSrc } from '@/lib/assets';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { companionGear } from './companionGear.constants';
 import { COMPANION_ROLES } from './companionRoles';
 
 const { MAX_COMPANIONS } = EXPEDITION_CONSTANTS;
@@ -96,7 +99,7 @@ function CompanionCard({ companion, isHired, isFull, onToggle }: {
   onToggle: () => void;
 }) {
   const { label, color, Icon } = COMPANION_ROLES[companion.role];
-  const moves = [...new Set(companion.actions)].map((id) => BASE_ACTION_DEFINITIONS[id]?.name ?? id);
+  const gear = companionGear(companion.id, companion.role);
   return (
     <button
       type="button"
@@ -104,12 +107,13 @@ function CompanionCard({ companion, isHired, isFull, onToggle }: {
       aria-label={`${isHired ? 'Dismiss' : 'Hire'} ${companion.name}`}
       disabled={isFull && !isHired}
       onClick={onToggle}
-      className={cn(CHOICE, 'flex items-start gap-3 p-3', isHired ? CHOSEN : NOT_CHOSEN)}
+      className={cn(CHOICE, 'flex items-start gap-4 p-3', isHired ? CHOSEN : NOT_CHOSEN)}
     >
-      <Icon size={28} className="mt-0.5 shrink-0" style={{ color }} aria-hidden />
+      <div className="relative mt-4 size-16 shrink-0"><HeroFigure gear={gear} pose="stand" /></div>
       <div className="min-w-0 flex-1 space-y-1 text-xs text-[var(--rpg-text-secondary)]">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm font-bold text-[var(--rpg-text-primary)]">{companion.name}</span>
+        <div className="flex items-center gap-1">
+          <Icon size={16} className="shrink-0" style={{ color }} aria-hidden />
+          <span className="flex-1 text-sm font-bold text-[var(--rpg-text-primary)]">{companion.name}</span>
           <span className="whitespace-nowrap text-[var(--rpg-gold)]">{formatNumber(companion.price)} gold</span>
         </div>
         <p>
@@ -119,7 +123,14 @@ function CompanionCard({ companion, isHired, isFull, onToggle }: {
           {companion.hp} HP, {companion.damageMin} to {companion.damageMax} {companion.damageType} damage,{' '}
           {companion.defence} defence, {companion.magicDefence} magic defence
         </p>
-        <p>{moves.join(', ')}</p>
+        <p className="flex flex-wrap gap-x-3 gap-y-1">
+          {[...new Set(companion.actions)].map((id) => (
+            <span key={id} className="flex items-center gap-1">
+              <MoveImage actionId={id} gear={gear} className="size-5" />
+              {BASE_ACTION_DEFINITIONS[id]?.name ?? id}
+            </span>
+          ))}
+        </p>
       </div>
     </button>
   );

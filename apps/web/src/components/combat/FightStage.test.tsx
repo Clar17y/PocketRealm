@@ -17,13 +17,13 @@ function move(by: string, actionId: string, targetId: string, pops: Partial<Stag
     actionId,
     label: actionId,
     targets: [{ id: targetId, outcome: 'hit' }],
-    pops: pops.map((pop) => ({ target: targetId, text: '-1', tone: 'damage', ...pop })),
+    pops: pops.map((pop) => ({ target: targetId, text: `${pop.hp ?? -1}`, tone: 'damage', hp: -1, ...pop })),
     isAnswer: by !== STAGE_HERO,
   };
 }
 
 function beat(...moves: StageMove[]): StageBeat {
-  return { key: 1, moves, isHeroGuarding: false };
+  return { key: 1, moves, guarding: [] };
 }
 
 /** The pictures of the moves that just begin, over the heads of those who make them. */
@@ -116,7 +116,7 @@ describe('FightStage', () => {
     vi.useFakeTimers();
     const old = { actionLabel: 'Heavy Blow', damageType: 'physical' as const, expectedDamage: 14 };
     const next = { ...old, actionLabel: 'Maul' };
-    const round = beat(move(STAGE_HERO, 'light_attack', 'boar', [{}]), move('wolf', 'trash_heavy_blow', STAGE_HERO));
+    const round = beat(move(STAGE_HERO, 'light_attack', 'boar', [{ hp: -50 }]), move('wolf', 'trash_heavy_blow', STAGE_HERO));
     const { rerender } = render(<FightStage hero={hero} foes={[{ ...wolf, warning: old }, { ...boar, warning: old }]} beats={[]} />);
 
     rerender(<FightStage hero={hero} foes={[{ ...wolf, warning: next }, { ...boar, hp: 0 }]} beats={[round]} />);
@@ -146,9 +146,13 @@ describe('FightStage', () => {
     }
   });
 
-  it('takes health away and shows a new effect only when the attack lands', () => {
+  it('takes health away blow by blow and shows a new effect only when the attack lands', () => {
     vi.useFakeTimers();
-    const round = beat(move(STAGE_HERO, 'light_attack', 'wolf', [{}]), move('wolf', 'trash_attack', STAGE_HERO, [{}]));
+    const round = beat(
+      move(STAGE_HERO, 'light_attack', 'wolf', [{ hp: -18 }]),
+      move('wolf', 'trash_attack', STAGE_HERO, [{ hp: -5 }]),
+      move('boar', 'trash_attack', STAGE_HERO, [{ hp: -15 }]),
+    );
     const { rerender } = render(<FightStage hero={hero} foes={[wolf, boar]} beats={[]} />);
 
     const effects = [{ name: 'Frozen', stat: 'evasion', modifier: -10, roundsRemaining: 1 }];
@@ -161,8 +165,49 @@ describe('FightStage', () => {
     expect(screen.getByText('Frozen')).toBeTruthy();
     expect(screen.getByText('HP 90/100')).toBeTruthy();
 
-    act(() => { vi.advanceTimersByTime(700); });
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(screen.getByText('HP 85/100')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(450); });
     expect(screen.getByText('HP 70/100')).toBeTruthy();
     vi.useRealTimers();
+  });
+
+  it('goes on from the end of a round that the next one cuts short', () => {
+    vi.useFakeTimers();
+    const attack = (key: number) => ({ ...beat(move(STAGE_HERO, 'light_attack', 'wolf', [{ hp: -10 }])), key });
+    const { rerender } = render(<FightStage hero={hero} foes={[wolf, boar]} beats={[]} />);
+
+    rerender(<FightStage hero={hero} foes={[{ ...wolf, hp: 20 }, boar]} beats={[attack(1)]} />);
+    rerender(<FightStage hero={hero} foes={[{ ...wolf, hp: 10 }, boar]} beats={[attack(1), attack(2)]} />);
+    expect(screen.getByText('HP 20/40')).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getByText('HP 10/40')).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('does not let the numbers of old rounds rise again for somebody who comes back to a fight', () => {
+    const attack = (key: number) => ({ ...beat(move(STAGE_HERO, 'light_attack', 'wolf', [{ hp: -key }])), key });
+    const stage = (...keys: number[]) => <FightStage hero={hero} foes={[wolf, boar]} beats={keys.map(attack)} />;
+    const { container, rerender } = render(stage());
+    const numbersAfter = (...keys: number[]) => {
+      rerender(stage(...keys));
+      return [...container.querySelectorAll('.stage-pop')].map(({ textContent }) => textContent);
+    };
+
+    expect(numbersAfter(6, 7)).toEqual(['-7']);
+    // The last round may still be on its way when the next one comes.
+    expect(numbersAfter(7, 8)).toEqual(['-7', '-8']);
+    // Another room
+    expect(numbersAfter(1)).toEqual(['-1']);
+    expect(numbersAfter(1, 2)).toEqual(['-1', '-2']);
+  });
+
+  it('lets the hero lie where they fell, and a monster vanish', () => {
+    const { container } = render(<FightStage hero={{ ...hero, hp: 0 }} foes={[{ ...wolf, hp: 0 }, boar]} beats={[]} />);
+    const isLying = (id: string) => container.querySelector(`[data-figure="${id}"] .stage-lying`) !== null;
+
+    expect([STAGE_HERO, 'wolf'].map(isLying)).toEqual([true, false]);
+    expect(container.querySelectorAll('[data-figure] > .opacity-0')).toHaveLength(1);
   });
 });
